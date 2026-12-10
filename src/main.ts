@@ -113,10 +113,14 @@ addEventListener('keyup', e => keys.delete(e.key.toLowerCase()));
 const zone = document.querySelector<HTMLElement>('#joyZone')!;
 const base = document.querySelector<HTMLElement>('#joyBase')!;
 const knob = document.querySelector<HTMLElement>('#joyKnob')!;
-const stick = { x: 0, y: 0, id: -1, cx: 0, cy: 0 };
+const stick = { x: 0, y: 0, id: -1, cx: 0, cy: 0, lock: false };
+const lockEl = document.querySelector<HTMLElement>('#joyLock')!;
 const JOY_R = 55;
 function moveStick(e: PointerEvent) {
   let x = e.clientX - stick.cx, y = e.clientY - stick.cy;
+  // سحب الإصبع لفوق العصا (مثل ببجي) = قفل المشي التلقائي
+  stick.lock = y < -(JOY_R + 50) && Math.abs(x) < 60;
+  lockEl.classList.toggle('on', stick.lock);
   const len = Math.hypot(x, y);
   if (len > JOY_R) { x *= JOY_R / len; y *= JOY_R / len; }
   knob.style.transform = `translate(${x}px, ${y}px)`;
@@ -127,7 +131,8 @@ let autoDir: THREE.Vector3 | null = null;
 let pendingAuto = false;
 const lastRun = new THREE.Vector3();
 function resetStick() {
-  if (stick.id !== -1 && base.classList.contains('run') && stick.y < -0.6 && Math.abs(stick.x) < 0.55) pendingAuto = true;   // للأمام فقط
+  if (stick.id !== -1 && stick.lock) pendingAuto = true;   // لازم تسحب الإصبع لفوق لين يطلع القفل
+  stick.lock = false; lockEl.classList.remove('on');
   stick.id = -1; stick.x = stick.y = 0;
   knob.style.transform = '';
   base.classList.remove('active', 'run');
@@ -331,6 +336,8 @@ function animate() {
   }
   const auto = !moving && autoDir !== null && !player.sleeping;
   base.classList.toggle('auto', auto);
+  lockEl.classList.toggle('show', auto || (stick.id !== -1 && moving && power > 0.6));
+  if (auto) lockEl.classList.add('on');
   if ((moving || auto) && !player.sleeping) {
     if (auto) move.set(-Math.sin(cameraAngle), 0, -Math.cos(cameraAngle)); else move.normalize().applyAxisAngle(up, cameraAngle);
     const step = dt * ((running || auto) ? 6.5 : 1.5 + 3.5 * power);
