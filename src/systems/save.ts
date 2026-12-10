@@ -14,6 +14,7 @@ export type SaveData = {
   pumpOn?: boolean;
   dripOwned?: boolean;     // اشترى منظومة التنقيط
   dripOn?: boolean;        // التنقيط التلقائي شغّال
+  weather?: { mode: string; cur: string; snow: number };   // الطقس وتراكم الثلج
   time?: number;           // 0..1 من اليوم
   day?: number;
   places?: Partial<Record<'house' | 'well' | 'market', [number, number]>>; // أماكن البيت والبئر والسوق

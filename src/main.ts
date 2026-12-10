@@ -4,6 +4,7 @@ import { createWorld, PUMP_POS, MARKET_POS, HOUSE_POS, type PlaceKind } from './
 import { createPlayer } from './player';
 import { loadGame, saveGame, type SaveData } from './systems/save';
 import { FarmSystems, type Crop } from './systems/farm';
+import { Atmosphere, WEATHER, WEATHER_ORDER, QUALITY_NAMES, QUALITY_ORDER, getQuality, setQuality, type WeatherMode } from './systems/weather';
 import {
   CROPS, CROP_ORDER, type CropType, START_MONEY, TANK_CAPACITY, PUMP_LITRES_PER_SEC,
   PUMP_COST_PER_LITRE, DAY_SECONDS, HOUSE_NAMES, DRIP_COST, DRIP_TANK_FACTOR
@@ -12,15 +13,17 @@ import {
 // ---------- المشهد ----------
 const host = document.querySelector<HTMLDivElement>('#game')!;
 const scene = new THREE.Scene();
-const skyDay = new THREE.Color(0x9cc9df), skyNight = new THREE.Color(0x0b1426);
+const quality = getQuality();   // خفيف / متوسط / عالي (من القائمة)
 scene.background = new THREE.Color(0x9cc9df);
 scene.fog = new THREE.Fog(0x9cc9df, 55, 150);
 let outside = false;
-const camera = new THREE.PerspectiveCamera(65, innerWidth / innerHeight, 0.1, 300);
-const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+const camera = new THREE.PerspectiveCamera(65, innerWidth / innerHeight, 0.1, 340);
+const renderer = new THREE.WebGLRenderer({ antialias: quality === 'high', powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(devicePixelRatio, quality === 'high' ? 2 : 1.5));
 renderer.setSize(innerWidth, innerHeight);
-renderer.shadowMap.enabled = false;
+renderer.shadowMap.enabled = quality !== 'low';
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+if (quality !== 'low') { renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0; }
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 host.appendChild(renderer.domElement);
 
@@ -53,6 +56,9 @@ if (saved.player) player.position.set(saved.player[0], 0, saved.player[2]);
 world.setTankFraction(state.tank / TANK_CAPACITY);
 world.setPumpOn(false);
 farm.setDrip(state.dripOn);
+const atm = new Atmosphere(scene, camera, renderer, hemi, sun, quality);
+atm.restore(saved.weather);
+atm.scan();
 
 // ---------- واجهة ----------
 const $ = (id: string) => document.querySelector<HTMLElement>(id)!;
@@ -62,7 +68,9 @@ function updateHud() {
   $('#money').textContent = `الرصيد: ${fmt(state.money)} د.ع`;
   $('#water').textContent = `الماء: ${fmt(state.tank)} / ${fmt(TANK_CAPACITY)} لتر${state.pumpOn ? ' 🔌' : ''}`;
   const h = Math.floor(state.time * 24), m = Math.floor((state.time * 24 - h) * 60);
-  $('#clock').textContent = `اليوم ${state.day} — ${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+  $('#clock').textContent = `اليوم ${state.day} — ${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')} ${atm.icon} ${atm.tempC}°`;
+  document.querySelector<HTMLButtonElement>('[data-action="weather"]')!.textContent = `🌦 الطقس: ${atm.label}`;
+  document.querySelector<HTMLButtonElement>('[data-action="quality"]')!.textContent = `🎨 الرسوميات: ${QUALITY_NAMES[quality]}`;
   $('#inv').textContent = CROP_ORDER.map(t => `${CROPS[t].icon}${state.inventory[t]}`).join('  ');
   $('#house').textContent = `🏠 ${HOUSE_NAMES[world.houseLevel]}`;
   const buildBtn = document.querySelector<HTMLButtonElement>('[data-action="build"]')!;
@@ -95,7 +103,7 @@ function collect(): SaveData {
     player: [player.position.x, player.position.y, player.position.z],
     houseBuilt: world.houseBuilt, houseLevel: world.houseLevel, places: world.getPlaces(),
     crops: farm.serialize(), inventory: state.inventory, pumpOn: state.pumpOn,
-    dripOwned: state.dripOwned, dripOn: state.dripOn,
+    dripOwned: state.dripOwned, dripOn: state.dripOn, weather: atm.serialize(),
     time: state.time, day: state.day
   };
 }
@@ -201,18 +209,29 @@ function runPump(dt: number) {
 
 const actions: Record<string, () => void> = {
   door() { world.toggleDoor(); message(world.doorOpen ? 'انفتح الباب، تفضل.' : 'انسد الباب.'); },
-  seeds() { $('#seedBar').classList.toggle('hidden'); },
+  seeds() { $('#weatherMenu').classList.add('hidden'); $('#seedBar').classList.toggle('hidden'); },
   plant() {
     if (world.inside(player.position.x + player.facing.x * 1.5, player.position.z + player.facing.z * 1.5)) return message('ما تگدر تزرع داخل البيت.');
     const def = CROPS[state.selected];
     if (state.money < def.seedCost) return message(`الرصيد لا يكفي لشراء ${def.name} (${fmt(def.seedCost)} د.ع).`);
     const r = farm.plant(state.selected, player.position, player.facing);
-    if (r === 'ok') { state.money -= def.seedCost; message(`تمت زراعة ${def.name}. اسقها بالري وانتظر النضج.`); }
+    if (r === 'ok') { atm.scan(); state.money -= def.seedCost; message(`تمت زراعة ${def.name}. اسقها بالري وانتظر النضج.`); }
     else if (r === 'occupied') message('هذا المكان مزروع بالفعل، ابتعد خطوة وجرب مرة ثانية (النخلة تحتاج 4 أمتار من النخلة اللي گبلها).');
     else if (r === 'blocked') message('لا يمكن الزراعة هنا (عائق).');
     else message('هذا خارج حدود الأرض الزراعية.');
   },
   water: togglePump,
+  weather() {
+    $('#side').classList.add('hidden'); $('#seedBar').classList.add('hidden'); $('#moveMenu').classList.add('hidden');
+    $('#weatherMenu').classList.toggle('hidden');
+    message('اختر الطقس: تلقائي يتغير لوحده، أو ثبّت حالة معينة.');
+  },
+  quality() {
+    const next = QUALITY_ORDER[(QUALITY_ORDER.indexOf(quality) + 1) % QUALITY_ORDER.length];
+    setQuality(next); save(false);
+    message(`الرسوميات: ${QUALITY_NAMES[next]} — جاري إعادة تحميل اللعبة...`);
+    setTimeout(() => location.reload(), 700);
+  },
   drip() {
     if (!state.dripOwned) {
       if (state.money < DRIP_COST) return message(`منظومة التنقيط سعرها ${fmt(DRIP_COST)} د.ع، رصيدك ما يكفي.`);
@@ -253,7 +272,7 @@ const actions: Record<string, () => void> = {
   move() {
     if (mv || pm) return message('أنت تنقل شيئاً الآن: ثبّته أو ألغِ.');
     if (player.sleeping) return message('قم من النوم أولاً.');
-    $('#side').classList.add('hidden'); $('#seedBar').classList.add('hidden');
+    $('#side').classList.add('hidden'); $('#seedBar').classList.add('hidden'); $('#weatherMenu').classList.add('hidden');
     $('#moveMenu').classList.toggle('hidden');
     message('اختر المبنى الذي تريد نقله.');
   },
@@ -326,6 +345,13 @@ function updateMove() {
 document.querySelectorAll<HTMLButtonElement>('[data-action]').forEach(btn => {
   btn.addEventListener('click', () => { actions[btn.dataset.action!]?.(); updateHud(); });
 });
+
+document.querySelectorAll<HTMLButtonElement>('[data-weather]').forEach(b => b.addEventListener('click', () => {
+  const w = b.dataset.weather as WeatherMode;
+  atm.setMode(w); $('#weatherMenu').classList.add('hidden');
+  message(w === 'auto' ? 'الطقس: تلقائي، يتغير مع الوقت.' : `تم تثبيت الطقس: ${WEATHER[w].name}.`);
+  save(false); updateHud();
+}));
 
 // ---------- الحلقة الرئيسية ----------
 function tryMove(dx: number, dz: number) {
@@ -443,10 +469,7 @@ function animate() {
   // الوقت والإضاءة
   state.time += dt / DAY_SECONDS;
   if (state.time >= 1) { state.time -= 1; state.day++; }
-  const bright = Math.max(0.2, Math.sin(state.time * Math.PI * 2 - Math.PI / 2) * 0.5 + 0.5);
-  (scene.background as THREE.Color).copy(skyNight).lerp(skyDay, bright);
-  (scene.fog as THREE.Fog).color.copy(scene.background as THREE.Color);
-  hemi.intensity = 0.5 + 1.5 * bright; sun.intensity = 0.2 + 1.8 * bright;
+  atm.update(dt, state.time, state.day, player.position, inHouse);
 
   updateMove();
   updatePlantMove();
