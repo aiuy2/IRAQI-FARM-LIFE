@@ -4,7 +4,7 @@ import type { World } from '../world';
 import type { CropSave } from './save';
 
 const GRID = 3;
-const LIMIT = 40;
+const LIMIT = 43.6;   // حتى الحائط (وجهه الداخلي عند 44.75)
 
 const M = (color: number) => new THREE.MeshStandardMaterial({ color, roughness: 1 });
 const mat = {
@@ -86,9 +86,12 @@ export class FarmSystems {
 
   /** زراعة في أقرب خلية شبكية أمام اللاعب */
   plant(type: CropType, pos: THREE.Vector3, facing: THREE.Vector3): PlantResult {
-    const x = Math.round((pos.x + facing.x * 2.4) / GRID) * GRID;
-    const z = Math.round((pos.z + facing.z * 2.4) / GRID) * GRID;
-    if (Math.abs(x) > LIMIT || Math.abs(z) > LIMIT) return 'bounds';
+    // اللاعب برّه المزرعة (قدام البوابة أو بالشارع) → ما تنزرع
+    if (Math.abs(pos.x) > 44.5 || Math.abs(pos.z) > 44.5) return 'bounds';
+    // إذا الخلية المقابلة طلعت وراء الحائط نسحبها لأقرب نقطة جوّه، حتى تگدر تزرع بجنب الحائط
+    const clampL = (v: number) => Math.max(-LIMIT, Math.min(LIMIT, v));
+    const x = clampL(Math.round((pos.x + facing.x * 2.4) / GRID) * GRID);
+    const z = clampL(Math.round((pos.z + facing.z * 2.4) / GRID) * GRID);
     if (this.world.isBlocked(x, z, 0.8)) return 'blocked';
     if (this.crops.some(c => Math.abs(c.x - x) < 1.5 && Math.abs(c.z - z) < 1.5)) return 'occupied';
     this.spawn(type, x, z, 0, 0.6, 0);
