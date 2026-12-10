@@ -38,6 +38,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #263b2a; fon
 #joyBase.auto { opacity: 1; border-color: #ffd54a; border-style: dashed; animation: joyAuto 1s linear infinite; }
 @keyframes joyAuto { 50% { background: rgba(255,213,74,.22); } }
 
-#joyLock { position: absolute; left: 50%; top: -92px; transform: translateX(-50%); padding: 8px 14px; border-radius: 22px; border: 2px dashed rgba(255,255,255,.7); background: rgba(0,0,0,.45); color: #fff; font-size: 13px; font-weight: 700; white-space: nowrap; pointer-events: none; display: none; }
-#joyLock.show { display: block; }
-#joyLock.on { background: #ffd54a; border-color: #ffd54a; color: #222; }
+
+#autoBtn { position: fixed; left: max(52px, env(safe-area-inset-left)); bottom: calc(max(28px, env(safe-area-inset-bottom)) + 150px); width: 62px; height: 62px; border-radius: 50%; border: 2px solid rgba(255,255,255,.5); color: #fff; background: rgba(0,0,0,.4); font-size: 10px; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 0; line-height: 1.1; }
+#autoBtn b { font-size: 22px; }
+#autoBtn.on { background: #ffd54a; border-color: #ffd54a; color: #222; }

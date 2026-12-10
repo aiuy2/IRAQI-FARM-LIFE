@@ -113,34 +113,30 @@ addEventListener('keyup', e => keys.delete(e.key.toLowerCase()));
 const zone = document.querySelector<HTMLElement>('#joyZone')!;
 const base = document.querySelector<HTMLElement>('#joyBase')!;
 const knob = document.querySelector<HTMLElement>('#joyKnob')!;
-const stick = { x: 0, y: 0, id: -1, cx: 0, cy: 0, lock: false };
-const lockEl = document.querySelector<HTMLElement>('#joyLock')!;
+const stick = { x: 0, y: 0, id: -1, cx: 0, cy: 0 };
 const JOY_R = 55;
 function moveStick(e: PointerEvent) {
   let x = e.clientX - stick.cx, y = e.clientY - stick.cy;
-  // سحب الإصبع لفوق العصا (مثل ببجي) = قفل المشي التلقائي
-  const inLock = y < -(JOY_R + 50) && Math.abs(x) < 60;
-  // أول ما توصل الإصبع لقفل المشي التلقائي يشتغل فوراً (حتى قبل ترفع إصبعك)
-  if (inLock && !stick.lock && !player.sleeping && !mv && !pm) autoDir = lastRun.clone();
-  stick.lock = inLock;
   const len = Math.hypot(x, y);
   if (len > JOY_R) { x *= JOY_R / len; y *= JOY_R / len; }
   knob.style.transform = `translate(${x}px, ${y}px)`;
   stick.x = x / JOY_R; stick.y = y / JOY_R;
 }
-// مشي تلقائي: إذا رفعت إصبعك والعصا بالحافة (اللون الأصفر) يكمّل يمشي لين يلكي شي أو تلمس العصا
-let autoDir: THREE.Vector3 | null = null;
-let pendingAuto = false;
-const lastRun = new THREE.Vector3();
+// مشي تلقائي للأمام (زر): يمشي باتجاه الكاميرا لين يلكي عائق أو تضغط الزر ثانية أو تلمس العصا
+let autoOn = false;
+const autoBtn = document.querySelector<HTMLButtonElement>('#autoBtn')!;
+autoBtn.addEventListener('click', () => {
+  if (player.sleeping || mv || pm) return;
+  autoOn = !autoOn;
+});
 function resetStick() {
-  stick.lock = false;
   stick.id = -1; stick.x = stick.y = 0;
   knob.style.transform = '';
   base.classList.remove('active', 'run');
 }
 zone.addEventListener('pointerdown', e => {
   if (stick.id !== -1) return;
-  autoDir = null;   // لمس العصا يلغي المشي التلقائي
+  autoOn = false;   // لمس العصا يلغي المشي التلقائي
   e.preventDefault();
   stick.id = e.pointerId; zone.setPointerCapture(e.pointerId);
   const z = base.getBoundingClientRect();
@@ -151,7 +147,7 @@ zone.addEventListener('pointerdown', e => {
 zone.addEventListener('pointermove', e => { if (e.pointerId === stick.id) moveStick(e); });
 for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture'] as const)
   zone.addEventListener(ev, (e: PointerEvent) => { if (e.pointerId === stick.id) resetStick(); });
-addEventListener('blur', () => { keys.clear(); resetStick(); pendingAuto = false; });
+addEventListener('blur', () => { keys.clear(); resetStick(); autoOn = false; });
 let dragId = -1, lastX = 0, lastY = 0;
 const canvas = renderer.domElement;
 canvas.style.touchAction = 'none';
@@ -329,18 +325,10 @@ function animate() {
   const moving = power > 0.12;
   const running = power > 0.9;
   base.classList.toggle('run', running && stick.id !== -1);
-  if (moving) {
-    if (stick.id === -1) autoDir = null;   // الكيبورد يلغيه؛ الإصبع اللي قفله ما يلغيه
-    pendingAuto = false;
-    if (running && stick.id !== -1) lastRun.copy(move).normalize().applyAxisAngle(up, cameraAngle);
-  } else if (pendingAuto) {
-    pendingAuto = false;
-    if (!player.sleeping && !mv && !pm) { autoDir = lastRun.clone(); }
-  }
-  const auto = !moving && autoDir !== null && !player.sleeping;
+  if (moving || player.sleeping || mv || pm) autoOn = false;   // أي تحكم يدوي يلغي المشي التلقائي
+  const auto = autoOn;
   base.classList.toggle('auto', auto);
-  lockEl.classList.toggle('show', autoDir !== null || (stick.id !== -1 && moving && power > 0.6));
-  lockEl.classList.toggle('on', autoDir !== null);
+  autoBtn.classList.toggle('on', auto);
   if ((moving || auto) && !player.sleeping) {
     if (auto) move.set(-Math.sin(cameraAngle), 0, -Math.cos(cameraAngle)); else move.normalize().applyAxisAngle(up, cameraAngle);
     const step = dt * ((running || auto) ? 6.5 : 1.5 + 3.5 * power);
@@ -348,11 +336,11 @@ function animate() {
     if (auto) {
       const nx = px + move.x * step * 2, nz = pz + move.z * step * 2;   // نشوف قدامه شوية
       if ((world.isBlocked(nx, nz, 0.5) && !world.isBlocked(px, pz, 0.5)) || farm.blockedAt(nx, nz, px, pz) || Math.abs(nx) > 60 || Math.abs(nz) > 60) {
-        autoDir = null;
+        autoOn = false;
       }
     }
-    if (!(auto && autoDir === null)) { tryMove(move.x * step, 0); tryMove(0, move.z * step); }
-    if (auto && autoDir && Math.hypot(player.position.x - px, player.position.z - pz) < step * 0.3) { autoDir = null; }
+    if (!(auto && !autoOn)) { tryMove(move.x * step, 0); tryMove(0, move.z * step); }
+    if (auto && autoOn && Math.hypot(player.position.x - px, player.position.z - pz) < step * 0.3) { autoOn = false; }
     // مساعدة الدخول والخروج: سحب خفيف لوسط الباب لمن يمشي باتجاهه
     if (world.houseBuilt && !mv && Math.abs(move.z) > 0.5 && Math.abs(player.position.x - HOUSE_POS.x) < 2.4 &&
         player.position.z > HOUSE_POS.z + 1.5 && player.position.z < HOUSE_POS.z + 4.6) {
