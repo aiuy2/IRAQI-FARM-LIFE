@@ -21,7 +21,7 @@ function cyl(rt: number, rb: number, h: number, color: number, x: number, y: num
 export const WELL_POS = new THREE.Vector3(-21, 0, -40);
 export const PUMP_POS = new THREE.Vector3(-19.2, 0, -38.6);
 export const TANK_POS = new THREE.Vector3(-17, 0, -40);
-export const HOUSE_POS = new THREE.Vector3(-35, 0, -40);
+export const HOUSE_POS = new THREE.Vector3(-35, 0, -41.74);
 export const MARKET_POS = new THREE.Vector3(30, 0, 10);
 
 export function createWorld(scene: THREE.Scene) {
@@ -66,7 +66,7 @@ export function createWorld(scene: THREE.Scene) {
     let x = 0, z = 0;
     // بعيداً عن الممر والبيت والبئر والنهر
     do { x = rnd() * 86 - 43; z = rnd() * 86 - 43; }
-    while (Math.abs(x) < 3 || x > 38.5 || (x < -13 && z < -29));
+    while (Math.abs(x) < 3 || (x < -13 && z < -29));
     tint.set([0x5f7d32, 0x769143, 0x9a9447][i % 3]);
     for (let j = 0; j < BLADES; j++) {
       g.position.set(x + rnd() * 0.3 - 0.15, -0.08, z + rnd() * 0.3 - 0.15);
@@ -88,12 +88,6 @@ export function createWorld(scene: THREE.Scene) {
   for (let z = -35; z <= 35; z += 10) scene.add(box(78, 0.025, 0.12, 0x6e6844, 0, 0.01, z));
   const track = new THREE.Mesh(new THREE.PlaneGeometry(5, 90), material(0xb9a27a));
   track.rotation.x = -Math.PI / 2; track.position.set(0, 0.015, 0); scene.add(track);
-
-  // جدول ماء (نهر صغير) على الجهة الشرقية
-  const canal = box(2.2, 0.06, 86, 0x3f86a8, 41, 0.02, 0);
-  scene.add(canal);
-  scene.add(box(0.4, 0.3, 86, 0x8a7550, 39.6, 0.15, 0));
-  scene.add(box(0.4, 0.3, 86, 0x8a7550, 42.4, 0.15, 0));
 
   // ---------- البئر والمضخة والخزان ----------
   const well = cyl(1.1, 1.2, 1.1, 0x8b8d8b, WELL_POS.x, 0.55, WELL_POS.z, 16); scene.add(well);
@@ -123,27 +117,6 @@ export function createWorld(scene: THREE.Scene) {
   const pipe = cyl(0.12, 0.12, 4.2, 0x6b6f73, WELL_POS.x + 2, 0.5, WELL_POS.z, 8); pipe.rotation.z = Math.PI / 2; scene.add(pipe);
   const pipe2 = cyl(0.1, 0.1, 1.4, 0x6b6f73, PUMP_POS.x, 0.5, WELL_POS.z + 0.7, 8); pipe2.rotation.x = Math.PI / 2; scene.add(pipe2);
   block(PUMP_POS.x, PUMP_POS.z, 0.6, 0.6);
-
-  // ---------- بستان النخيل (مجسمات مجمّعة Instanced لأداء أفضل) ----------
-  const palmSpots: [number, number][] = [];
-  for (let i = 0; i < 12; i++) palmSpots.push([-30 + (i % 4) * 9, -28 + Math.floor(i / 4) * 13]);
-  const trunkGeo = new THREE.CylinderGeometry(0.28, 0.48, 5.5, 8); trunkGeo.translate(0, 2.75, 0);
-  const frondGeo = new THREE.ConeGeometry(0.38, 4.2, 5); frondGeo.translate(0, 2.1, 0);
-  const trunks = new THREE.InstancedMesh(trunkGeo, material(0x79502d), palmSpots.length);
-  const FRONDS = 9;
-  const fronds = new THREE.InstancedMesh(frondGeo, material(0x28613a), palmSpots.length * FRONDS);
-  const d = new THREE.Object3D(); d.rotation.order = 'YXZ';
-  palmSpots.forEach(([x, z], i) => {
-    d.position.set(x, 0, z); d.rotation.set(0, 0, 0); d.scale.set(1, 1, 1); d.updateMatrix(); trunks.setMatrixAt(i, d.matrix);
-    for (let j = 0; j < FRONDS; j++) {
-      d.position.set(x, 5.3, z);
-      d.rotation.set(Math.PI / 2.5 + (j % 3) * 0.12, (j / FRONDS) * Math.PI * 2, 0);
-      d.scale.set(1.6, 1, 0.3); d.updateMatrix(); fronds.setMatrixAt(i * FRONDS + j, d.matrix);
-    }
-    block(x, z, 0.5, 0.5);
-  });
-  trunks.instanceMatrix.needsUpdate = true; fronds.instanceMatrix.needsUpdate = true;
-  scene.add(trunks, fronds);
 
   // ---------- البيت الريفي القابل للتطوير (3 مستويات) ----------
   const house = new THREE.Group(); house.position.copy(HOUSE_POS); scene.add(house);
