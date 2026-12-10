@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { HOUSE_COSTS } from './config';
 
-type Rect = { minX: number; maxX: number; minZ: number; maxZ: number; active?: () => boolean };
+type Rect = { minX: number; maxX: number; minZ: number; maxZ: number; active?: () => boolean; h?: number };
 
 const matCache = new Map<number, THREE.MeshStandardMaterial>();
 function material(color: number) {
@@ -26,8 +26,9 @@ export const MARKET_POS = new THREE.Vector3(30, 0, 10);
 
 export function createWorld(scene: THREE.Scene) {
   const obstacles: Rect[] = [];
-  const block = (x: number, z: number, hw: number, hd: number, active?: () => boolean) =>
-    obstacles.push({ minX: x - hw, maxX: x + hw, minZ: z - hd, maxZ: z + hd, active });
+  // h = ارتفاع العائق (تستعمله الكاميرا حتى تعرف تمرّ من فوق الجدران القصيرة)
+  const block = (x: number, z: number, hw: number, hd: number, active?: () => boolean, h = 3.4) =>
+    obstacles.push({ minX: x - hw, maxX: x + hw, minZ: z - hd, maxZ: z + hd, active, h });
 
   // ---------- الأرض ----------
   // أرقام عشوائية ثابتة حتى تبقى الأرض نفسها كل مرة
@@ -96,12 +97,12 @@ export function createWorld(scene: THREE.Scene) {
   scene.add(box(0.15, 1.8, 0.15, 0x5b3d22, WELL_POS.x - 1.0, 1.9, WELL_POS.z));
   scene.add(box(0.15, 1.8, 0.15, 0x5b3d22, WELL_POS.x + 1.0, 1.9, WELL_POS.z));
   scene.add(box(2.3, 0.15, 0.15, 0x5b3d22, WELL_POS.x, 2.8, WELL_POS.z));
-  block(WELL_POS.x, WELL_POS.z, 1.4, 1.4);
+  block(WELL_POS.x, WELL_POS.z, 1.4, 1.4, undefined, 2.9);
 
   const tank = cyl(1.5, 1.5, 2.7, 0x254d72, TANK_POS.x, 1.35, TANK_POS.z, 20); scene.add(tank);
   scene.add(cyl(1.5, 1.5, 0.12, 0x1b354f, TANK_POS.x, 2.73, TANK_POS.z, 20));
   scene.add(box(2.6, 0.2, 2.6, 0x7a7a74, TANK_POS.x, 0.0, TANK_POS.z)); // قاعدة
-  block(TANK_POS.x, TANK_POS.z, 1.7, 1.7);
+  block(TANK_POS.x, TANK_POS.z, 1.7, 1.7, undefined, 2.8);
 
   // مقياس مستوى الماء على جانب الخزان
   scene.add(box(0.34, 2.3, 0.08, 0x111c26, TANK_POS.x, 1.4, TANK_POS.z + 1.55));
@@ -116,7 +117,7 @@ export function createWorld(scene: THREE.Scene) {
   pumpLight.position.set(PUMP_POS.x, 0.95, PUMP_POS.z); scene.add(pumpLight);
   const pipe = cyl(0.12, 0.12, 4.2, 0x6b6f73, WELL_POS.x + 2, 0.5, WELL_POS.z, 8); pipe.rotation.z = Math.PI / 2; scene.add(pipe);
   const pipe2 = cyl(0.1, 0.1, 1.4, 0x6b6f73, PUMP_POS.x, 0.5, WELL_POS.z + 0.7, 8); pipe2.rotation.x = Math.PI / 2; scene.add(pipe2);
-  block(PUMP_POS.x, PUMP_POS.z, 0.6, 0.6);
+  block(PUMP_POS.x, PUMP_POS.z, 0.6, 0.6, undefined, 1.0);
 
   // ---------- البيت الريفي القابل للتطوير (3 مستويات) ----------
   const house = new THREE.Group(); house.position.copy(HOUSE_POS); scene.add(house);
@@ -133,8 +134,8 @@ export function createWorld(scene: THREE.Scene) {
   L1.add(box(2.6, 0.8, 0.25, wall, 0, 2.7, 2.88));
   L1.add(box(7.6, 0.06, 5.6, 0xa8906c, 0, 0.02, 0));    // أرضية
   L1.add(box(3.2, 0.03, 2.2, 0x8e2f2a, 0, 0.07, -0.4));  // سجادة
-  L1.add(box(2.2, 0.35, 1, 0x3d6b52, -2.5, 0.22, -2.1)); // فراش
-  L1.add(box(0.7, 0.25, 0.8, 0xe8e2d0, -3.2, 0.52, -2.1));
+  L1.add(box(2.4, 0.35, 1.3, 0x3d6b52, -2.5, 0.22, -2.0)); // فراش (الجربايه)
+  L1.add(box(0.7, 0.25, 0.95, 0xe8e2d0, -3.3, 0.52, -2.0)); // وسادة
   const roofMesh = box(8.5, 0.35, 6.5, roof, 0, 3.25, 0); L1.add(roofMesh);
   const door = new THREE.Group(); door.position.set(-1.3, 0, 2.95); L1.add(door);
   door.add(box(2.6, 2.3, 0.1, dark, 1.3, 1.15, 0), box(0.12, 0.12, 0.2, 0xd4a83a, 2.25, 1.15, 0));
@@ -157,17 +158,17 @@ export function createWorld(scene: THREE.Scene) {
   let houseLevel = 0;
   const hx = HOUSE_POS.x, hz = HOUSE_POS.z;
   const built = () => houseLevel >= 1;
-  block(hx, hz - 2.88, 4, 0.12, built);
+  block(hx, hz - 2.88, 4, 0.12, built, 3.1);
   for (const s of [-1, 1]) {
-    block(hx + s * 3.88, hz, 0.12, 3, built);
-    block(hx + s * 2.65, hz + 2.88, 1.35, 0.12, built);
+    block(hx + s * 3.88, hz, 0.12, 3, built, 3.1);
+    block(hx + s * 2.65, hz + 2.88, 1.35, 0.12, built, 3.1);
   }
-  block(hx, hz + 2.95, 1.3, 0.08, () => built() && !doorOpen);
-  block(hx + 6.5, hz, 2.7, 3.2, () => houseLevel >= 2);
-  block(hx - 4.5, hz + 9, 3, 0.3, () => houseLevel >= 3);
-  block(hx + 7.5, hz + 9, 3, 0.3, () => houseLevel >= 3);
-  block(hx - 7.5, hz + 4.5, 0.3, 4.5, () => houseLevel >= 3);
-  block(hx + 10.5, hz + 4.5, 0.3, 4.5, () => houseLevel >= 3);
+  block(hx, hz + 2.95, 1.3, 0.08, () => built() && !doorOpen, 2.4);
+  block(hx + 6.5, hz, 2.7, 3.2, () => houseLevel >= 2, 3.5);
+  block(hx - 4.5, hz + 9, 3, 0.3, () => houseLevel >= 3, 1.3);
+  block(hx + 7.5, hz + 9, 3, 0.3, () => houseLevel >= 3, 1.3);
+  block(hx - 7.5, hz + 4.5, 0.3, 4.5, () => houseLevel >= 3, 1.3);
+  block(hx + 10.5, hz + 4.5, 0.3, 4.5, () => houseLevel >= 3, 1.3);
   function setHouseLevel(n: number) {
     houseLevel = Math.max(0, Math.min(3, n));
     L1.visible = houseLevel >= 1; L2.visible = houseLevel >= 2; L3.visible = houseLevel >= 3;
@@ -185,17 +186,18 @@ export function createWorld(scene: THREE.Scene) {
     market.add(box(0.8, 0.35, 0.8, 0x8a6a40, x, 1.17, 0));
     const f = new THREE.Mesh(new THREE.SphereGeometry(0.3, 8, 6), material(c)); f.position.set(x, 1.45, 0); f.scale.y = 0.6; market.add(f);
   }
-  block(MARKET_POS.x, MARKET_POS.z, 2.7, 0.9);
+  block(MARKET_POS.x, MARKET_POS.z, 2.7, 0.9, undefined, 3.1);
 
+  let playerInside = false;
   const inside = (x: number, z: number) => houseLevel >= 1 && Math.abs(x - hx) < 4 && Math.abs(z - hz) < 3;
 
   return {
     get doorOpen() { return doorOpen; },
     toggleDoor() { /* الباب صار أوتوماتيكي */ },
     /** موقع الجربايه (السرير) داخل البيت */
-    get bedPos() { return new THREE.Vector3(hx - 2.5, 0, hz - 2.1); },
+    get bedPos() { return new THREE.Vector3(hx - 2.5, 0, hz - 2.0); },
     nearBed(x: number, z: number) {
-      return houseLevel >= 1 && Math.abs(x - (hx - 2.5)) < 1.4 && Math.abs(z - (hz - 2.1)) < 0.9;
+      return houseLevel >= 1 && Math.abs(x - (hx - 2.5)) < 1.4 && Math.abs(z - (hz - 2.0)) < 0.9;
     },
     nearDoor(x: number, z: number) { return houseLevel >= 1 && Math.hypot(x - hx, z - hz - 3) < 2.6; },
     inside,
@@ -206,6 +208,7 @@ export function createWorld(scene: THREE.Scene) {
       doorOpen = houseLevel >= 1 && !sleeping && dd < 2.8 && z > hz + 1.4;
       door.rotation.y += ((doorOpen ? Math.PI * 0.55 : 0) - door.rotation.y) * Math.min(1, dt * 8);
       const inHouse = inside(x, z);
+      playerInside = inHouse;
       roofMesh.visible = !inHouse;
       L2.visible = houseLevel >= 2; L3.visible = houseLevel >= 3 && !inHouse;
     },
@@ -219,6 +222,16 @@ export function createWorld(scene: THREE.Scene) {
     setPumpOn(on: boolean) {
       pumpLightMat.color.set(on ? 0x22cc55 : 0xaa2222);
       pumpLightMat.emissive.set(on ? 0x0a5520 : 0x551111);
+    },
+    /** هل نقطة بالفضاء (مكان الكاميرا أو خط النظر) داخل جدار/سقف/عائق؟ */
+    camBlocked(x: number, y: number, z: number, r: number) {
+      for (const o of obstacles) {
+        if (o.active && !o.active()) continue;
+        if (y < (o.h ?? 3.4) + 0.1 && x > o.minX - r && x < o.maxX + r && z > o.minZ - r && z < o.maxZ + r) return true;
+      }
+      // سقف البيت (يظهر فقط والاعب برّه)
+      return houseLevel >= 1 && !playerInside && y > 3.0 && y < 3.6 &&
+        Math.abs(x - hx) < 4.3 + r && Math.abs(z - hz) < 3.3 + r;
     },
     isBlocked(x: number, z: number, r: number) {
       for (const o of obstacles) {

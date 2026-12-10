@@ -227,7 +227,7 @@ function tryMove(dx: number, dz: number) {
   player.position.x = nx; player.position.z = nz;
 }
 let sleepReady = false;
-let camR = 8.5;
+let camR = 8.5, camPitch = 0.55;
 const clock = new THREE.Clock();
 let hudTimer = 0;
 const up = new THREE.Vector3(0, 1, 0);
@@ -277,21 +277,37 @@ function animate() {
 
   world.update(dt, player.position.x, player.position.z, player.sleeping);
   const inHouse = world.inside(player.position.x, player.position.z);
-  const pitch = inHouse ? Math.max(cameraPitch, 1.05) : cameraPitch;
+  const basePitch = inHouse ? Math.max(cameraPitch, 1.05) : cameraPitch;
   const Rwant = inHouse ? 7 : 8.5;
-  // الكاميرا ما تدخل بالحيطان: نقرّبها من اللاعب إذا صارت داخل جدار
-  let Rok = Rwant;
-  for (; Rok > 1.2; Rok -= 0.4) {
-    const cy = player.position.y + 1.2 + Math.sin(pitch) * Rok;
-    const cx = player.position.x + Math.sin(cameraAngle) * Math.cos(pitch) * Rok;
-    const cz = player.position.z + Math.cos(cameraAngle) * Math.cos(pitch) * Rok;
-    if (cy > 3.7 || !world.isBlocked(cx, cz, 0.35)) break;
+  // الكاميرا ما تلطش بالحيطان: نفحص خط النظر من اللاعب للكاميرا. إذا الجدار/السقف
+  // بالطريق نرفع الكاميرا للأعلى (تطلع فوق الجدار) أو نقرّبها من اللاعب،
+  // وبكل الأحوال اللاعب يبقى ظاهر.
+  const tgtY = player.position.y + 1.2;
+  const clearDist = (pt: number) => {
+    const hxv = Math.sin(cameraAngle) * Math.cos(pt), hzv = Math.cos(cameraAngle) * Math.cos(pt), vy = Math.sin(pt);
+    for (let t = 0.5; t <= Rwant; t += 0.2)
+      if (world.camBlocked(player.position.x + hxv * t, tgtY + vy * t, player.position.z + hzv * t, 0.25))
+        return Math.max(t - 0.45, 1.0);
+    return Rwant;
+  };
+  let wantPitch = basePitch, bestR = clearDist(basePitch);
+  if (bestR < Rwant * 0.85) {
+    let bestP = basePitch;
+    for (let pt = basePitch + 0.15; pt <= 1.45; pt += 0.15) {
+      const c = clearDist(pt);
+      if (c > bestR) { bestR = c; bestP = pt; }
+      if (c >= Rwant * 0.85) break;
+    }
+    wantPitch = bestP;
   }
+  camPitch += (wantPitch - camPitch) * Math.min(1, dt * 6);
+  // المسافة تُحسب على الزاوية الحالية الفعلية حتى ما تدخل بجدار أثناء الانتقال
+  const Rok = clearDist(camPitch);
   camR = Rok < camR ? Rok : camR + (Rok - camR) * Math.min(1, dt * 4);
-  const R = camR;
+  const R = camR, pitch = camPitch;
   camera.position.set(
     player.position.x + Math.sin(cameraAngle) * Math.cos(pitch) * R,
-    player.position.y + 1.2 + Math.sin(pitch) * R,
+    tgtY + Math.sin(pitch) * R,
     player.position.z + Math.cos(cameraAngle) * Math.cos(pitch) * R);
   camera.lookAt(player.position.x, 1.2, player.position.z);
 

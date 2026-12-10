@@ -103,6 +103,7 @@ export function createPlayer(scene: THREE.Scene) {
   group.rotation.y = Math.PI;
   let phase = 0, blend = 0, idle = 0;
   let sleeping = false;
+  const bodyBox = new THREE.Box3(), tmpBox = new THREE.Box3();
 
   const lieMatrix = new THREE.Matrix4().makeBasis(
     new THREE.Vector3(0, 0, -1), new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 1, 0));
@@ -115,8 +116,19 @@ export function createPlayer(scene: THREE.Scene) {
       sleeping = on;
       shadow.visible = !on;
       if (on) {
-        position.set(bedX + 1.0, 0.62, bedZ);
+        // نمدّد الجسم أولاً عند نقطة الأصل، نقيس حدوده الفعلية، ثم نضعه
+        // بحيث يكون منتصفه بالضبط على منتصف الجربايه (عرضاً) والرأس عند الوسادة
+        group.position.set(0, 0, 0);
         group.setRotationFromMatrix(lieMatrix);
+        group.updateMatrixWorld(true);
+        bodyBox.makeEmpty();
+        group.traverse(o => {
+          if (o !== shadow && (o as THREE.Mesh).isMesh) bodyBox.union(tmpBox.setFromObject(o));
+        });
+        position.set(
+          bedX - 1.15 - bodyBox.min.x,            // الرأس باتجاه الوسادة (-x)
+          0.6,                                    // الظهر على سطح الفراش
+          bedZ - (bodyBox.min.z + bodyBox.max.z) / 2); // منتصف الجسم = منتصف الفراش
       } else {
         position.y = 0;
         group.rotation.set(0, Math.PI, 0);
