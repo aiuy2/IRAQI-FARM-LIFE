@@ -327,7 +327,7 @@ function animate() {
     if (running && stick.id !== -1) lastRun.copy(move).normalize().applyAxisAngle(up, cameraAngle);
   } else if (pendingAuto) {
     pendingAuto = false;
-    if (!player.sleeping && !mv && !pm) { autoDir = lastRun.clone(); message('مشي تلقائي للأمام: يوقف لوحده إذا لكى شي، واسحب العصا للأمام مرة ثانية يكمّل.'); }
+    if (!player.sleeping && !mv && !pm) { autoDir = lastRun.clone(); }
   }
   const auto = !moving && autoDir !== null && !player.sleeping;
   base.classList.toggle('auto', auto);
@@ -338,11 +338,11 @@ function animate() {
     if (auto) {
       const nx = px + move.x * step * 2, nz = pz + move.z * step * 2;   // نشوف قدامه شوية
       if ((world.isBlocked(nx, nz, 0.5) && !world.isBlocked(px, pz, 0.5)) || farm.blockedAt(nx, nz, px, pz) || Math.abs(nx) > 60 || Math.abs(nz) > 60) {
-        autoDir = null; message('وقف المشي التلقائي.');
+        autoDir = null;
       }
     }
     if (!(auto && autoDir === null)) { tryMove(move.x * step, 0); tryMove(0, move.z * step); }
-    if (auto && autoDir && Math.hypot(player.position.x - px, player.position.z - pz) < step * 0.3) { autoDir = null; message('وقف المشي التلقائي.'); }
+    if (auto && autoDir && Math.hypot(player.position.x - px, player.position.z - pz) < step * 0.3) { autoDir = null; }
     // مساعدة الدخول والخروج: سحب خفيف لوسط الباب لمن يمشي باتجاهه
     if (world.houseBuilt && !mv && Math.abs(move.z) > 0.5 && Math.abs(player.position.x - HOUSE_POS.x) < 2.4 &&
         player.position.z > HOUSE_POS.z + 1.5 && player.position.z < HOUSE_POS.z + 4.6) {
