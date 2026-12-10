@@ -4,6 +4,7 @@ import { createWorld, PUMP_POS, MARKET_POS, HOUSE_POS, type PlaceKind } from './
 import { createPlayer } from './player';
 import { loadGame, saveGame, type SaveData } from './systems/save';
 import { FarmSystems, type Crop } from './systems/farm';
+import { Lamps } from './systems/lamps';
 import { Atmosphere, WEATHER, WEATHER_ORDER, QUALITY_NAMES, QUALITY_ORDER, getQuality, setQuality, type WeatherMode } from './systems/weather';
 import {
   CROPS, CROP_ORDER, type CropType, START_MONEY, TANK_CAPACITY, PUMP_LITRES_PER_SEC,
@@ -58,6 +59,7 @@ world.setPumpOn(false);
 farm.setDrip(state.dripOn);
 const atm = new Atmosphere(scene, camera, renderer, hemi, sun, quality);
 atm.restore(saved.weather);
+const lamps = new Lamps(scene, quality);
 atm.scan();
 
 // ---------- واجهة ----------
@@ -470,6 +472,7 @@ function animate() {
   state.time += dt / DAY_SECONDS;
   if (state.time >= 1) { state.time -= 1; state.day++; }
   atm.update(dt, state.time, state.day, player.position, inHouse);
+  lamps.update(dt, player.position, atm.lampK);
 
   updateMove();
   updatePlantMove();

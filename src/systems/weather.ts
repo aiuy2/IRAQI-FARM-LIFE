@@ -228,6 +228,7 @@ export class Atmosphere {
   mode: WeatherMode = 'auto';
   cur: WeatherType = 'clear';
   tempC = 10;
+  lampK = 0;   // 0..1 مستوى الظلمة اللي تشغّل أعمدة الإنارة (ليل / ضباب / ثلج قوي)
   icon = '☀️';
 
   private p = { cloud: 0.06, fogNear: 60, fogFar: 175, snow: 0, wind: 1.2, dark: 0, temp: 0 };
@@ -444,6 +445,7 @@ float snN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     const cover = p.cloud, dark = p.dark;
     const fogness = clamp(1 - (p.fogFar - 40) / 110, 0, 1);
     const dayK = sstep(-0.1, 0.3, sunY);
+    this.lampK = clamp((1 - sstep(0.02, 0.3, sunY)) + dark * 1.2, 0, 1);
     let twi = Math.max(0, 1 - Math.abs(sunY - 0.03) / 0.3); twi = twi * twi * (3 - 2 * twi);
 
     // 3) ألوان السماء والضباب
