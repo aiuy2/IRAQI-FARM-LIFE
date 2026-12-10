@@ -321,10 +321,10 @@ function animate() {
   // الخروج من البوابة الكبيرة إلى الشارع (الممر بعرض 5 فقط)
   const px = player.position.x, pz = player.position.z;
   if (!outside && pz > 46.2) outside = true;
-  if (outside && Math.abs(px) < 2.4 && pz < 44.5) outside = false;
+  if (outside && Math.abs(px) < 2.4 && pz < 46) outside = false;
   if (outside) {
     player.position.x = THREE.MathUtils.clamp(px, -120, 120);
-    player.position.z = THREE.MathUtils.clamp(pz, 46.2, 63.2);   // يبقى بالكراج/الرصيف (مو بنص الشارع)
+    player.position.z = THREE.MathUtils.clamp(pz, Math.abs(px) < 2.4 ? 40 : 46.2, 63.2);   // يبقى بالكراج/الرصيف (مو بنص الشارع)
   } else {
     const inGate = Math.abs(px) < 2.4;
     player.position.x = THREE.MathUtils.clamp(px, -43, 43);
