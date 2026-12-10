@@ -127,7 +127,7 @@ let autoDir: THREE.Vector3 | null = null;
 let pendingAuto = false;
 const lastRun = new THREE.Vector3();
 function resetStick() {
-  if (stick.id !== -1 && base.classList.contains('run')) pendingAuto = true;
+  if (stick.id !== -1 && base.classList.contains('run') && stick.y < -0.6 && Math.abs(stick.x) < 0.55) pendingAuto = true;   // للأمام فقط
   stick.id = -1; stick.x = stick.y = 0;
   knob.style.transform = '';
   base.classList.remove('active', 'run');
@@ -327,12 +327,12 @@ function animate() {
     if (running && stick.id !== -1) lastRun.copy(move).normalize().applyAxisAngle(up, cameraAngle);
   } else if (pendingAuto) {
     pendingAuto = false;
-    if (!player.sleeping && !mv && !pm) { autoDir = lastRun.clone(); message('مشي تلقائي: المس العصا لإيقافه، ويوقف لوحده إذا لكى شي.'); }
+    if (!player.sleeping && !mv && !pm) { autoDir = lastRun.clone(); message('مشي تلقائي للأمام: يوقف لوحده إذا لكى شي، واسحب العصا للأمام مرة ثانية يكمّل.'); }
   }
   const auto = !moving && autoDir !== null && !player.sleeping;
   base.classList.toggle('auto', auto);
   if ((moving || auto) && !player.sleeping) {
-    if (auto) move.copy(autoDir!); else move.normalize().applyAxisAngle(up, cameraAngle);
+    if (auto) move.set(-Math.sin(cameraAngle), 0, -Math.cos(cameraAngle)); else move.normalize().applyAxisAngle(up, cameraAngle);
     const step = dt * ((running || auto) ? 6.5 : 1.5 + 3.5 * power);
     const px = player.position.x, pz = player.position.z;
     if (auto) {
