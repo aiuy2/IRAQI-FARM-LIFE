@@ -10,6 +10,8 @@ type Lamp = { x: number; z: number; dx: number; dz: number };   // الموقع 
 
 const EDGE = 44.1;            // قريب من السياج من الداخل
 const POLE_H = 5.2;
+const POOL_OPACITY = 0.3;      // قوة بقعة الضوء على الأرض (0..1)
+const LIGHT_INTENSITY = 36;    // قوة الضوء الحقيقي لأقرب الأعمدة
 const ARM = 1.0;
 
 function buildLamps(): Lamp[] {
@@ -64,7 +66,7 @@ export class Lamps {
     const bulb = new THREE.InstancedMesh(new THREE.BoxGeometry(0.5, 0.07, 0.22), this.bulbMat, n);
     const pool = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
       this.poolMat = new THREE.MeshBasicMaterial({
-        map: radialTex([[0, 'rgba(255,214,150,1)'], [0.35, 'rgba(255,200,120,0.55)'], [0.7, 'rgba(255,190,100,0.16)'], [1, 'rgba(255,180,90,0)']], 256),
+        map: radialTex([[0, 'rgba(255,228,185,1)'], [0.35, 'rgba(255,215,160,0.5)'], [0.7, 'rgba(255,205,140,0.14)'], [1, 'rgba(255,200,120,0)']], 256),
         transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, opacity: 0
       }), n);
 
@@ -83,7 +85,7 @@ export class Lamps {
       set(head, ARM, POLE_H - 0.12);
       set(bulb, ARM, POLE_H - 0.2);
       // بقعة الضوء على الأرض
-      p.set(l.x + l.dx * ARM, 0.06, l.z + l.dz * ARM); m.compose(p, new THREE.Quaternion(), new THREE.Vector3(17, 1, 17)); pool.setMatrixAt(i, m);
+      p.set(l.x + l.dx * ARM, 0.06, l.z + l.dz * ARM); m.compose(p, new THREE.Quaternion(), new THREE.Vector3(12, 1, 12)); pool.setMatrixAt(i, m);
       halo[i * 3] = l.x + l.dx * ARM; halo[i * 3 + 1] = POLE_H - 0.25; halo[i * 3 + 2] = l.z + l.dz * ARM;
     });
     for (const im of [pole, base, arm, head, bulb, pool]) { im.instanceMatrix.needsUpdate = true; im.frustumCulled = false; im.userData.noShadow = true; scene.add(im); }
@@ -101,7 +103,7 @@ export class Lamps {
     // أضواء حقيقية: تنتقل لأقرب أعمدة للاعب (عددها ثابت حتى ما يثقل)
     const K = quality === 'high' ? 6 : quality === 'medium' ? 4 : 3;
     for (let i = 0; i < K; i++) {
-      const L = new THREE.PointLight(0xffd6a0, 0, 34, 2);
+      const L = new THREE.PointLight(0xffe0b0, 0, 24, 2);
       L.position.set(0, -50, 0); scene.add(L);
       this.lights.push(L); this.cur.push(-1); this.want.push(-1); this.level.push(0);
     }
@@ -111,7 +113,7 @@ export class Lamps {
     this.on += (on - this.on) * Math.min(1, dt * 2.5);
     const k = this.on;
     this.bulbMat.color.setRGB(0.25 + 1.2 * k, 0.24 + 1.05 * k, 0.22 + 0.7 * k);
-    this.poolMat.opacity = 0.75 * k;
+    this.poolMat.opacity = POOL_OPACITY * k;
     this.haloMat.opacity = 0.95 * k;
     this.poolMat.visible = this.haloMat.visible = k > 0.01;
 
@@ -135,7 +137,7 @@ export class Lamps {
           if (l) L.position.set(l.x + l.dx * ARM, POLE_H - 0.5, l.z + l.dz * ARM);
         }
       } else if (this.cur[i] >= 0) this.level[i] = Math.min(1, this.level[i] + dt * 4);
-      L.intensity = 85 * k * this.level[i];
+      L.intensity = LIGHT_INTENSITY * k * this.level[i];
     }
   }
 }
