@@ -31,6 +31,7 @@
       <button data-action="sell">💰 بيع (السوق)</button>
       <button data-action="water">💧 تشغيل المضخة</button>
       <button data-action="build">🏠 بناء البيت</button>
+      <button data-action="move">🔧 نقل الأماكن</button>
       <button data-action="save">💾 حفظ</button>
     </div>
     <div class="crops hidden" id="seedBar">
@@ -38,6 +39,15 @@
       <button data-crop="cucumber"></button>
       <button data-crop="eggplant"></button>
       <button data-crop="palm"></button>
+    </div>
+    <div class="pick hidden" id="moveMenu">
+      <button data-move="house">🏠 البيت</button>
+      <button data-move="well">💧 البئر والخزان</button>
+      <button data-move="market">🏪 السوق</button>
+    </div>
+    <div class="pick two hidden" id="moveBar">
+      <button id="moveOk">✅ تثبيت هنا</button>
+      <button id="moveCancel">❌ إلغاء</button>
     </div>
     <button id="doorBtn" class="hidden" data-action="door">🚪 فتح الباب</button>
     <div class="actions">

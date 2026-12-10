@@ -14,6 +14,7 @@ export type SaveData = {
   pumpOn?: boolean;
   time?: number;           // 0..1 من اليوم
   day?: number;
+  places?: Partial<Record<'house' | 'well' | 'market', [number, number]>>; // أماكن البيت والبئر والسوق
 };
 
 const KEY = 'iraqi-farm-life-save-v1'; // نفس المفتاح القديم حتى لا يضيع تقدم اللاعب

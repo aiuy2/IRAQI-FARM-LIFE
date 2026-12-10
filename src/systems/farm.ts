@@ -71,6 +71,11 @@ export class FarmSystems {
 
   get count() { return this.crops.length; }
 
+  /** هل توجد محاصيل داخل هذا المستطيل؟ (يستعمله نقل المباني) */
+  anyIn(x0: number, x1: number, z0: number, z1: number) {
+    return this.crops.some(c => c.x > x0 && c.x < x1 && c.z > z0 && c.z < z1);
+  }
+
   private spawn(type: CropType, x: number, z: number, growth: number, water: number, harvests: number) {
     const parts = buildCrop(type);
     parts.group.position.set(x, 0, z);

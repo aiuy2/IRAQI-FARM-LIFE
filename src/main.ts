@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import './style.css';
-import { createWorld, PUMP_POS, MARKET_POS, HOUSE_POS } from './world';
+import { createWorld, PUMP_POS, MARKET_POS, HOUSE_POS, type PlaceKind } from './world';
 import { createPlayer } from './player';
 import { loadGame, saveGame, type SaveData } from './systems/save';
 import { FarmSystems } from './systems/farm';
@@ -44,6 +44,7 @@ const state = {
   inventory: { tomato: 0, cucumber: 0, eggplant: 0, palm: 0, ...(saved.inventory ?? {}) } as Record<CropType, number>
 };
 world.setHouseLevel(saved.houseLevel ?? (saved.houseBuilt ? 1 : 0));
+world.setPlaces(saved.places);
 farm.restore(saved.crops);
 if (saved.player) player.position.set(saved.player[0], 0, saved.player[2]);
 world.setTankFraction(state.tank / TANK_CAPACITY);
@@ -87,7 +88,7 @@ function collect(): SaveData {
   return {
     money: state.money, waterLitres: Math.round(state.tank),
     player: [player.position.x, player.position.y, player.position.z],
-    houseBuilt: world.houseBuilt, houseLevel: world.houseLevel,
+    houseBuilt: world.houseBuilt, houseLevel: world.houseLevel, places: world.getPlaces(),
     crops: farm.serialize(), inventory: state.inventory, pumpOn: state.pumpOn,
     time: state.time, day: state.day
   };
@@ -201,7 +202,7 @@ const actions: Record<string, () => void> = {
     message(parts.length ? `تم الحصاد: ${parts.join('، ')}.` : 'لا يوجد محصول ناضج قريب منك.');
   },
   sell() {
-    if (dist(MARKET_POS) > 9) return message('اذهب إلى السوق (الخيمة المخططة قرب الممر الشرقي) لبيع المحاصيل.');
+    if (dist(MARKET_POS) > 9) return message('اذهب إلى السوق (الخيمة المخططة) لبيع المحاصيل.');
     let total = 0;
     for (const t of CROP_ORDER) { total += state.inventory[t] * CROPS[t].unitPrice; state.inventory[t] = 0; }
     if (!total) return message('لا توجد محاصيل للبيع. احصد أولاً.');
@@ -214,8 +215,54 @@ const actions: Record<string, () => void> = {
     state.money -= cost; world.buildHouse();
     message(world.houseLevel === 1 ? 'تم بناء بيت المزارع.' : `تم تطوير البيت: ${HOUSE_NAMES[world.houseLevel]}.`);
   },
+  move() {
+    if (mv) return message('أنت تنقل مبنى الآن: ثبّته أو ألغِ.');
+    if (player.sleeping) return message('قم من النوم أولاً.');
+    $('#side').classList.add('hidden'); $('#seedBar').classList.add('hidden');
+    $('#moveMenu').classList.toggle('hidden');
+    message('اختر المبنى الذي تريد نقله.');
+  },
   save() { save(true); }
 };
+
+// ---------- نقل البيت / البئر / السوق ----------
+const MOVE_NAMES: Record<PlaceKind, string> = { house: 'البيت', well: 'البئر والخزان', market: 'السوق' };
+const MOVE_DIST: Record<PlaceKind, number> = { house: 10, well: 7, market: 6 };
+let mv: { kind: PlaceKind; orig: [number, number]; x: number; z: number; ok: boolean } | null = null;
+document.querySelectorAll<HTMLButtonElement>('[data-move]').forEach(b => b.addEventListener('click', () => {
+  const kind = b.dataset.move as PlaceKind;
+  const p = world.getPlaces()[kind];
+  mv = { kind, orig: [p[0], p[1]], x: NaN, z: NaN, ok: true };
+  world.startMove(kind);
+  if (state.pumpOn && kind === 'well') { state.pumpOn = false; world.setPumpOn(false); }
+  $('#moveMenu').classList.add('hidden'); $('#moveBar').classList.remove('hidden');
+  message(`انقل ${MOVE_NAMES[kind]}: امشِ ودوّر الكاميرا، المربع الأخضر = مكان صالح، الأحمر = غير صالح.`);
+}));
+function endMove() { world.endMove(); mv = null; $('#moveBar').classList.add('hidden'); }
+$('#moveOk').addEventListener('click', () => {
+  if (!mv) return;
+  if (!mv.ok) return message('المكان غير صالح (أحمر): يتداخل مع مبنى آخر أو مع محاصيل.');
+  const name = MOVE_NAMES[mv.kind];
+  endMove(); save(false); message(`تم نقل ${name} وتثبيته.`);
+});
+$('#moveCancel').addEventListener('click', () => {
+  if (!mv) return;
+  world.setPosition(mv.kind, mv.orig[0], mv.orig[1]);
+  endMove(); message('تم إلغاء النقل.');
+});
+// المبنى يتبع نظر الكاميرا أمام اللاعب (مع تقريب للشبكة)
+function updateMove() {
+  if (!mv) return;
+  const D = MOVE_DIST[mv.kind];
+  const tx = Math.round(player.position.x - Math.sin(cameraAngle) * D);
+  const tz = Math.round(player.position.z - Math.cos(cameraAngle) * D);
+  const c = world.clampTarget(mv.kind, tx, tz);
+  if (c.x === mv.x && c.z === mv.z) return;
+  mv.x = c.x; mv.z = c.z;
+  world.setPosition(mv.kind, c.x, c.z);
+  mv.ok = world.canPlace(mv.kind, c.x, c.z, (a, b2, c2, d) => farm.anyIn(a, b2, c2, d));
+  world.showFootprint(mv.kind, c.x, c.z, mv.ok);
+}
 document.querySelectorAll<HTMLButtonElement>('[data-action]').forEach(btn => {
   btn.addEventListener('click', () => { actions[btn.dataset.action!]?.(); updateHud(); });
 });
@@ -249,7 +296,7 @@ function animate() {
     const step = dt * (running ? 6.5 : 1.5 + 3.5 * power);
     tryMove(move.x * step, 0); tryMove(0, move.z * step);
     // مساعدة الدخول والخروج: سحب خفيف لوسط الباب لمن يمشي باتجاهه
-    if (world.houseBuilt && Math.abs(move.z) > 0.5 && Math.abs(player.position.x - HOUSE_POS.x) < 2.4 &&
+    if (world.houseBuilt && !mv && Math.abs(move.z) > 0.5 && Math.abs(player.position.x - HOUSE_POS.x) < 2.4 &&
         player.position.z > HOUSE_POS.z + 1.5 && player.position.z < HOUSE_POS.z + 4.6) {
       tryMove((HOUSE_POS.x - player.position.x) * Math.min(1, dt * 4), 0);
     }
@@ -319,6 +366,7 @@ function animate() {
   (scene.fog as THREE.Fog).color.copy(scene.background as THREE.Color);
   hemi.intensity = 0.5 + 1.5 * bright; sun.intensity = 0.2 + 1.8 * bright;
 
+  updateMove();
   runPump(dt);
   farm.update(dt);
 
