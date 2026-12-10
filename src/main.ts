@@ -6,7 +6,7 @@ import { loadGame, saveGame, type SaveData } from './systems/save';
 import { FarmSystems, type Crop } from './systems/farm';
 import {
   CROPS, CROP_ORDER, type CropType, START_MONEY, TANK_CAPACITY, PUMP_LITRES_PER_SEC,
-  PUMP_COST_PER_LITRE, DAY_SECONDS, HOUSE_NAMES
+  PUMP_COST_PER_LITRE, DAY_SECONDS, HOUSE_NAMES, DRIP_COST, DRIP_TANK_FACTOR
 } from './config';
 
 // ---------- المشهد ----------
@@ -39,7 +39,8 @@ const state = {
   money: saved.money ?? START_MONEY,
   tank: Math.min(TANK_CAPACITY, saved.waterLitres ?? 0),
   pumpOn: false,
-  dripOn: false,
+  dripOwned: saved.dripOwned ?? false,
+  dripOn: (saved.dripOwned ?? false) && (saved.dripOn ?? true),
   time: saved.time ?? 0.3,
   day: saved.day ?? 1,
   selected: 'tomato' as CropType,
@@ -51,6 +52,7 @@ farm.restore(saved.crops);
 if (saved.player) player.position.set(saved.player[0], 0, saved.player[2]);
 world.setTankFraction(state.tank / TANK_CAPACITY);
 world.setPumpOn(false);
+farm.setDrip(state.dripOn);
 
 // ---------- واجهة ----------
 const $ = (id: string) => document.querySelector<HTMLElement>(id)!;
@@ -68,7 +70,7 @@ function updateHud() {
   buildBtn.textContent = cost ? `🏠 ${world.houseLevel ? 'تطوير' : 'بناء'} (${fmt(cost)})` : '🏠 البيت مكتمل';
   const pumpBtn = document.querySelector<HTMLButtonElement>('[data-action="water"]')!;
   pumpBtn.textContent = state.pumpOn ? '⏹ إيقاف المضخة' : '💧 تشغيل المضخة';
-  document.querySelector<HTMLButtonElement>('[data-action="drip"]')!.textContent = state.dripOn ? '⏹ إيقاف التنقيط' : '💦 تنقيط النخيل';
+  document.querySelector<HTMLButtonElement>('[data-action="drip"]')!.textContent = !state.dripOwned ? `💦 شراء منظومة التنقيط (${fmt(DRIP_COST)})` : state.dripOn ? '💦 التنقيط التلقائي: شغّال ✅' : '💦 التنقيط التلقائي: متوقف ⏸';
   document.querySelectorAll<HTMLButtonElement>('[data-crop]').forEach(b =>
     b.classList.toggle('selected', b.dataset.crop === state.selected));
   $('#seedBtn').textContent = CROPS[state.selected].icon;
@@ -93,6 +95,7 @@ function collect(): SaveData {
     player: [player.position.x, player.position.y, player.position.z],
     houseBuilt: world.houseBuilt, houseLevel: world.houseLevel, places: world.getPlaces(),
     crops: farm.serialize(), inventory: state.inventory, pumpOn: state.pumpOn,
+    dripOwned: state.dripOwned, dripOn: state.dripOn,
     time: state.time, day: state.day
   };
 }
@@ -174,14 +177,16 @@ function togglePump() {
   state.pumpOn = true; world.setPumpOn(true);
   message('تشغيل المضخة: تسحب الماء من البئر إلى الخزان (كهرباء 250 د.ع لكل 1000 لتر).');
 }
+let dripWarnAt = 0;
 function runDrip(dt: number) {
-  if (!state.dripOn) return;
-  const used = farm.drip(dt, state.tank);
-  state.tank = Math.max(0, state.tank - used); world.setTankFraction(state.tank / TANK_CAPACITY);
-  if (used < 0.0001) {
-    state.dripOn = false; farm.setDrip(false);
-    message(state.tank < 1 ? 'الخزان فارغ: توقف التنقيط.' : 'اكتمل ري النخيل بالتنقيط.');
+  // تنقيط تلقائي: يبقى شغّال دائماً ويعوّض أي ماء تصرفه النخلة، ما يوقف إذا كملت
+  if (!state.dripOwned || !state.dripOn) return;
+  if (state.tank < 1) {
+    if (farm.palmCount && performance.now() - dripWarnAt > 30000) { dripWarnAt = performance.now(); message('الخزان فارغ: التنقيط واگف. شغّل المضخة.'); }
+    return;
   }
+  const used = farm.drip(dt, state.tank / DRIP_TANK_FACTOR);   // لترات وصلت للنخيل
+  if (used > 0) { state.tank = Math.max(0, state.tank - used * DRIP_TANK_FACTOR); world.setTankFraction(state.tank / TANK_CAPACITY); }
 }
 let elecDebt = 0;
 function runPump(dt: number) {
@@ -209,11 +214,14 @@ const actions: Record<string, () => void> = {
   },
   water: togglePump,
   drip() {
-    if (state.dripOn) { state.dripOn = false; farm.setDrip(false); return message('تم إيقاف التنقيط.'); }
-    if (!farm.palmCount) return message('ما عندك نخيل حتى ينقّط عليها.');
-    if (state.tank < 1) return message('الخزان فارغ. شغّل المضخة أولاً.');
-    state.dripOn = true; farm.setDrip(true);
-    message('بدأ التنقيط: الماء يتجمع بحوض كل نخلة.');
+    if (!state.dripOwned) {
+      if (state.money < DRIP_COST) return message(`منظومة التنقيط سعرها ${fmt(DRIP_COST)} د.ع، رصيدك ما يكفي.`);
+      state.money -= DRIP_COST; state.dripOwned = true; state.dripOn = true; farm.setDrip(true);
+      save(false);
+      return message('تم شراء منظومة التنقيط ✅ صارت تسقي كل النخيل تلقائياً من الخزان.');
+    }
+    state.dripOn = !state.dripOn; farm.setDrip(state.dripOn);
+    message(state.dripOn ? 'تم تشغيل التنقيط التلقائي.' : 'تم إيقاف التنقيط التلقائي.');
   },
   irrigate() {
     if (state.tank < 1) return message('الخزان فارغ. شغّل المضخة أولاً.');

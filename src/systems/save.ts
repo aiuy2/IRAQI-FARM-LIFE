@@ -12,6 +12,8 @@ export type SaveData = {
   crops?: CropSave[];
   inventory?: Partial<Record<CropType, number>>;
   pumpOn?: boolean;
+  dripOwned?: boolean;     // اشترى منظومة التنقيط
+  dripOn?: boolean;        // التنقيط التلقائي شغّال
   time?: number;           // 0..1 من اليوم
   day?: number;
   places?: Partial<Record<'house' | 'well' | 'market', [number, number]>>; // أماكن البيت والبئر والسوق
