@@ -15,6 +15,7 @@ const scene = new THREE.Scene();
 const skyDay = new THREE.Color(0x9cc9df), skyNight = new THREE.Color(0x0b1426);
 scene.background = new THREE.Color(0x9cc9df);
 scene.fog = new THREE.Fog(0x9cc9df, 55, 150);
+let outside = false;
 const camera = new THREE.PerspectiveCamera(65, innerWidth / innerHeight, 0.1, 300);
 const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
@@ -317,8 +318,18 @@ function animate() {
     player.setSleeping(true, bp.x, bp.z); sleepReady = false;
     message('نمت على الجربايه 😴 — حرّك العصا حتى تقوم.');
   }
-  player.position.x = THREE.MathUtils.clamp(player.position.x, -43, 43);
-  player.position.z = THREE.MathUtils.clamp(player.position.z, -43, 43);
+  // الخروج من البوابة الكبيرة إلى الشارع (الممر بعرض 5 فقط)
+  const px = player.position.x, pz = player.position.z;
+  if (!outside && pz > 46.2) outside = true;
+  if (outside && Math.abs(px) < 2.4 && pz < 44.5) outside = false;
+  if (outside) {
+    player.position.x = THREE.MathUtils.clamp(px, -120, 120);
+    player.position.z = THREE.MathUtils.clamp(pz, 46.2, 66);   // يبقى على الرصيف/الشارع
+  } else {
+    const inGate = Math.abs(px) < 2.4;
+    player.position.x = THREE.MathUtils.clamp(px, -43, 43);
+    player.position.z = THREE.MathUtils.clamp(pz, -43, inGate ? 66 : 43);
+  }
   player.group.position.copy(player.position);
   player.animate(dt, moving ? (running ? 1 : power * 0.7) : 0);
 

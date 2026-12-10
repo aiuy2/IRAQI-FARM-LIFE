@@ -121,7 +121,8 @@ export function createWorld(scene: THREE.Scene) {
   // سياج من الطين (لبن) حول الحقل
   const wallH = 1.2;
   scene.add(box(90, wallH, 0.5, 0xb59a6b, 0, wallH / 2, -45));
-  scene.add(box(90, wallH, 0.5, 0xb59a6b, 0, wallH / 2, 45));
+  scene.add(box(42, wallH, 0.5, 0xb59a6b, -24, wallH / 2, 45));   // الجدار الجنوبي (يسار البوابة)
+  scene.add(box(42, wallH, 0.5, 0xb59a6b, 24, wallH / 2, 45));    // الجدار الجنوبي (يمين البوابة)
   scene.add(box(0.5, wallH, 90, 0xb59a6b, -45, wallH / 2, 0));
   scene.add(box(0.5, wallH, 90, 0xb59a6b, 45, wallH / 2, 0));
 
@@ -129,6 +130,86 @@ export function createWorld(scene: THREE.Scene) {
   for (let z = -35; z <= 35; z += 10) scene.add(box(78, 0.025, 0.12, 0x6e6844, 0, 0.01, z));
   const track = new THREE.Mesh(new THREE.PlaneGeometry(5, 90), material(0xb9a27a));
   track.rotation.x = -Math.PI / 2; track.position.set(0, 0.015, 0); scene.add(track);
+
+  // ---------- البوابة الكبيرة (بنهاية الممر) ----------
+  const GATE_Z = 45, GATE_HALF = 3;
+  const brick = 0xa88c5e, brickDark = 0x8c7249, wood = 0x4a2f1b, iron = 0x24262a;
+  for (const s of [-1, 1]) {
+    scene.add(box(1.1, 4.6, 1.3, brick, s * (GATE_HALF + 0.55), 2.3, GATE_Z));      // العمود
+    scene.add(box(1.5, 0.35, 1.7, brickDark, s * (GATE_HALF + 0.55), 4.75, GATE_Z)); // تاج العمود
+    scene.add(box(1.3, 0.4, 1.5, brickDark, s * (GATE_HALF + 0.55), 0.2, GATE_Z));   // قاعدة
+  }
+  scene.add(box(2 * GATE_HALF + 2.2, 0.7, 1.1, brick, 0, 4.25, GATE_Z));            // العتبة العلوية
+  scene.add(box(2 * GATE_HALF + 2.6, 0.25, 1.4, brickDark, 0, 4.7, GATE_Z));
+  const sign = box(3.6, 0.9, 0.12, 0x2f5a3a, 0, 5.3, GATE_Z); scene.add(sign);       // لوحة خضراء
+  scene.add(box(3.8, 0.08, 0.14, 0xd4a83a, 0, 5.78, GATE_Z), box(3.8, 0.08, 0.14, 0xd4a83a, 0, 4.82, GATE_Z));
+  // مصراعا الباب (يفتحان للخارج تلقائياً)
+  const leaves: THREE.Group[] = [];
+  for (const s of [-1, 1]) {
+    const leaf = new THREE.Group(); leaf.position.set(s * GATE_HALF, 0, GATE_Z); scene.add(leaf);
+    const w = GATE_HALF - 0.05;
+    leaf.add(box(w, 3.6, 0.14, wood, -s * w / 2, 1.8, 0));
+    for (const y of [0.6, 1.8, 3.0]) leaf.add(box(w, 0.14, 0.18, iron, -s * w / 2, y, 0));  // أحزمة حديد
+    for (const k of [0.25, 0.5, 0.75]) leaf.add(box(0.1, 3.6, 0.18, 0x5c3b22, -s * w * k, 1.8, 0));
+    leaf.add(cyl(0.12, 0.12, 0.2, 0xd4a83a, -s * (w - 0.35), 1.7, 0.1, 10));
+    leaves.push(leaf);
+  }
+  scene.add(box(2 * GATE_HALF, 0.02, 5.2, 0xb9a27a, 0, 0.03, GATE_Z + 2.6));       // امتداد الممر حتى الشارع
+  let gateOpen = 0;                                                                  // 0 مغلق .. 1 مفتوح
+
+  // ---------- الشارع الطويل (ذهاب وإياب) ----------
+  const ROAD_Z = 56.5, ROAD_W = 12, ROAD_LEN = 400;
+  const asphalt = new THREE.Mesh(new THREE.PlaneGeometry(ROAD_LEN, ROAD_W), material(0x3b3e42));
+  asphalt.rotation.x = -Math.PI / 2; asphalt.position.set(0, 0.0, ROAD_Z); scene.add(asphalt);
+  for (const s of [-1, 1]) {
+    scene.add(box(ROAD_LEN, 0.18, 1.0, 0xb8b2a4, 0, 0.09, ROAD_Z + s * (ROAD_W / 2 + 0.5)));          // رصيف
+    const edge = new THREE.Mesh(new THREE.PlaneGeometry(ROAD_LEN, 0.15), material(0xf1efe6));         // خط الحافة
+    edge.rotation.x = -Math.PI / 2; edge.position.set(0, 0.012, ROAD_Z + s * (ROAD_W / 2 - 0.4)); scene.add(edge);
+  }
+  const midY = new THREE.Mesh(new THREE.PlaneGeometry(ROAD_LEN, 0.12), material(0xe0b92a));           // خط مزدوج وسط الشارع
+  midY.rotation.x = -Math.PI / 2; midY.position.set(0, 0.012, ROAD_Z - 0.12); scene.add(midY);
+  const midY2 = midY.clone(); midY2.position.z = ROAD_Z + 0.12; scene.add(midY2);
+  // فتحة الرصيف قدام البوابة
+  scene.add(box(2 * GATE_HALF, 0.02, 1.0, 0xb9a27a, 0, 0.04, ROAD_Z - ROAD_W / 2 - 0.5));
+  // أعمدة إنارة
+  for (let x = -180; x <= 180; x += 30) {
+    scene.add(cyl(0.07, 0.09, 5, 0x44484d, x, 2.5, ROAD_Z + ROAD_W / 2 + 0.9, 8));
+    scene.add(box(1.4, 0.1, 0.1, 0x44484d, x, 5.0, ROAD_Z + ROAD_W / 2 + 0.3));
+    scene.add(box(0.5, 0.12, 0.3, 0xfff1b8, x, 4.93, ROAD_Z + ROAD_W / 2 - 0.3));
+  }
+
+  // سيارات: مسار الذهاب (+x) على الجانب الأيمن، والإياب (-x) على الجهة الأخرى
+  const CAR_COLORS = [0xd9d9d9, 0x1d3f6e, 0xa32121, 0x2e2e2e, 0xe0c14a, 0x2f6b4f, 0x8a8f94];
+  function makeCar(color: number, truck: boolean) {
+    const car = new THREE.Group();
+    const L = truck ? 5.6 : 4.2;
+    car.add(box(L, 0.7, 1.8, color, 0, 0.7, 0));
+    if (truck) {
+      car.add(box(1.6, 1.3, 1.8, color, L / 2 - 0.9, 1.35, 0));
+      car.add(box(3.6, 1.4, 1.9, 0x9a7b4f, -0.8, 1.4, 0));
+    } else {
+      car.add(box(2.2, 0.65, 1.6, color, -0.2, 1.37, 0));
+      car.add(box(2.0, 0.45, 1.64, 0x8fb4c8, -0.2, 1.4, 0));
+    }
+    for (const wx of [-L / 2 + 0.85, L / 2 - 0.85]) for (const wz of [-0.9, 0.9]) {
+      const w = cyl(0.36, 0.36, 0.28, 0x111111, wx, 0.36, wz, 12); w.rotation.x = Math.PI / 2; car.add(w);
+    }
+    for (const hz of [-0.6, 0.6]) {
+      car.add(box(0.08, 0.18, 0.3, 0xfff6c8, L / 2, 0.8, hz));
+      car.add(box(0.08, 0.18, 0.3, 0xc22222, -L / 2, 0.8, hz));
+    }
+    return car;
+  }
+  type Traffic = { g: THREE.Group; v: number; dir: number };
+  const traffic: Traffic[] = [];
+  const LANE = 3.0, WRAP = 190;
+  for (let i = 0; i < 12; i++) {
+    const dir = i % 2 ? -1 : 1;
+    const g = makeCar(CAR_COLORS[i % CAR_COLORS.length], i % 5 === 4);
+    g.position.set(-WRAP + (i * 31.7) % (2 * WRAP), 0, ROAD_Z + dir * LANE);
+    g.rotation.y = dir > 0 ? 0 : Math.PI;
+    scene.add(g); traffic.push({ g, v: 9 + (i * 3.7) % 7, dir });
+  }
 
   // ---------- البئر والمضخة والخزان (مجموعة واحدة قابلة للنقل) ----------
   const wellG = new THREE.Group(); wellG.position.copy(WELL_POS); scene.add(wellG);
@@ -263,6 +344,15 @@ export function createWorld(scene: THREE.Scene) {
     inside,
     /** حركة الباب وإخفاء السقف عند الدخول */
     update(dt: number, x: number, z: number, sleeping = false) {
+      // البوابة: تنفتح لما يقترب اللاعب، وتنسد لما يبتعد
+      const gd = Math.hypot(x, z - GATE_Z);
+      gateOpen += ((gd < 9 ? 1 : 0) - gateOpen) * Math.min(1, dt * 3);
+      leaves[0].rotation.y = -gateOpen * 1.7; leaves[1].rotation.y = gateOpen * 1.7;
+      // حركة السيارات بالشارع
+      for (const t of traffic) {
+        t.g.position.x += t.dir * t.v * dt;
+        if (t.g.position.x > WRAP) t.g.position.x = -WRAP; else if (t.g.position.x < -WRAP) t.g.position.x = WRAP;
+      }
       // الباب أوتوماتيكي: ينفتح عند الاقتراب منه، وينقفل لمن يدخل البيت أو يبتعد
       const dd = Math.hypot(x - HOUSE_POS.x, z - (HOUSE_POS.z + 3));
       doorOpen = houseLevel >= 1 && !sleeping && dd < 2.8 && z > HOUSE_POS.z + 1.4;
