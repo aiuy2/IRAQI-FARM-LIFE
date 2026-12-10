@@ -27,22 +27,24 @@
     </div>
     <button id="menuToggle" aria-label="إظهار أو إخفاء القائمة">☰</button>
     <div id="hint"></div>
-    <div class="side" id="side">
-      <div class="crops">
-        <button data-crop="tomato"></button>
-        <button data-crop="cucumber"></button>
-        <button data-crop="eggplant"></button>
-        <button data-crop="palm"></button>
-      </div>
-      <div class="actions">
-        <button data-action="plant">🌱 زراعة</button>
-        <button data-action="irrigate">🚿 ري</button>
-        <button data-action="harvest">🧺 حصاد</button>
-        <button data-action="sell">💰 بيع (السوق)</button>
-        <button data-action="water">💧 تشغيل المضخة</button>
-        <button data-action="build">🏠 بناء البيت</button>
-        <button data-action="save">💾 حفظ</button>
-      </div>
+    <div class="side hidden" id="side">
+      <button data-action="sell">💰 بيع (السوق)</button>
+      <button data-action="water">💧 تشغيل المضخة</button>
+      <button data-action="build">🏠 بناء البيت</button>
+      <button data-action="save">💾 حفظ</button>
+    </div>
+    <div class="crops hidden" id="seedBar">
+      <button data-crop="tomato"></button>
+      <button data-crop="cucumber"></button>
+      <button data-crop="eggplant"></button>
+      <button data-crop="palm"></button>
+    </div>
+    <button id="doorBtn" class="hidden" data-action="door">🚪 فتح الباب</button>
+    <div class="actions">
+      <button data-action="seeds"><b id="seedBtn">🍅</b>البذور</button>
+      <button data-action="irrigate"><b>🚿</b>ري</button>
+      <button data-action="harvest"><b>🧺</b>حصاد</button>
+      <button data-action="plant"><b>🌱</b>زراعة</button>
     </div>
   </div>
   <script type="module" src="/src/main.ts"></script>

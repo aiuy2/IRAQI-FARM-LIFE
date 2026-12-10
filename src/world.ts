@@ -109,9 +109,21 @@ export function createWorld(scene: THREE.Scene) {
   house.add(L1, L2, L3);
   const wall = 0xc9b18a, roof = 0x8b765e, dark = 0x4a3524, glass = 0x6aa6c4;
   // المستوى 1: غرفة رئيسية بسقف مسطح وباب ونوافذ
-  L1.add(box(8, 3.1, 6, wall, 0, 1.55, 0));
-  L1.add(box(8.5, 0.35, 6.5, roof, 0, 3.25, 0));
-  L1.add(box(1.3, 2.2, 0.12, dark, 0, 1.1, 3.05));
+  // غرفة مفرغة: ثلاثة جدران + واجهة بفتحة باب
+  L1.add(box(8, 3.1, 0.25, wall, 0, 1.55, -2.88));
+  for (const s of [-1, 1]) {
+    L1.add(box(0.25, 3.1, 6, wall, s * 3.88, 1.55, 0));
+    L1.add(box(3.1, 3.1, 0.25, wall, s * 2.45, 1.55, 2.88));
+  }
+  L1.add(box(1.8, 0.8, 0.25, wall, 0, 2.7, 2.88));
+  L1.add(box(7.6, 0.06, 5.6, 0xa8906c, 0, 0.02, 0));    // أرضية
+  L1.add(box(3.2, 0.03, 2.2, 0x8e2f2a, 0, 0.07, -0.4));  // سجادة
+  L1.add(box(2.2, 0.35, 1, 0x3d6b52, -2.5, 0.22, -2.1)); // فراش
+  L1.add(box(0.7, 0.25, 0.8, 0xe8e2d0, -3.2, 0.52, -2.1));
+  const roofMesh = box(8.5, 0.35, 6.5, roof, 0, 3.25, 0); L1.add(roofMesh);
+  const door = new THREE.Group(); door.position.set(-0.9, 0, 2.95); L1.add(door);
+  door.add(box(1.8, 2.3, 0.1, dark, 0.9, 1.15, 0), box(0.12, 0.12, 0.2, 0xd4a83a, 1.55, 1.15, 0));
+  let doorOpen = false;
   L1.add(box(1.1, 0.9, 0.12, glass, -2.6, 1.9, 3.05));
   L1.add(box(1.1, 0.9, 0.12, glass, 2.6, 1.9, 3.05));
   // المستوى 2: غرفة إضافية وحاجز السطح
@@ -129,7 +141,13 @@ export function createWorld(scene: THREE.Scene) {
   L3.add(box(0.3, 1.3, 9, 0xb59a6b, 10.5, 0.65, 4.5));
   let houseLevel = 0;
   const hx = HOUSE_POS.x, hz = HOUSE_POS.z;
-  block(hx, hz, 4.2, 3.2, () => houseLevel >= 1);
+  const built = () => houseLevel >= 1;
+  block(hx, hz - 2.88, 4, 0.12, built);
+  for (const s of [-1, 1]) {
+    block(hx + s * 3.88, hz, 0.12, 3, built);
+    block(hx + s * 2.45, hz + 2.88, 1.55, 0.12, built);
+  }
+  block(hx, hz + 2.95, 0.9, 0.08, () => built() && !doorOpen);
   block(hx + 6.5, hz, 2.7, 3.2, () => houseLevel >= 2);
   block(hx - 4.5, hz + 9, 3, 0.3, () => houseLevel >= 3);
   block(hx + 7.5, hz + 9, 3, 0.3, () => houseLevel >= 3);
@@ -154,7 +172,20 @@ export function createWorld(scene: THREE.Scene) {
   }
   block(MARKET_POS.x, MARKET_POS.z, 2.7, 0.9);
 
+  const inside = (x: number, z: number) => houseLevel >= 1 && Math.abs(x - hx) < 4 && Math.abs(z - hz) < 3;
+
   return {
+    get doorOpen() { return doorOpen; },
+    toggleDoor() { doorOpen = !doorOpen; },
+    nearDoor(x: number, z: number) { return houseLevel >= 1 && Math.hypot(x - hx, z - hz - 3) < 2.6; },
+    inside,
+    /** حركة الباب وإخفاء السقف عند الدخول */
+    update(dt: number, x: number, z: number) {
+      door.rotation.y += ((doorOpen ? Math.PI * 0.55 : 0) - door.rotation.y) * Math.min(1, dt * 8);
+      const inHouse = inside(x, z);
+      roofMesh.visible = !inHouse;
+      L2.visible = houseLevel >= 2; L3.visible = houseLevel >= 3 && !inHouse;
+    },
     get houseLevel() { return houseLevel; },
     get houseBuilt() { return houseLevel >= 1; },
     setHouseLevel,

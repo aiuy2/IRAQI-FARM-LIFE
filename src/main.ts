@@ -67,6 +67,10 @@ function updateHud() {
   pumpBtn.textContent = state.pumpOn ? '⏹ إيقاف المضخة' : '💧 تشغيل المضخة';
   document.querySelectorAll<HTMLButtonElement>('[data-crop]').forEach(b =>
     b.classList.toggle('selected', b.dataset.crop === state.selected));
+  $('#seedBtn').textContent = CROPS[state.selected].icon;
+  const doorBtn = $('#doorBtn');
+  doorBtn.classList.toggle('hidden', !world.nearDoor(player.position.x, player.position.z));
+  doorBtn.textContent = world.doorOpen ? '🚪 سد الباب' : '🚪 فتح الباب';
   const n = farm.nearest(player.position, 3.5);
   $('#hint').textContent = n
     ? `${CROPS[n.type].icon} ${n.growth >= 1 ? 'ناضج — اضغط حصاد' : `نمو ${Math.round(n.growth * 100)}%`} · ماء ${Math.round(n.water * 100)}%${n.water < 0.12 ? ' ⚠ عطشان' : ''}`
@@ -76,7 +80,7 @@ $('#menuToggle').addEventListener('click', () => $('#side').classList.toggle('hi
 CROP_ORDER.forEach(t => {
   const b = document.querySelector<HTMLButtonElement>(`[data-crop="${t}"]`)!;
   b.textContent = `${CROPS[t].icon} ${CROPS[t].name} ${fmt(CROPS[t].seedCost)}`;
-  b.addEventListener('click', () => { state.selected = t; message(`اخترت زراعة ${CROPS[t].name}.`); updateHud(); });
+  b.addEventListener('click', () => { state.selected = t; $('#seedBar').classList.add('hidden'); message(`اخترت زراعة ${CROPS[t].name}.`); updateHud(); });
 });
 
 // ---------- الحفظ ----------
@@ -119,17 +123,16 @@ function moveStick(e: PointerEvent) {
 }
 function resetStick() {
   stick.id = -1; stick.x = stick.y = 0;
-  knob.style.transform = ''; base.style.left = base.style.top = '';
+  knob.style.transform = '';
   base.classList.remove('active', 'run');
 }
 zone.addEventListener('pointerdown', e => {
   if (stick.id !== -1) return;
   e.preventDefault();
   stick.id = e.pointerId; zone.setPointerCapture(e.pointerId);
-  stick.cx = e.clientX; stick.cy = e.clientY;
-  const z = zone.getBoundingClientRect();
-  base.style.left = `${e.clientX - z.left - base.offsetWidth / 2}px`;
-  base.style.top = `${e.clientY - z.top - base.offsetHeight / 2}px`;
+  const z = base.getBoundingClientRect();
+  stick.cx = z.left + z.width / 2; stick.cy = z.top + z.height / 2;
+  moveStick(e);
   base.classList.add('active');
 });
 zone.addEventListener('pointermove', e => { if (e.pointerId === stick.id) moveStick(e); });
@@ -172,7 +175,10 @@ function runPump(dt: number) {
 }
 
 const actions: Record<string, () => void> = {
+  door() { world.toggleDoor(); message(world.doorOpen ? 'انفتح الباب، تفضل.' : 'انسد الباب.'); },
+  seeds() { $('#seedBar').classList.toggle('hidden'); },
   plant() {
+    if (world.inside(player.position.x + player.facing.x * 1.5, player.position.z + player.facing.z * 1.5)) return message('ما تگدر تزرع داخل البيت.');
     const def = CROPS[state.selected];
     if (state.money < def.seedCost) return message(`الرصيد لا يكفي لشراء ${def.name} (${fmt(def.seedCost)} د.ع).`);
     const r = farm.plant(state.selected, player.position, player.facing);
@@ -249,11 +255,14 @@ function animate() {
   player.group.position.copy(player.position);
   player.animate(dt, moving ? (running ? 1 : power * 0.7) : 0);
 
-  const R = 8.5;
+  world.update(dt, player.position.x, player.position.z);
+  const inHouse = world.inside(player.position.x, player.position.z);
+  const pitch = inHouse ? Math.max(cameraPitch, 1.05) : cameraPitch;
+  const R = inHouse ? 7 : 8.5;
   camera.position.set(
-    player.position.x + Math.sin(cameraAngle) * Math.cos(cameraPitch) * R,
-    player.position.y + 1.2 + Math.sin(cameraPitch) * R,
-    player.position.z + Math.cos(cameraAngle) * Math.cos(cameraPitch) * R);
+    player.position.x + Math.sin(cameraAngle) * Math.cos(pitch) * R,
+    player.position.y + 1.2 + Math.sin(pitch) * R,
+    player.position.z + Math.cos(cameraAngle) * Math.cos(pitch) * R);
   camera.lookAt(player.position.x, 1.2, player.position.z);
 
   // الوقت والإضاءة
