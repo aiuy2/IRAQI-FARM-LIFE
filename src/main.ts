@@ -324,11 +324,11 @@ function animate() {
   if (outside && Math.abs(px) < 2.4 && pz < 44.5) outside = false;
   if (outside) {
     player.position.x = THREE.MathUtils.clamp(px, -120, 120);
-    player.position.z = THREE.MathUtils.clamp(pz, 46.2, 66);   // يبقى على الرصيف/الشارع
+    player.position.z = THREE.MathUtils.clamp(pz, 46.2, 63.2);   // يبقى بالكراج/الرصيف (مو بنص الشارع)
   } else {
     const inGate = Math.abs(px) < 2.4;
     player.position.x = THREE.MathUtils.clamp(px, -43, 43);
-    player.position.z = THREE.MathUtils.clamp(pz, -43, inGate ? 66 : 43);
+    player.position.z = THREE.MathUtils.clamp(pz, -43, inGate ? 63.2 : 43);
   }
   player.group.position.copy(player.position);
   player.animate(dt, moving ? (running ? 1 : power * 0.7) : 0);
