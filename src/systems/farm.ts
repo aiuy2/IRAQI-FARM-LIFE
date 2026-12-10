@@ -27,7 +27,7 @@ const geo = {
 
 export interface Crop {
   type: CropType; x: number; z: number;
-  growth: number; water: number; harvests: number;
+  growth: number; fruit: number; water: number; harvests: number;
   group: THREE.Group; body: THREE.Group; fruits: THREE.Group; leaves: THREE.Mesh[];
   dry: boolean; lastScale: number;
 }
@@ -77,11 +77,11 @@ export class FarmSystems {
     return this.crops.some(c => c.x > x0 && c.x < x1 && c.z > z0 && c.z < z1);
   }
 
-  private spawn(type: CropType, x: number, z: number, growth: number, water: number, harvests: number) {
+  private spawn(type: CropType, x: number, z: number, growth: number, water: number, harvests: number, fruit = growth >= 1 ? 1 : 0) {
     const parts = buildCrop(type);
     parts.group.position.set(x, 0, z);
     this.scene.add(parts.group);
-    const crop: Crop = { type, x, z, growth, water, harvests, ...parts, dry: false, lastScale: -1 };
+    const crop: Crop = { type, x, z, growth, fruit, water, harvests, ...parts, dry: false, lastScale: -1 };
     this.crops.push(crop); this.refresh(crop, true);
   }
 
@@ -155,7 +155,12 @@ export class FarmSystems {
     for (const c of this.crops) {
       const def = CROPS[c.type];
       c.water = Math.max(0, c.water - def.thirst * dt);
-      if (c.water > 0.02 && c.growth < 1) c.growth = Math.min(1, c.growth + dt / def.growSeconds);
+      if (c.water > 0.02) {
+        if (c.growth < 1) {
+          c.growth = Math.min(1, c.growth + dt / def.growSeconds);
+          if (c.growth >= 1 && c.harvests === 0) c.fruit = 1;   // أول نضج
+        } else if (c.fruit < 1) c.fruit = Math.min(1, c.fruit + dt / def.fruitSeconds);  // الثمر يرجع والنبات بحجمه
+      }
       this.refresh(c, false);
     }
   }
@@ -163,7 +168,7 @@ export class FarmSystems {
   private refresh(c: Crop, force: boolean) {
     const s = c.type === 'palm' ? 0.25 + 0.75 * c.growth : 0.3 + 0.7 * c.growth;
     if (force || Math.abs(s - c.lastScale) > 0.004) { c.body.scale.setScalar(s); c.lastScale = s; }
-    c.fruits.visible = c.growth >= 1;
+    c.fruits.visible = c.fruit >= 1;
     const dry = c.water < 0.12;
     if (force || dry !== c.dry) {
       c.dry = dry;
@@ -191,12 +196,12 @@ export class FarmSystems {
   harvest(pos: THREE.Vector3, radius: number) {
     const got: Partial<Record<CropType, number>> = {};
     for (const c of [...this.crops]) {
-      if (c.growth < 1 || Math.hypot(c.x - pos.x, c.z - pos.z) > radius) continue;
+      if (c.fruit < 1 || Math.hypot(c.x - pos.x, c.z - pos.z) > radius) continue;
       const def = CROPS[c.type];
       got[c.type] = (got[c.type] ?? 0) + def.yieldAmount;
       c.harvests++;
       if (c.harvests >= def.maxHarvests) this.remove(c);
-      else { c.growth = def.regrowTo; this.refresh(c, true); }
+      else { c.fruit = 0; this.refresh(c, true); }   // ناخذ الثمر فقط، النبات يبقى بنفس طوله
     }
     return got;
   }
@@ -210,14 +215,14 @@ export class FarmSystems {
   nearest(pos: THREE.Vector3, radius: number) {
     let best: Crop | null = null, bd = radius;
     for (const c of this.crops) { const d = Math.hypot(c.x - pos.x, c.z - pos.z); if (d < bd) { bd = d; best = c; } }
-    return best ? { type: best.type, growth: best.growth, water: best.water } : null;
+    return best ? { type: best.type, growth: best.growth, fruit: best.fruit, water: best.water } : null;
   }
 
   serialize(): CropSave[] {
-    return this.crops.map(c => ({ type: c.type, x: c.x, z: c.z, growth: c.growth, water: c.water, harvests: c.harvests }));
+    return this.crops.map(c => ({ type: c.type, x: c.x, z: c.z, growth: c.growth, fruit: c.fruit, water: c.water, harvests: c.harvests }));
   }
   restore(list: CropSave[] | undefined) {
     for (const c of [...this.crops]) this.remove(c);
-    for (const s of list ?? []) if (CROPS[s.type]) this.spawn(s.type, s.x, s.z, s.growth, s.water, s.harvests ?? 0);
+    for (const s of list ?? []) if (CROPS[s.type]) this.spawn(s.type, s.x, s.z, s.growth, s.water, s.harvests ?? 0, s.fruit);
   }
 }

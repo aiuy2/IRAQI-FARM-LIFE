@@ -11,15 +11,15 @@ export interface CropDef {
   litres: number;        // لترات لري كامل
   yieldAmount: number;   // كمية الحصاد
   unitPrice: number;     // سعر الوحدة بالدينار
-  regrowTo: number;      // النمو بعد الحصاد (0..1)
+  fruitSeconds: number;  // ثواني حتى يرجع الثمر بعد الحصاد (النبات يبقى بنفس حجمه)
   maxHarvests: number;   // عدد الحصادات قبل أن يموت النبات
 }
 
 export const CROPS: Record<CropType, CropDef> = {
-  tomato:   { id: 'tomato',   name: 'طماطم',  icon: '🍅', product: 'طماطم', seedCost: 1500,  growSeconds: 90,  thirst: 1 / 150, litres: 20, yieldAmount: 6,  unitPrice: 800,  regrowTo: 0.5, maxHarvests: 3 },
-  cucumber: { id: 'cucumber', name: 'خيار',   icon: '🥒', product: 'خيار',  seedCost: 1200,  growSeconds: 80,  thirst: 1 / 130, litres: 20, yieldAmount: 6,  unitPrice: 700,  regrowTo: 0.5, maxHarvests: 3 },
-  eggplant: { id: 'eggplant', name: 'باذنجان', icon: '🍆', product: 'باذنجان', seedCost: 1500, growSeconds: 100, thirst: 1 / 150, litres: 20, yieldAmount: 5,  unitPrice: 900,  regrowTo: 0.5, maxHarvests: 3 },
-  palm:     { id: 'palm',     name: 'نخلة',   icon: '🌴', product: 'تمر',   seedCost: 15000, growSeconds: 300, thirst: 1 / 400, litres: 80, yieldAmount: 12, unitPrice: 2000, regrowTo: 0.1, maxHarvests: 9999 }
+  tomato:   { id: 'tomato',   name: 'طماطم',  icon: '🍅', product: 'طماطم', seedCost: 1500,  growSeconds: 90,  thirst: 1 / 150, litres: 20, yieldAmount: 6,  unitPrice: 800,  fruitSeconds: 45, maxHarvests: 3 },
+  cucumber: { id: 'cucumber', name: 'خيار',   icon: '🥒', product: 'خيار',  seedCost: 1200,  growSeconds: 80,  thirst: 1 / 130, litres: 20, yieldAmount: 6,  unitPrice: 700,  fruitSeconds: 40, maxHarvests: 3 },
+  eggplant: { id: 'eggplant', name: 'باذنجان', icon: '🍆', product: 'باذنجان', seedCost: 1500, growSeconds: 100, thirst: 1 / 150, litres: 20, yieldAmount: 5,  unitPrice: 900,  fruitSeconds: 50, maxHarvests: 3 },
+  palm:     { id: 'palm',     name: 'نخلة',   icon: '🌴', product: 'تمر',   seedCost: 15000, growSeconds: 300, thirst: 1 / 400, litres: 80, yieldAmount: 12, unitPrice: 2000, fruitSeconds: 3600, maxHarvests: 9999 }
 };
 export const CROP_ORDER: CropType[] = ['tomato', 'cucumber', 'eggplant', 'palm'];
 

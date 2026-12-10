@@ -1,6 +1,6 @@
 import type { CropType } from '../config';
 
-export type CropSave = { type: CropType; x: number; z: number; growth: number; water: number; harvests: number };
+export type CropSave = { type: CropType; x: number; z: number; growth: number; water: number; harvests: number; fruit?: number };
 
 export type SaveData = {
   version?: number;

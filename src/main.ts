@@ -74,7 +74,7 @@ function updateHud() {
   doorBtn.classList.add('hidden'); // الباب أوتوماتيكي
   const n = farm.nearest(player.position, 3.5);
   $('#hint').textContent = n
-    ? `${CROPS[n.type].icon} ${n.growth >= 1 ? 'ناضج — اضغط حصاد' : `نمو ${Math.round(n.growth * 100)}%`} · ماء ${Math.round(n.water * 100)}%${n.water < 0.12 ? ' ⚠ عطشان' : ''}`
+    ? `${CROPS[n.type].icon} ${n.fruit >= 1 ? 'ناضج — اضغط حصاد' : n.growth < 1 ? `نمو ${Math.round(n.growth * 100)}%` : `الثمر ${Math.round(n.fruit * 100)}%`} · ماء ${Math.round(n.water * 100)}%${n.water < 0.12 ? ' ⚠ عطشان' : ''}`
     : '';
 }
 $('#menuToggle').addEventListener('click', () => $('#side').classList.toggle('hidden'));
