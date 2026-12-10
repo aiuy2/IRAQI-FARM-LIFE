@@ -45,7 +45,7 @@ const state = {
 };
 world.setHouseLevel(saved.houseLevel ?? (saved.houseBuilt ? 1 : 0));
 farm.restore(saved.crops);
-if (saved.player) player.position.set(saved.player[0], saved.player[1], saved.player[2]);
+if (saved.player) player.position.set(saved.player[0], 0, saved.player[2]);
 world.setTankFraction(state.tank / TANK_CAPACITY);
 world.setPumpOn(false);
 
@@ -69,8 +69,7 @@ function updateHud() {
     b.classList.toggle('selected', b.dataset.crop === state.selected));
   $('#seedBtn').textContent = CROPS[state.selected].icon;
   const doorBtn = $('#doorBtn');
-  doorBtn.classList.toggle('hidden', !world.nearDoor(player.position.x, player.position.z));
-  doorBtn.textContent = world.doorOpen ? '🚪 سد الباب' : '🚪 فتح الباب';
+  doorBtn.classList.add('hidden'); // الباب أوتوماتيكي
   const n = farm.nearest(player.position, 3.5);
   $('#hint').textContent = n
     ? `${CROPS[n.type].icon} ${n.growth >= 1 ? 'ناضج — اضغط حصاد' : `نمو ${Math.round(n.growth * 100)}%`} · ماء ${Math.round(n.water * 100)}%${n.water < 0.12 ? ' ⚠ عطشان' : ''}`
@@ -243,19 +242,32 @@ function animate() {
   const moving = power > 0.12;
   const running = power > 0.9;
   base.classList.toggle('run', running && stick.id !== -1);
-  if (moving) {
+  if (moving && !player.sleeping) {
     move.normalize().applyAxisAngle(up, cameraAngle);
     const step = dt * (running ? 6.5 : 1.5 + 3.5 * power);
     tryMove(move.x * step, 0); tryMove(0, move.z * step);
     player.turn(move, dt);
     player.facing.copy(move);
   }
+  // النوم على الجربايه: يتمدد أوتوماتيكياً، ويقوم بتحريك العصا
+  if (player.sleeping) {
+    if (moving) {
+      const bp = world.bedPos;
+      player.setSleeping(false);
+      player.position.set(bp.x, 0, bp.z + 1.5);
+      message('صحيت من النوم.');
+    }
+  } else if (world.nearBed(player.position.x, player.position.z)) {
+    const bp = world.bedPos;
+    player.setSleeping(true, bp.x, bp.z);
+    message('نمت على الجربايه 😴 — حرّك العصا حتى تقوم.');
+  }
   player.position.x = THREE.MathUtils.clamp(player.position.x, -43, 43);
   player.position.z = THREE.MathUtils.clamp(player.position.z, -43, 43);
   player.group.position.copy(player.position);
   player.animate(dt, moving ? (running ? 1 : power * 0.7) : 0);
 
-  world.update(dt, player.position.x, player.position.z);
+  world.update(dt, player.position.x, player.position.z, player.sleeping);
   const inHouse = world.inside(player.position.x, player.position.z);
   const pitch = inHouse ? Math.max(cameraPitch, 1.05) : cameraPitch;
   const R = inHouse ? 7 : 8.5;

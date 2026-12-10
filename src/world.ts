@@ -191,11 +191,19 @@ export function createWorld(scene: THREE.Scene) {
 
   return {
     get doorOpen() { return doorOpen; },
-    toggleDoor() { doorOpen = !doorOpen; },
+    toggleDoor() { /* الباب صار أوتوماتيكي */ },
+    /** موقع الجربايه (السرير) داخل البيت */
+    get bedPos() { return new THREE.Vector3(hx - 2.5, 0, hz - 2.1); },
+    nearBed(x: number, z: number) {
+      return houseLevel >= 1 && Math.abs(x - (hx - 2.5)) < 1.4 && Math.abs(z - (hz - 2.1)) < 0.9;
+    },
     nearDoor(x: number, z: number) { return houseLevel >= 1 && Math.hypot(x - hx, z - hz - 3) < 2.6; },
     inside,
     /** حركة الباب وإخفاء السقف عند الدخول */
-    update(dt: number, x: number, z: number) {
+    update(dt: number, x: number, z: number, sleeping = false) {
+      // الباب أوتوماتيكي: ينفتح عند الاقتراب منه، وينقفل لمن يدخل البيت أو يبتعد
+      const dd = Math.hypot(x - hx, z - (hz + 3));
+      doorOpen = houseLevel >= 1 && !sleeping && dd < 2.4 && z > hz + 1.4;
       door.rotation.y += ((doorOpen ? Math.PI * 0.55 : 0) - door.rotation.y) * Math.min(1, dt * 8);
       const inHouse = inside(x, z);
       roofMesh.visible = !inHouse;

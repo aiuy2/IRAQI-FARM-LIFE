@@ -102,9 +102,27 @@ export function createPlayer(scene: THREE.Scene) {
   group.position.copy(position);
   group.rotation.y = Math.PI;
   let phase = 0, blend = 0, idle = 0;
+  let sleeping = false;
+
+  const lieMatrix = new THREE.Matrix4().makeBasis(
+    new THREE.Vector3(0, 0, -1), new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 1, 0));
 
   return {
     group, position, facing,
+    get sleeping() { return sleeping; },
+    /** يتمدد على الجربايه (الرأس باتجاه الوسادة -x) أو يقوم واقفاً */
+    setSleeping(on: boolean, bedX = 0, bedZ = 0) {
+      sleeping = on;
+      shadow.visible = !on;
+      if (on) {
+        position.set(bedX + 1.0, 0.62, bedZ);
+        group.setRotationFromMatrix(lieMatrix);
+      } else {
+        position.y = 0;
+        group.rotation.set(0, Math.PI, 0);
+      }
+      group.position.copy(position);
+    },
     // دوران ناعم نحو اتجاه الحركة
     turn(dir: THREE.Vector3, dt: number) {
       const diff = Math.atan2(dir.x, dir.z) - group.rotation.y;
@@ -112,6 +130,14 @@ export function createPlayer(scene: THREE.Scene) {
     },
     // speed من 0 (واقف) إلى 1 (ركض)
     animate(dt: number, speed: number) {
+      if (sleeping) {
+        idle += dt; speed = 0;
+        armL.shoulder.rotation.x = armR.shoulder.rotation.x = 0;
+        armL.elbow.rotation.x = armR.elbow.rotation.x = -0.1;
+        torso.rotation.x = 0; torso.position.y = Math.sin(idle * 1.5) * 0.01; // تنفّس
+        legL.hip.rotation.x = legR.hip.rotation.x = 0; legL.knee.rotation.x = legR.knee.rotation.x = 0;
+        return;
+      }
       blend += (speed - blend) * Math.min(1, dt * 10);
       phase += dt * (5 + 6 * blend) * (blend > 0.02 ? 1 : 0);
       idle += dt;
