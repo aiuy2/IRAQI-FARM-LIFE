@@ -1,0 +1,57 @@
+# IRAQI FARM LIFE — starter project
+
+A phone-first, code-based 3D Android farming game prototype. No Unity, Unreal, GDevelop, or other game engine is used. Three.js is a 3D rendering library; the game systems are written in TypeScript.
+
+## Current prototype
+- 3D scene and third-person follow camera
+- Touch movement buttons and drag-to-rotate camera
+- Procedural starter farm: ground, boundary, well, 10,000L tank placeholder, palm placeholders
+- Starter farmer avatar
+- Basic planting interaction and growth placeholder
+- Build-house placeholder
+- Local save using browser storage
+- Optional Supabase schema for future cloud saves
+
+This is a starter scaffold, **not a finished realistic game**. Models, animations, real farming rules, water/pump simulation, collision, sound, Arabic localization, optimized assets, and full Android testing remain to be implemented.
+
+## Work from an Android phone
+1. Create a GitHub repository named `iraqi-farm-life`.
+2. Upload this project ZIP and extract it into the repository, or upload the files.
+3. Open a cloud coding workspace that supports Node.js and terminal (for example GitHub Codespaces, if enabled for your account) or use a cloud coding agent.
+4. In the terminal:
+   ```bash
+   npm install
+   npm run dev -- --host 0.0.0.0
+   ```
+5. Build:
+   ```bash
+   npm run build
+   ```
+6. Add Android platform in a cloud environment with Android SDK:
+   ```bash
+   npx cap add android
+   npx cap sync android
+   ```
+7. Build a signed Android App Bundle (AAB) using Android Gradle tooling in a cloud build environment. Do not commit signing passwords or keystore files.
+
+## Architecture
+- `src/main.ts`: application bootstrap, input, camera, HUD, actions
+- `src/world.ts`: farm scene and environment
+- `src/player.ts`: farmer character placeholder
+- `src/systems/farm.ts`: planting and growth prototype
+- `src/systems/save.ts`: offline save
+- `supabase/schema.sql`: optional cloud save tables and row-level security
+
+## Important next development milestones
+1. Proper player controller, collision, slopes, animation, and camera obstruction.
+2. Realistic modular house construction stages and interior.
+3. Well depth, pump, pipes, valves, tank capacity, water consumption and irrigation network.
+4. Date palm varieties, citrus and fruit tree lifecycle, seasons, pollination, pests, fertilizer and harvest.
+5. Land purchase and placement grid.
+6. Inventory, shop, Iraqi dinar economy, crop selling and vehicle tools.
+7. Weather/day-night cycle and performance tiers for low/mid Android phones.
+8. Offline-first account sync with conflict handling.
+9. Accessibility, save migration, QA, Android packaging and Play Store compliance.
+
+## Device performance
+Start with low polygon counts, capped pixel ratio, instanced repeated trees, baked lighting, compressed textures (KTX2), and chunk-based loading. Avoid loading a whole large open world at once.
