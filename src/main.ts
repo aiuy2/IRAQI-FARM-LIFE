@@ -122,7 +122,12 @@ function moveStick(e: PointerEvent) {
   knob.style.transform = `translate(${x}px, ${y}px)`;
   stick.x = x / JOY_R; stick.y = y / JOY_R;
 }
+// مشي تلقائي: إذا رفعت إصبعك والعصا بالحافة (اللون الأصفر) يكمّل يمشي لين يلكي شي أو تلمس العصا
+let autoDir: THREE.Vector3 | null = null;
+let pendingAuto = false;
+const lastRun = new THREE.Vector3();
 function resetStick() {
+  if (stick.id !== -1 && base.classList.contains('run')) pendingAuto = true;
   stick.id = -1; stick.x = stick.y = 0;
   knob.style.transform = '';
   base.classList.remove('active', 'run');
@@ -139,7 +144,7 @@ zone.addEventListener('pointerdown', e => {
 zone.addEventListener('pointermove', e => { if (e.pointerId === stick.id) moveStick(e); });
 for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture'] as const)
   zone.addEventListener(ev, (e: PointerEvent) => { if (e.pointerId === stick.id) resetStick(); });
-addEventListener('blur', () => { keys.clear(); resetStick(); });
+addEventListener('blur', () => { keys.clear(); resetStick(); pendingAuto = false; });
 let dragId = -1, lastX = 0, lastY = 0;
 const canvas = renderer.domElement;
 canvas.style.touchAction = 'none';
@@ -317,10 +322,27 @@ function animate() {
   const moving = power > 0.12;
   const running = power > 0.9;
   base.classList.toggle('run', running && stick.id !== -1);
-  if (moving && !player.sleeping) {
-    move.normalize().applyAxisAngle(up, cameraAngle);
-    const step = dt * (running ? 6.5 : 1.5 + 3.5 * power);
-    tryMove(move.x * step, 0); tryMove(0, move.z * step);
+  if (moving) {
+    autoDir = null; pendingAuto = false;
+    if (running && stick.id !== -1) lastRun.copy(move).normalize().applyAxisAngle(up, cameraAngle);
+  } else if (pendingAuto) {
+    pendingAuto = false;
+    if (!player.sleeping && !mv && !pm) { autoDir = lastRun.clone(); message('مشي تلقائي: المس العصا لإيقافه، ويوقف لوحده إذا لكى شي.'); }
+  }
+  const auto = !moving && autoDir !== null && !player.sleeping;
+  base.classList.toggle('auto', auto);
+  if ((moving || auto) && !player.sleeping) {
+    if (auto) move.copy(autoDir!); else move.normalize().applyAxisAngle(up, cameraAngle);
+    const step = dt * ((running || auto) ? 6.5 : 1.5 + 3.5 * power);
+    const px = player.position.x, pz = player.position.z;
+    if (auto) {
+      const nx = px + move.x * step * 2, nz = pz + move.z * step * 2;   // نشوف قدامه شوية
+      if ((world.isBlocked(nx, nz, 0.5) && !world.isBlocked(px, pz, 0.5)) || farm.blockedAt(nx, nz, px, pz) || Math.abs(nx) > 60 || Math.abs(nz) > 60) {
+        autoDir = null; message('وقف المشي التلقائي.');
+      }
+    }
+    if (!(auto && autoDir === null)) { tryMove(move.x * step, 0); tryMove(0, move.z * step); }
+    if (auto && autoDir && Math.hypot(player.position.x - px, player.position.z - pz) < step * 0.3) { autoDir = null; message('وقف المشي التلقائي.'); }
     // مساعدة الدخول والخروج: سحب خفيف لوسط الباب لمن يمشي باتجاهه
     if (world.houseBuilt && !mv && Math.abs(move.z) > 0.5 && Math.abs(player.position.x - HOUSE_POS.x) < 2.4 &&
         player.position.z > HOUSE_POS.z + 1.5 && player.position.z < HOUSE_POS.z + 4.6) {
@@ -356,7 +378,7 @@ function animate() {
     player.position.z = THREE.MathUtils.clamp(pz, -43, inGate ? 63.2 : 43);
   }
   player.group.position.copy(player.position);
-  player.animate(dt, moving ? (running ? 1 : power * 0.7) : 0);
+  player.animate(dt, auto ? 1 : moving ? (running ? 1 : power * 0.7) : 0);
 
   world.update(dt, player.position.x, player.position.z, player.sleeping);
   const inHouse = world.inside(player.position.x, player.position.z);

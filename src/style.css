@@ -34,3 +34,6 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #263b2a; fon
 #joyBase.active { opacity: 1; }
 #joyBase.run { border-color: #ffd54a; }
 #joyBase.run #joyKnob { background: #ffd54a; }
+
+#joyBase.auto { opacity: 1; border-color: #ffd54a; border-style: dashed; animation: joyAuto 1s linear infinite; }
+@keyframes joyAuto { 50% { background: rgba(255,213,74,.22); } }

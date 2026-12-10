@@ -119,6 +119,15 @@ export class FarmSystems {
     return 'ok';
   }
 
+  /** هل في نبتة تمنع الحركة إلى (x,z)؟ (يستعمل في المشي التلقائي فقط؛ يسمح بالابتعاد إذا أنت قريب) */
+  blockedAt(x: number, z: number, fromX: number, fromZ: number) {
+    return this.crops.some(c => {
+      const r = c.type === 'palm' ? 0.9 : 0.75;
+      const dn = Math.hypot(c.x - x, c.z - z);
+      return dn < r && dn < Math.hypot(c.x - fromX, c.z - fromZ);
+    });
+  }
+
   // ---------- نقل نبتة بعد الزراعة ----------
   /** أقرب نبتة للاعب (للنقل) */
   nearestCrop(pos: THREE.Vector3, radius: number): Crop | null {
