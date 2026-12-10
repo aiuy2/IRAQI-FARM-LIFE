@@ -39,6 +39,7 @@ const state = {
   money: saved.money ?? START_MONEY,
   tank: Math.min(TANK_CAPACITY, saved.waterLitres ?? 0),
   pumpOn: false,
+  dripOn: false,
   time: saved.time ?? 0.3,
   day: saved.day ?? 1,
   selected: 'tomato' as CropType,
@@ -67,6 +68,7 @@ function updateHud() {
   buildBtn.textContent = cost ? `🏠 ${world.houseLevel ? 'تطوير' : 'بناء'} (${fmt(cost)})` : '🏠 البيت مكتمل';
   const pumpBtn = document.querySelector<HTMLButtonElement>('[data-action="water"]')!;
   pumpBtn.textContent = state.pumpOn ? '⏹ إيقاف المضخة' : '💧 تشغيل المضخة';
+  document.querySelector<HTMLButtonElement>('[data-action="drip"]')!.textContent = state.dripOn ? '⏹ إيقاف التنقيط' : '💦 تنقيط النخيل';
   document.querySelectorAll<HTMLButtonElement>('[data-crop]').forEach(b =>
     b.classList.toggle('selected', b.dataset.crop === state.selected));
   $('#seedBtn').textContent = CROPS[state.selected].icon;
@@ -172,6 +174,15 @@ function togglePump() {
   state.pumpOn = true; world.setPumpOn(true);
   message('تشغيل المضخة: تسحب الماء من البئر إلى الخزان (كهرباء 250 د.ع لكل 1000 لتر).');
 }
+function runDrip(dt: number) {
+  if (!state.dripOn) return;
+  const used = farm.drip(dt, state.tank);
+  state.tank = Math.max(0, state.tank - used); world.setTankFraction(state.tank / TANK_CAPACITY);
+  if (used < 0.0001) {
+    state.dripOn = false; farm.setDrip(false);
+    message(state.tank < 1 ? 'الخزان فارغ: توقف التنقيط.' : 'اكتمل ري النخيل بالتنقيط.');
+  }
+}
 let elecDebt = 0;
 function runPump(dt: number) {
   if (!state.pumpOn) return;
@@ -197,6 +208,13 @@ const actions: Record<string, () => void> = {
     else message('هذا خارج حدود الأرض الزراعية.');
   },
   water: togglePump,
+  drip() {
+    if (state.dripOn) { state.dripOn = false; farm.setDrip(false); return message('تم إيقاف التنقيط.'); }
+    if (!farm.palmCount) return message('ما عندك نخيل حتى ينقّط عليها.');
+    if (state.tank < 1) return message('الخزان فارغ. شغّل المضخة أولاً.');
+    state.dripOn = true; farm.setDrip(true);
+    message('بدأ التنقيط: الماء يتجمع بحوض كل نخلة.');
+  },
   irrigate() {
     if (state.tank < 1) return message('الخزان فارغ. شغّل المضخة أولاً.');
     const r = farm.irrigate(player.position, 5, state.tank);
@@ -425,6 +443,7 @@ function animate() {
   updateMove();
   updatePlantMove();
   runPump(dt);
+  runDrip(dt);
   farm.update(dt);
 
   hudTimer += dt;
