@@ -4,12 +4,13 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #263b2a; fon
 #game canvas { display: block; width: 100%; height: 100%; }
 #hud { position: fixed; inset: 0; pointer-events: none; padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left)); }
 #hud button { pointer-events: auto; }
-.top { max-width: 62vw; text-shadow: 0 1px 3px #000; }
-.brand { font-weight: 700; font-size: 15px; margin-bottom: 4px; }
+.top { width: 100%; text-shadow: 0 1px 3px #000; }
+.brand { font-weight: 700; font-size: 15px; height: 40px; display: flex; align-items: center; margin-bottom: 4px; }
 .stats { display: flex; flex-wrap: wrap; gap: 4px 6px; font-size: 12px; }
 .stats span:not(:empty) { background: rgba(15, 30, 20, .6); padding: 3px 8px; border-radius: 10px; }
-#message { margin-top: 6px; font-size: 13px; background: rgba(15, 30, 20, .7); border-radius: 10px; padding: 6px 10px; display: inline-block; }
-.side { position: fixed; top: max(8px, env(safe-area-inset-top)); left: max(8px, env(safe-area-inset-left)); display: flex; flex-direction: column; gap: 8px; align-items: stretch; max-width: 46vw; }
+#message { position: fixed; left: max(8px, env(safe-area-inset-left)); bottom: max(14px, env(safe-area-inset-bottom)); max-width: 52vw; margin: 0; pointer-events: none; font-size: 13px; background: rgba(15, 30, 20, .7); border-radius: 10px; padding: 6px 10px; display: inline-block; }
+.side { position: fixed; top: calc(max(8px, env(safe-area-inset-top)) + 128px); left: max(8px, env(safe-area-inset-left)); display: flex; flex-direction: column; gap: 8px; align-items: stretch; max-width: 48vw; max-height: calc(100vh - 250px); overflow-y: auto; pointer-events: auto; }
+.side.hidden { display: none; }
 .crops, .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .side button { min-height: 40px; border: 0; border-radius: 12px; padding: 6px 8px; font-size: 12px; font-weight: 600; color: #fff; background: rgba(38, 80, 52, .88); box-shadow: 0 2px 6px rgba(0,0,0,.4); }
 .side button:active { transform: scale(.96); background: rgba(70, 130, 85, .95); }
@@ -22,3 +23,6 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #263b2a; fon
 #controls button:active { background: rgba(255, 255, 255, .35); }
 .look-hint { font-size: 11px; opacity: .8; text-shadow: 0 1px 3px #000; }
 @media (max-height: 420px) { #controls button { width: 48px; height: 48px; } .side button { min-height: 34px; font-size: 11px; } }
+#menuToggle { position: fixed; top: max(8px, env(safe-area-inset-top)); left: max(8px, env(safe-area-inset-left)); width: 44px; height: 40px; border: 0; border-radius: 12px; font-size: 20px; color: #fff; background: rgba(38, 80, 52, .9); box-shadow: 0 2px 6px rgba(0,0,0,.4); pointer-events: auto; }
+#hint { position: fixed; left: 50%; bottom: calc(max(14px, env(safe-area-inset-bottom)) + 96px); transform: translateX(-50%); font-size: 12px; background: rgba(15, 30, 20, .75); padding: 4px 10px; border-radius: 10px; text-shadow: 0 1px 3px #000; white-space: nowrap; }
+#hint:empty { display: none; }

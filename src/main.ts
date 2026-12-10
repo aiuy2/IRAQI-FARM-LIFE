@@ -67,7 +67,12 @@ function updateHud() {
   pumpBtn.textContent = state.pumpOn ? '⏹ إيقاف المضخة' : '💧 تشغيل المضخة';
   document.querySelectorAll<HTMLButtonElement>('[data-crop]').forEach(b =>
     b.classList.toggle('selected', b.dataset.crop === state.selected));
+  const n = farm.nearest(player.position, 3.5);
+  $('#hint').textContent = n
+    ? `${CROPS[n.type].icon} ${n.growth >= 1 ? 'ناضج — اضغط حصاد' : `نمو ${Math.round(n.growth * 100)}%`} · ماء ${Math.round(n.water * 100)}%${n.water < 0.12 ? ' ⚠ عطشان' : ''}`
+    : '';
 }
+$('#menuToggle').addEventListener('click', () => $('#side').classList.toggle('hidden'));
 CROP_ORDER.forEach(t => {
   const b = document.querySelector<HTMLButtonElement>(`[data-crop="${t}"]`)!;
   b.textContent = `${CROPS[t].icon} ${CROPS[t].name} ${fmt(CROPS[t].seedCost)}`;
