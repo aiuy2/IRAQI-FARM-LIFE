@@ -18,10 +18,10 @@ function cyl(rt: number, rb: number, h: number, color: number, x: number, y: num
   mesh.position.set(x, y, z); return mesh;
 }
 
-export const WELL_POS = new THREE.Vector3(-12, 0, -12);
-export const PUMP_POS = new THREE.Vector3(-10.2, 0, -10.6);
-export const TANK_POS = new THREE.Vector3(-8, 0, -12);
-export const HOUSE_POS = new THREE.Vector3(17, 0, -19);
+export const WELL_POS = new THREE.Vector3(-21, 0, -40);
+export const PUMP_POS = new THREE.Vector3(-19.2, 0, -38.6);
+export const TANK_POS = new THREE.Vector3(-17, 0, -40);
+export const HOUSE_POS = new THREE.Vector3(-35, 0, -40);
 export const MARKET_POS = new THREE.Vector3(30, 0, 10);
 
 export function createWorld(scene: THREE.Scene) {
@@ -30,10 +30,52 @@ export function createWorld(scene: THREE.Scene) {
     obstacles.push({ minX: x - hw, maxX: x + hw, minZ: z - hd, maxZ: z + hd, active });
 
   // ---------- الأرض ----------
-  const outer = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), material(0xb8a47a));
+  // أرقام عشوائية ثابتة حتى تبقى الأرض نفسها كل مرة
+  let seed = 7;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  // خامة أرض مرسومة بالكود: لون أساس + بقع + حصى
+  const soil = (base: string, spots: string[], repeat: number) => {
+    const c = document.createElement('canvas'); c.width = c.height = 256;
+    const g = c.getContext('2d')!;
+    g.fillStyle = base; g.fillRect(0, 0, 256, 256);
+    const dot = (color: string, r: number, alpha: number) => {
+      const x = rnd() * 256, y = rnd() * 256;
+      g.fillStyle = color; g.globalAlpha = alpha;
+      for (const ox of [-256, 0, 256]) for (const oy of [-256, 0, 256]) {
+        g.beginPath(); g.arc(x + ox, y + oy, r, 0, Math.PI * 2); g.fill();
+      }
+    };
+    for (let i = 0; i < 90; i++) dot(spots[i % spots.length], 6 + rnd() * 18, 0.22);
+    for (let i = 0; i < 1200; i++) dot(i % 2 ? '#4d3b24' : '#c9b183', 0.6 + rnd() * 1.4, 0.7);
+    const tex = new THREE.CanvasTexture(c);
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(repeat, repeat);
+    tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+    return new THREE.MeshStandardMaterial({ map: tex, roughness: 1 });
+  };
+  const outer = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), soil('#b8a47a', ['#a58f66', '#c9b68c'], 30));
   outer.rotation.x = -Math.PI / 2; outer.position.y = -0.12; scene.add(outer);
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(90, 90), material(0x8f7a52));
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(90, 90), soil('#8f7446', ['#6f5330', '#a98d5a', '#66753a'], 8));
   ground.rotation.x = -Math.PI / 2; ground.position.y = -0.08; scene.add(ground);
+
+  // خصلات عشب (Instanced حتى ما تثقل الموبايل)
+  const bladeGeo = new THREE.ConeGeometry(0.05, 0.45, 3); bladeGeo.translate(0, 0.2, 0);
+  const TUFTS = 450, BLADES = 4;
+  const grass = new THREE.InstancedMesh(bladeGeo, material(0xffffff), TUFTS * BLADES);
+  const g = new THREE.Object3D(), tint = new THREE.Color();
+  for (let i = 0; i < TUFTS; i++) {
+    let x = 0, z = 0;
+    // بعيداً عن الممر والبيت والبئر والنهر
+    do { x = rnd() * 86 - 43; z = rnd() * 86 - 43; }
+    while (Math.abs(x) < 3 || x > 38.5 || (x < -13 && z < -29));
+    tint.set([0x5f7d32, 0x769143, 0x9a9447][i % 3]);
+    for (let j = 0; j < BLADES; j++) {
+      g.position.set(x + rnd() * 0.3 - 0.15, -0.08, z + rnd() * 0.3 - 0.15);
+      g.rotation.set(rnd() * 0.7 - 0.35, rnd() * 3, rnd() * 0.7 - 0.35);
+      g.scale.setScalar(0.6 + rnd() * 0.8); g.updateMatrix();
+      grass.setMatrixAt(i * BLADES + j, g.matrix); grass.setColorAt(i * BLADES + j, tint);
+    }
+  }
+  scene.add(grass);
 
   // سياج من الطين (لبن) حول الحقل
   const wallH = 1.2;
@@ -78,8 +120,8 @@ export function createWorld(scene: THREE.Scene) {
   const pumpLightMat = new THREE.MeshStandardMaterial({ color: 0xaa2222, emissive: 0x551111, roughness: 0.5 });
   const pumpLight = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6), pumpLightMat);
   pumpLight.position.set(PUMP_POS.x, 0.95, PUMP_POS.z); scene.add(pumpLight);
-  const pipe = cyl(0.12, 0.12, 4.2, 0x6b6f73, -10, 0.5, -12, 8); pipe.rotation.z = Math.PI / 2; scene.add(pipe);
-  const pipe2 = cyl(0.1, 0.1, 1.4, 0x6b6f73, PUMP_POS.x, 0.5, -11.3, 8); pipe2.rotation.x = Math.PI / 2; scene.add(pipe2);
+  const pipe = cyl(0.12, 0.12, 4.2, 0x6b6f73, WELL_POS.x + 2, 0.5, WELL_POS.z, 8); pipe.rotation.z = Math.PI / 2; scene.add(pipe);
+  const pipe2 = cyl(0.1, 0.1, 1.4, 0x6b6f73, PUMP_POS.x, 0.5, WELL_POS.z + 0.7, 8); pipe2.rotation.x = Math.PI / 2; scene.add(pipe2);
   block(PUMP_POS.x, PUMP_POS.z, 0.6, 0.6);
 
   // ---------- بستان النخيل (مجسمات مجمّعة Instanced لأداء أفضل) ----------
