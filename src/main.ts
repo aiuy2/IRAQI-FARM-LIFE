@@ -184,7 +184,7 @@ const actions: Record<string, () => void> = {
     if (state.money < def.seedCost) return message(`الرصيد لا يكفي لشراء ${def.name} (${fmt(def.seedCost)} د.ع).`);
     const r = farm.plant(state.selected, player.position, player.facing);
     if (r === 'ok') { state.money -= def.seedCost; message(`تمت زراعة ${def.name}. اسقها بالري وانتظر النضج.`); }
-    else if (r === 'occupied') message('هذا المكان مزروع بالفعل، تحرك خطوة وجرب مرة ثانية.');
+    else if (r === 'occupied') message('هذا المكان مزروع بالفعل، ابتعد خطوة وجرب مرة ثانية (النخلة تحتاج مترين من النخلة اللي گبلها).');
     else if (r === 'blocked') message('لا يمكن الزراعة هنا (عائق).');
     else message('هذا خارج حدود الأرض الزراعية.');
   },

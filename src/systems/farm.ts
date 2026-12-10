@@ -3,7 +3,8 @@ import { CROPS, type CropType } from '../config';
 import type { World } from '../world';
 import type { CropSave } from './save';
 
-const GRID = 3;
+const PALM_SPACING = 2;   // المسافة بين نخلة ونخلة (متر)
+const PLANT_REACH = 1.6;  // مسافة الزراعة أمام اللاعب
 const LIMIT = 43.6;   // حتى الحائط (وجهه الداخلي عند 44.75)
 
 const M = (color: number) => new THREE.MeshStandardMaterial({ color, roughness: 1 });
@@ -84,16 +85,36 @@ export class FarmSystems {
     this.crops.push(crop); this.refresh(crop, true);
   }
 
-  /** زراعة في أقرب خلية شبكية أمام اللاعب */
+  /** زراعة حرّة: النبتة تنزرع بالمكان اللي تواجهه (1.6 م أمامك)، واللاعب هو اللي يتحكم بالمكان.
+   *  النخلة: مسافة 2 متر بين نخلة ونخلة، وإذا كانت قريبة من نخلة سابقة تنضبط بنفس الصف تلقائياً. */
   plant(type: CropType, pos: THREE.Vector3, facing: THREE.Vector3): PlantResult {
-    // اللاعب برّه المزرعة (قدام البوابة أو بالشارع) → ما تنزرع
     if (Math.abs(pos.x) > 44.5 || Math.abs(pos.z) > 44.5) return 'bounds';
-    // إذا الخلية المقابلة طلعت وراء الحائط نسحبها لأقرب نقطة جوّه، حتى تگدر تزرع بجنب الحائط
     const clampL = (v: number) => Math.max(-LIMIT, Math.min(LIMIT, v));
-    const x = clampL(Math.round((pos.x + facing.x * 2.4) / GRID) * GRID);
-    const z = clampL(Math.round((pos.z + facing.z * 2.4) / GRID) * GRID);
+    let x = clampL(pos.x + facing.x * PLANT_REACH);
+    let z = clampL(pos.z + facing.z * PLANT_REACH);
+
+    if (type === 'palm') {
+      // ابحث عن أقرب نخلة قريبة حتى نكمّل الصف
+      let ref: Crop | null = null, bd = 3.6;
+      for (const c of this.crops) {
+        if (c.type !== 'palm') continue;
+        const d = Math.hypot(c.x - x, c.z - z);
+        if (d < bd) { bd = d; ref = c; }
+      }
+      if (ref) {
+        const dx = x - ref.x, dz = z - ref.z;
+        // الصف يمتد على المحور الأقرب لاتجاه اللاعب (أفقي أو عمودي)
+        if (Math.abs(dx) >= Math.abs(dz)) { z = ref.z; x = ref.x + (dx >= 0 ? 1 : -1) * PALM_SPACING; }
+        else { x = ref.x; z = ref.z + (dz >= 0 ? 1 : -1) * PALM_SPACING; }
+        x = clampL(x); z = clampL(z);
+      }
+    }
     if (this.world.isBlocked(x, z, 0.8)) return 'blocked';
-    if (this.crops.some(c => Math.abs(c.x - x) < 1.5 && Math.abs(c.z - z) < 1.5)) return 'occupied';
+    const tooClose = this.crops.some(c => {
+      const need = (c.type === 'palm' && type === 'palm') ? PALM_SPACING - 0.05 : 1.1;
+      return Math.hypot(c.x - x, c.z - z) < need;
+    });
+    if (tooClose) return 'occupied';
     this.spawn(type, x, z, 0, 0.6, 0);
     return 'ok';
   }
