@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import './style.css';
-import { createWorld, PUMP_POS, MARKET_POS } from './world';
+import { createWorld, PUMP_POS, MARKET_POS, HOUSE_POS } from './world';
 import { createPlayer } from './player';
 import { loadGame, saveGame, type SaveData } from './systems/save';
 import { FarmSystems } from './systems/farm';
@@ -226,6 +226,8 @@ function tryMove(dx: number, dz: number) {
   if (world.isBlocked(nx, nz, 0.45) && !world.isBlocked(player.position.x, player.position.z, 0.45)) return;
   player.position.x = nx; player.position.z = nz;
 }
+let sleepReady = false;
+let camR = 8.5;
 const clock = new THREE.Clock();
 let hudTimer = 0;
 const up = new THREE.Vector3(0, 1, 0);
@@ -246,12 +248,18 @@ function animate() {
     move.normalize().applyAxisAngle(up, cameraAngle);
     const step = dt * (running ? 6.5 : 1.5 + 3.5 * power);
     tryMove(move.x * step, 0); tryMove(0, move.z * step);
+    // مساعدة الدخول والخروج: سحب خفيف لوسط الباب لمن يمشي باتجاهه
+    if (world.houseBuilt && Math.abs(move.z) > 0.5 && Math.abs(player.position.x - HOUSE_POS.x) < 2.4 &&
+        player.position.z > HOUSE_POS.z + 1.5 && player.position.z < HOUSE_POS.z + 4.6) {
+      tryMove((HOUSE_POS.x - player.position.x) * Math.min(1, dt * 4), 0);
+    }
     player.turn(move, dt);
     player.facing.copy(move);
   }
   // النوم على الجربايه: يتمدد أوتوماتيكياً، ويقوم بتحريك العصا
   if (player.sleeping) {
-    if (moving) {
+    if (!moving) sleepReady = true;          // لازم يترك العصا أولاً
+    if (moving && sleepReady) {
       const bp = world.bedPos;
       player.setSleeping(false);
       player.position.set(bp.x, 0, bp.z + 1.5);
@@ -259,7 +267,7 @@ function animate() {
     }
   } else if (world.nearBed(player.position.x, player.position.z)) {
     const bp = world.bedPos;
-    player.setSleeping(true, bp.x, bp.z);
+    player.setSleeping(true, bp.x, bp.z); sleepReady = false;
     message('نمت على الجربايه 😴 — حرّك العصا حتى تقوم.');
   }
   player.position.x = THREE.MathUtils.clamp(player.position.x, -43, 43);
@@ -270,7 +278,17 @@ function animate() {
   world.update(dt, player.position.x, player.position.z, player.sleeping);
   const inHouse = world.inside(player.position.x, player.position.z);
   const pitch = inHouse ? Math.max(cameraPitch, 1.05) : cameraPitch;
-  const R = inHouse ? 7 : 8.5;
+  const Rwant = inHouse ? 7 : 8.5;
+  // الكاميرا ما تدخل بالحيطان: نقرّبها من اللاعب إذا صارت داخل جدار
+  let Rok = Rwant;
+  for (; Rok > 1.2; Rok -= 0.4) {
+    const cy = player.position.y + 1.2 + Math.sin(pitch) * Rok;
+    const cx = player.position.x + Math.sin(cameraAngle) * Math.cos(pitch) * Rok;
+    const cz = player.position.z + Math.cos(cameraAngle) * Math.cos(pitch) * Rok;
+    if (cy > 3.7 || !world.isBlocked(cx, cz, 0.35)) break;
+  }
+  camR = Rok < camR ? Rok : camR + (Rok - camR) * Math.min(1, dt * 4);
+  const R = camR;
   camera.position.set(
     player.position.x + Math.sin(cameraAngle) * Math.cos(pitch) * R,
     player.position.y + 1.2 + Math.sin(pitch) * R,
