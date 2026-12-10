@@ -3,7 +3,7 @@ import { CROPS, type CropType } from '../config';
 import type { World } from '../world';
 import type { CropSave } from './save';
 
-const PALM_SPACING = 2;   // المسافة بين نخلة ونخلة (متر)
+const PALM_SPACING = 4;   // المسافة بين نخلة ونخلة (متر) — تكفي لسعف النخلة وهي كبيرة
 const PLANT_REACH = 1.6;  // مسافة الزراعة أمام اللاعب
 const LIMIT = 43.6;   // حتى الحائط (وجهه الداخلي عند 44.75)
 
@@ -11,7 +11,7 @@ const M = (color: number) => new THREE.MeshStandardMaterial({ color, roughness: 
 const mat = {
   leaf: M(0x3b873f), dry: M(0x9b8a4a), soil: M(0x5a4630),
   tomato: M(0xd62828), cucumber: M(0x2f6b2f), eggplant: M(0x4b1d5c),
-  trunk: M(0x79502d), palmLeaf: M(0x28613a), date: M(0xb5651d), stem: M(0x547b35)
+  okMound: M(0x3fae52), badMound: M(0xc23a3a), trunk: M(0x79502d), palmLeaf: M(0x28613a), date: M(0xb5651d), stem: M(0x547b35)
 };
 const geo = {
   mound: new THREE.CylinderGeometry(0.7, 0.9, 0.18, 10),
@@ -25,7 +25,7 @@ const geo = {
   dates: new THREE.SphereGeometry(0.22, 8, 6)
 };
 
-interface Crop {
+export interface Crop {
   type: CropType; x: number; z: number;
   growth: number; water: number; harvests: number;
   group: THREE.Group; body: THREE.Group; fruits: THREE.Group; leaves: THREE.Mesh[];
@@ -111,13 +111,45 @@ export class FarmSystems {
     }
     if (this.world.isBlocked(x, z, 0.8)) return 'blocked';
     const tooClose = this.crops.some(c => {
-      const need = (c.type === 'palm' && type === 'palm') ? PALM_SPACING - 0.05 : 1.1;
+      const need = (c.type === 'palm' && type === 'palm') ? PALM_SPACING - 0.05 : 1.5;
       return Math.hypot(c.x - x, c.z - z) < need;
     });
     if (tooClose) return 'occupied';
     this.spawn(type, x, z, 0, 0.6, 0);
     return 'ok';
   }
+
+  // ---------- نقل نبتة بعد الزراعة ----------
+  /** أقرب نبتة للاعب (للنقل) */
+  nearestCrop(pos: THREE.Vector3, radius: number): Crop | null {
+    let best: Crop | null = null, bd = radius;
+    for (const c of this.crops) { const d = Math.hypot(c.x - pos.x, c.z - pos.z); if (d < bd) { bd = d; best = c; } }
+    return best;
+  }
+  /** تحريك النبتة (مع التصاق خفيف بصف النخيل الموجود) */
+  moveCrop(c: Crop, x: number, z: number) {
+    const clampL = (v: number) => Math.max(-LIMIT, Math.min(LIMIT, v));
+    x = clampL(x); z = clampL(z);
+    if (c.type === 'palm') {
+      for (const o of this.crops) {
+        if (o === c || o.type !== 'palm') continue;
+        if (Math.abs(o.x - x) < 0.6) x = o.x;
+        if (Math.abs(o.z - z) < 0.6) z = o.z;
+      }
+    }
+    c.x = x; c.z = z; c.group.position.set(x, 0, z);
+    const ok = this.canPlaceCrop(c);
+    (c.group.children[0] as THREE.Mesh).material = ok ? mat.okMound : mat.badMound;
+    return ok;
+  }
+  canPlaceCrop(c: Crop) {
+    if (Math.abs(c.x) > LIMIT + 0.01 || Math.abs(c.z) > LIMIT + 0.01) return false;
+    if (this.world.isBlocked(c.x, c.z, 0.8)) return false;
+    return !this.crops.some(o => o !== c && Math.hypot(o.x - c.x, o.z - c.z) < ((o.type === 'palm' && c.type === 'palm') ? PALM_SPACING - 0.05 : 1.5));
+  }
+  /** إنهاء النقل: يرجع لون التراب الطبيعي */
+  finishMove(c: Crop) { (c.group.children[0] as THREE.Mesh).material = mat.soil; }
+  restoreCrop(c: Crop, x: number, z: number) { c.x = x; c.z = z; c.group.position.set(x, 0, z); this.finishMove(c); }
 
   update(dt: number) {
     for (const c of this.crops) {

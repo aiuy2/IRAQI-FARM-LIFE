@@ -3,7 +3,7 @@ import './style.css';
 import { createWorld, PUMP_POS, MARKET_POS, HOUSE_POS, type PlaceKind } from './world';
 import { createPlayer } from './player';
 import { loadGame, saveGame, type SaveData } from './systems/save';
-import { FarmSystems } from './systems/farm';
+import { FarmSystems, type Crop } from './systems/farm';
 import {
   CROPS, CROP_ORDER, type CropType, START_MONEY, TANK_CAPACITY, PUMP_LITRES_PER_SEC,
   PUMP_COST_PER_LITRE, DAY_SECONDS, HOUSE_NAMES
@@ -184,7 +184,7 @@ const actions: Record<string, () => void> = {
     if (state.money < def.seedCost) return message(`الرصيد لا يكفي لشراء ${def.name} (${fmt(def.seedCost)} د.ع).`);
     const r = farm.plant(state.selected, player.position, player.facing);
     if (r === 'ok') { state.money -= def.seedCost; message(`تمت زراعة ${def.name}. اسقها بالري وانتظر النضج.`); }
-    else if (r === 'occupied') message('هذا المكان مزروع بالفعل، ابتعد خطوة وجرب مرة ثانية (النخلة تحتاج مترين من النخلة اللي گبلها).');
+    else if (r === 'occupied') message('هذا المكان مزروع بالفعل، ابتعد خطوة وجرب مرة ثانية (النخلة تحتاج 4 أمتار من النخلة اللي گبلها).');
     else if (r === 'blocked') message('لا يمكن الزراعة هنا (عائق).');
     else message('هذا خارج حدود الأرض الزراعية.');
   },
@@ -217,7 +217,7 @@ const actions: Record<string, () => void> = {
     message(world.houseLevel === 1 ? 'تم بناء بيت المزارع.' : `تم تطوير البيت: ${HOUSE_NAMES[world.houseLevel]}.`);
   },
   move() {
-    if (mv) return message('أنت تنقل مبنى الآن: ثبّته أو ألغِ.');
+    if (mv || pm) return message('أنت تنقل شيئاً الآن: ثبّته أو ألغِ.');
     if (player.sleeping) return message('قم من النوم أولاً.');
     $('#side').classList.add('hidden'); $('#seedBar').classList.add('hidden');
     $('#moveMenu').classList.toggle('hidden');
@@ -230,7 +230,27 @@ const actions: Record<string, () => void> = {
 const MOVE_NAMES: Record<PlaceKind, string> = { house: 'البيت', well: 'البئر والخزان', market: 'السوق' };
 const MOVE_DIST: Record<PlaceKind, number> = { house: 10, well: 7, market: 6 };
 let mv: { kind: PlaceKind; orig: [number, number]; x: number; z: number; ok: boolean } | null = null;
+// ---------- نقل نبتة (نخلة أو أي شتلة) ----------
+let pm: { crop: Crop; ox: number; oz: number; ok: boolean } | null = null;
+function startPlantMove() {
+  const c = farm.nearestCrop(player.position, 4.5);
+  if (!c) return message('قرّب من النبتة اللي تريد تنقلها (أقل من 4 أمتار) وجرب مرة ثانية.');
+  pm = { crop: c, ox: c.x, oz: c.z, ok: true };
+  $('#moveMenu').classList.add('hidden'); $('#moveBar').classList.remove('hidden');
+  message('امشِ ودوّر الكاميرا: النبتة تتبعك. أخضر = مكان صالح، أحمر = غير صالح، ثم اضغط تثبيت.');
+}
+function endPlantMove(restore: boolean) {
+  if (!pm) return;
+  if (restore) farm.restoreCrop(pm.crop, pm.ox, pm.oz); else farm.finishMove(pm.crop);
+  pm = null; $('#moveBar').classList.add('hidden');
+}
+function updatePlantMove() {
+  if (!pm) return;
+  const D = 2.8;
+  pm.ok = farm.moveCrop(pm.crop, player.position.x - Math.sin(cameraAngle) * D, player.position.z - Math.cos(cameraAngle) * D);
+}
 document.querySelectorAll<HTMLButtonElement>('[data-move]').forEach(b => b.addEventListener('click', () => {
+  if (b.dataset.move === 'plant') return startPlantMove();
   const kind = b.dataset.move as PlaceKind;
   const p = world.getPlaces()[kind];
   mv = { kind, orig: [p[0], p[1]], x: NaN, z: NaN, ok: true };
@@ -241,12 +261,17 @@ document.querySelectorAll<HTMLButtonElement>('[data-move]').forEach(b => b.addEv
 }));
 function endMove() { world.endMove(); mv = null; $('#moveBar').classList.add('hidden'); }
 $('#moveOk').addEventListener('click', () => {
+  if (pm) {
+    if (!pm.ok) return message('المكان غير صالح (أحمر): قريب من نبتة ثانية أو من عائق.');
+    endPlantMove(false); save(false); return message('تم نقل النبتة وتثبيتها.');
+  }
   if (!mv) return;
   if (!mv.ok) return message('المكان غير صالح (أحمر): يتداخل مع مبنى آخر أو مع محاصيل.');
   const name = MOVE_NAMES[mv.kind];
   endMove(); save(false); message(`تم نقل ${name} وتثبيته.`);
 });
 $('#moveCancel').addEventListener('click', () => {
+  if (pm) { endPlantMove(true); return message('تم إلغاء نقل النبتة.'); }
   if (!mv) return;
   world.setPosition(mv.kind, mv.orig[0], mv.orig[1]);
   endMove(); message('تم إلغاء النقل.');
@@ -378,6 +403,7 @@ function animate() {
   hemi.intensity = 0.5 + 1.5 * bright; sun.intensity = 0.2 + 1.8 * bright;
 
   updateMove();
+  updatePlantMove();
   runPump(dt);
   farm.update(dt);
 
