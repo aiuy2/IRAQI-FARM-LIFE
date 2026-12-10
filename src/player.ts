@@ -1,45 +1,128 @@
 import * as THREE from 'three';
 
+// نقشة اليشماغ (أحمر وأبيض) مرسومة بالكود بدون صور خارجية
+function shemaghTexture() {
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#f1ece0'; g.fillRect(0, 0, 64, 64);
+  g.fillStyle = '#a3262a';
+  for (let y = 0; y < 64; y += 8)
+    for (let x = (y / 8) % 2 ? 4 : 0; x < 64; x += 8) g.fillRect(x, y, 4, 4);
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(3, 2);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
 export function createPlayer(scene: THREE.Scene) {
   const group = new THREE.Group();
-  const cloth = new THREE.MeshStandardMaterial({ color: 0xe8e2d0, roughness: 1 });   // دشداشة
-  const skin = new THREE.MeshStandardMaterial({ color: 0xb9825a, roughness: 1 });
-  const vest = new THREE.MeshStandardMaterial({ color: 0x315b3d, roughness: 1 });
-  const hatMat = new THREE.MeshStandardMaterial({ color: 0xf2efe6, roughness: 1 });   // يشماغ
+  const mat = (color: number, roughness = 0.85) => new THREE.MeshStandardMaterial({ color, roughness });
+  const cloth = mat(0xd9d2c0), skin = mat(0xb07a52, 0.7), vest = mat(0x4a3b2a);
+  const dark = mat(0x1c1512), leather = mat(0x5a3a22), pants = mat(0xbdb6a4);
+  const shemagh = new THREE.MeshStandardMaterial({ map: shemaghTexture(), roughness: 1, side: THREE.DoubleSide });
+  cloth.side = vest.side = THREE.DoubleSide;
 
-  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.38, 0.9, 4, 8), cloth);
-  body.position.y = 1.05; group.add(body);
-  const jacket = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 0.5, 10), vest);
-  jacket.position.y = 1.3; group.add(jacket);
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.29, 12, 10), skin);
-  head.position.y = 1.85; group.add(head);
-  const hat = new THREE.Mesh(new THREE.CylinderGeometry(0.33, 0.35, 0.2, 12), hatMat);
-  hat.position.y = 2.08; group.add(hat);
-
-  const limb = (r: number, h: number, mat: THREE.Material, x: number, y: number) => {
-    const pivot = new THREE.Group(); pivot.position.set(x, y, 0);
-    const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 6), mat);
-    m.position.y = -h / 2; pivot.add(m); group.add(pivot); return pivot;
+  const add = (parent: THREE.Object3D, geo: THREE.BufferGeometry, m: THREE.Material,
+    x = 0, y = 0, z = 0, sx = 1, sy = 1, sz = 1) => {
+    const mesh = new THREE.Mesh(geo, m);
+    mesh.position.set(x, y, z); mesh.scale.set(sx, sy, sz);
+    parent.add(mesh); return mesh;
   };
-  const legL = limb(0.12, 0.75, vest, -0.18, 0.75);
-  const legR = limb(0.12, 0.75, vest, 0.18, 0.75);
-  const armL = limb(0.09, 0.7, skin, -0.5, 1.6);
-  const armR = limb(0.09, 0.7, skin, 0.5, 1.6);
+  const ball = (r: number) => new THREE.SphereGeometry(r, 14, 12);
+  const tube = (top: number, bottom: number, h: number) => new THREE.CylinderGeometry(top, bottom, h, 10);
+  const lathe = (pts: number[][]) => new THREE.LatheGeometry(pts.map(p => new THREE.Vector2(p[0], p[1])), 18);
+  const joint = (parent: THREE.Object3D, x: number, y: number) => {
+    const p = new THREE.Group(); p.position.set(x, y, 0); parent.add(p); return p;
+  };
+
+  const torso = new THREE.Group(); group.add(torso);
+  // دشداشة بقصة جسم: واسعة من الأسفل، خصر، صدر، أكتاف
+  add(torso, lathe([[0.32, 0.38], [0.27, 0.7], [0.23, 1.02], [0.27, 1.32], [0.28, 1.46], [0.17, 1.56], [0.08, 1.6]]),
+    cloth, 0, 0, 0, 1, 1, 0.72);
+  // صدرية مفتوحة من الأمام
+  const vestGeo = new THREE.LatheGeometry(
+    [[0.25, 0.98], [0.29, 1.32], [0.3, 1.46], [0.18, 1.57]].map(p => new THREE.Vector2(p[0], p[1])),
+    18, 0.38, Math.PI * 2 - 0.76);
+  add(torso, vestGeo, vest, 0, 0, 0, 1, 1, 0.76);
+  add(torso, tube(0.24, 0.24, 0.07), leather, 0, 1.0, 0, 1.02, 1, 0.75); // حزام
+
+  // الرأس والوجه
+  add(torso, tube(0.075, 0.085, 0.14), skin, 0, 1.62);
+  const head = joint(torso, 0, 1.8);
+  add(head, ball(0.17), skin, 0, 0, 0, 0.92, 1.12, 0.96);
+  for (const s of [-1, 1]) {
+    add(head, ball(0.028), mat(0xf4efe8), s * 0.058, 0.025, 0.148, 1.2, 0.8, 0.5);
+    add(head, ball(0.015), dark, s * 0.058, 0.025, 0.163);
+    add(head, new THREE.BoxGeometry(0.07, 0.016, 0.02), dark, s * 0.06, 0.07, 0.155);
+    add(head, ball(0.035), skin, s * 0.157, 0, 0, 0.5, 1, 0.8); // أذن
+  }
+  add(head, new THREE.ConeGeometry(0.03, 0.09, 8), skin, 0, -0.015, 0.17);
+  add(head, ball(0.12), dark, 0, -0.095, 0.065, 1.05, 0.7, 0.85); // لحية
+  add(head, ball(0.05), dark, 0, -0.062, 0.155, 1.6, 0.4, 0.5);   // شارب
+
+  // اليشماغ: غطاء + ذيل خلفي + عقال
+  add(head, new THREE.SphereGeometry(0.195, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.4), shemagh, 0, 0.035, -0.008);
+  const drape = new THREE.CylinderGeometry(0.19, 0.27, 0.38, 18, 1, true, Math.PI * 0.4, Math.PI * 1.2);
+  add(head, drape, shemagh, 0, -0.095, -0.015);
+  for (const y of [0.135, 0.165]) {
+    const agal = add(head, new THREE.TorusGeometry(0.162, 0.018, 8, 24), dark, 0, y, -0.008);
+    agal.rotation.x = Math.PI / 2;
+  }
+
+  // ذراع بمفصلين (كتف + كوع) وكف
+  const arm = (s: number) => {
+    const shoulder = joint(torso, s * 0.3, 1.44);
+    add(shoulder, ball(0.085), cloth);
+    add(shoulder, tube(0.08, 0.065, 0.32), cloth, 0, -0.16);
+    const elbow = joint(shoulder, 0, -0.32);
+    add(elbow, tube(0.065, 0.055, 0.28), cloth, 0, -0.13);
+    add(elbow, ball(0.055), skin, 0, -0.33, 0, 0.8, 1.35, 1);
+    shoulder.rotation.z = s * 0.08;
+    return { shoulder, elbow };
+  };
+  // رجل بمفصلين (ورك + ركبة) ونعال
+  const leg = (s: number) => {
+    const hip = joint(group, s * 0.11, 0.92);
+    add(hip, tube(0.095, 0.075, 0.44), pants, 0, -0.22);
+    const knee = joint(hip, 0, -0.44);
+    add(knee, tube(0.075, 0.055, 0.42), pants, 0, -0.21);
+    add(knee, ball(0.075), leather, 0, -0.43, 0.05, 1, 0.65, 1.7);
+    return { hip, knee };
+  };
+  const armL = arm(-1), armR = arm(1), legL = leg(-1), legR = leg(1);
+
+  // ظل دائري خفيف تحت القدمين
+  const shadow = add(group, new THREE.CircleGeometry(0.4, 20),
+    new THREE.MeshBasicMaterial({ color: 0, transparent: true, opacity: 0.25, depthWrite: false }), 0, 0.03);
+  shadow.rotation.x = -Math.PI / 2;
 
   scene.add(group);
   const position = new THREE.Vector3(0, 0, 8);
   const facing = new THREE.Vector3(0, 0, -1);
   group.position.copy(position);
-  let phase = 0;
+  group.rotation.y = Math.PI;
+  let phase = 0, blend = 0, idle = 0;
 
   return {
     group, position, facing,
-    animate(dt: number, moving: boolean) {
-      phase += moving ? dt * 9 : 0;
-      const s = moving ? Math.sin(phase) * 0.7 : 0;
-      legL.rotation.x = s; legR.rotation.x = -s;
-      armL.rotation.x = -s; armR.rotation.x = s;
-      body.position.y = 1.05 + (moving ? Math.abs(Math.sin(phase)) * 0.04 : 0);
+    // دوران ناعم نحو اتجاه الحركة
+    turn(dir: THREE.Vector3, dt: number) {
+      const diff = Math.atan2(dir.x, dir.z) - group.rotation.y;
+      group.rotation.y += Math.atan2(Math.sin(diff), Math.cos(diff)) * Math.min(1, dt * 12);
+    },
+    // speed من 0 (واقف) إلى 1 (ركض)
+    animate(dt: number, speed: number) {
+      blend += (speed - blend) * Math.min(1, dt * 10);
+      phase += dt * (5 + 6 * blend) * (blend > 0.02 ? 1 : 0);
+      idle += dt;
+      const s = Math.sin(phase), c = Math.cos(phase), a = 0.65 * blend;
+      legL.hip.rotation.x = s * a; legR.hip.rotation.x = -s * a;
+      legL.knee.rotation.x = Math.max(0, c) * blend * 0.9;
+      legR.knee.rotation.x = Math.max(0, -c) * blend * 0.9;
+      armL.shoulder.rotation.x = -s * a; armR.shoulder.rotation.x = s * a;
+      armL.elbow.rotation.x = armR.elbow.rotation.x = -0.15 - 0.7 * blend * blend;
+      torso.rotation.x = 0.12 * blend * blend;
+      torso.position.y = Math.abs(c) * 0.045 * blend + Math.sin(idle * 2) * 0.006;
     }
   };
 }

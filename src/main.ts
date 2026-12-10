@@ -104,13 +104,38 @@ const keys = new Set<string>();
 let cameraAngle = 0, cameraPitch = 0.55;
 addEventListener('keydown', e => keys.add(e.key.toLowerCase()));
 addEventListener('keyup', e => keys.delete(e.key.toLowerCase()));
-document.querySelectorAll<HTMLButtonElement>('[data-move]').forEach(btn => {
-  const dir = btn.dataset.move!;
-  btn.addEventListener('pointerdown', e => { e.preventDefault(); keys.add(dir); });
-  const stop = () => keys.delete(dir);
-  btn.addEventListener('pointerup', stop); btn.addEventListener('pointerleave', stop);
-  btn.addEventListener('pointercancel', stop);
+// ---------- عصا التحكم الدائرية ----------
+const zone = document.querySelector<HTMLElement>('#joyZone')!;
+const base = document.querySelector<HTMLElement>('#joyBase')!;
+const knob = document.querySelector<HTMLElement>('#joyKnob')!;
+const stick = { x: 0, y: 0, id: -1, cx: 0, cy: 0 };
+const JOY_R = 55;
+function moveStick(e: PointerEvent) {
+  let x = e.clientX - stick.cx, y = e.clientY - stick.cy;
+  const len = Math.hypot(x, y);
+  if (len > JOY_R) { x *= JOY_R / len; y *= JOY_R / len; }
+  knob.style.transform = `translate(${x}px, ${y}px)`;
+  stick.x = x / JOY_R; stick.y = y / JOY_R;
+}
+function resetStick() {
+  stick.id = -1; stick.x = stick.y = 0;
+  knob.style.transform = ''; base.style.left = base.style.top = '';
+  base.classList.remove('active', 'run');
+}
+zone.addEventListener('pointerdown', e => {
+  if (stick.id !== -1) return;
+  e.preventDefault();
+  stick.id = e.pointerId; zone.setPointerCapture(e.pointerId);
+  stick.cx = e.clientX; stick.cy = e.clientY;
+  const z = zone.getBoundingClientRect();
+  base.style.left = `${e.clientX - z.left - base.offsetWidth / 2}px`;
+  base.style.top = `${e.clientY - z.top - base.offsetHeight / 2}px`;
+  base.classList.add('active');
 });
+zone.addEventListener('pointermove', e => { if (e.pointerId === stick.id) moveStick(e); });
+for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture'] as const)
+  zone.addEventListener(ev, (e: PointerEvent) => { if (e.pointerId === stick.id) resetStick(); });
+addEventListener('blur', () => { keys.clear(); resetStick(); });
 let dragId = -1, lastX = 0, lastY = 0;
 const canvas = renderer.domElement;
 canvas.style.touchAction = 'none';
@@ -203,22 +228,26 @@ function animate() {
   requestAnimationFrame(animate);
   const dt = Math.min(clock.getDelta(), 0.04);
 
-  const f = keys.has('w') || keys.has('arrowup') || keys.has('forward');
-  const b = keys.has('s') || keys.has('arrowdown') || keys.has('back');
-  const l = keys.has('a') || keys.has('arrowleft') || keys.has('left');
-  const r = keys.has('d') || keys.has('arrowright') || keys.has('right');
-  const move = new THREE.Vector3(Number(r) - Number(l), 0, Number(b) - Number(f));
-  const moving = move.lengthSq() > 0;
+  const f = keys.has('w') || keys.has('arrowup');
+  const b = keys.has('s') || keys.has('arrowdown');
+  const l = keys.has('a') || keys.has('arrowleft');
+  const r = keys.has('d') || keys.has('arrowright');
+  const move = new THREE.Vector3(Number(r) - Number(l) + stick.x, 0, Number(b) - Number(f) + stick.y);
+  const power = Math.min(1, move.length());
+  const moving = power > 0.12;
+  const running = power > 0.9;
+  base.classList.toggle('run', running && stick.id !== -1);
   if (moving) {
     move.normalize().applyAxisAngle(up, cameraAngle);
-    tryMove(move.x * dt * 5, 0); tryMove(0, move.z * dt * 5);
-    player.group.rotation.y = Math.atan2(move.x, move.z);
+    const step = dt * (running ? 6.5 : 1.5 + 3.5 * power);
+    tryMove(move.x * step, 0); tryMove(0, move.z * step);
+    player.turn(move, dt);
     player.facing.copy(move);
   }
   player.position.x = THREE.MathUtils.clamp(player.position.x, -43, 43);
   player.position.z = THREE.MathUtils.clamp(player.position.z, -43, 43);
   player.group.position.copy(player.position);
-  player.animate(dt, moving);
+  player.animate(dt, moving ? (running ? 1 : power * 0.7) : 0);
 
   const R = 8.5;
   camera.position.set(

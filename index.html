@@ -9,6 +9,9 @@
 </head>
 <body>
   <div id="game"></div>
+  <div id="joyZone" aria-label="عصا الحركة">
+    <div id="joyBase"><div id="joyKnob"></div></div>
+  </div>
   <div id="hud">
     <div class="top">
       <div class="brand">🌴 حياة المزارع العراقي</div>
@@ -41,13 +44,6 @@
         <button data-action="save">💾 حفظ</button>
       </div>
     </div>
-  </div>
-  <div id="controls" aria-label="أزرار الحركة">
-    <div class="pad">
-      <button data-move="forward">▲</button>
-      <div><button data-move="left">◀</button><button data-move="back">▼</button><button data-move="right">▶</button></div>
-    </div>
-    <div class="look-hint">اسحب الشاشة لتدوير الكاميرا</div>
   </div>
   <script type="module" src="/src/main.ts"></script>
 </body>
