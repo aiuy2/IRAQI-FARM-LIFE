@@ -119,8 +119,10 @@ const JOY_R = 55;
 function moveStick(e: PointerEvent) {
   let x = e.clientX - stick.cx, y = e.clientY - stick.cy;
   // سحب الإصبع لفوق العصا (مثل ببجي) = قفل المشي التلقائي
-  stick.lock = y < -(JOY_R + 50) && Math.abs(x) < 60;
-  lockEl.classList.toggle('on', stick.lock);
+  const inLock = y < -(JOY_R + 50) && Math.abs(x) < 60;
+  // أول ما توصل الإصبع لقفل المشي التلقائي يشتغل فوراً (حتى قبل ترفع إصبعك)
+  if (inLock && !stick.lock && !player.sleeping && !mv && !pm) autoDir = lastRun.clone();
+  stick.lock = inLock;
   const len = Math.hypot(x, y);
   if (len > JOY_R) { x *= JOY_R / len; y *= JOY_R / len; }
   knob.style.transform = `translate(${x}px, ${y}px)`;
@@ -131,14 +133,14 @@ let autoDir: THREE.Vector3 | null = null;
 let pendingAuto = false;
 const lastRun = new THREE.Vector3();
 function resetStick() {
-  if (stick.id !== -1 && stick.lock) pendingAuto = true;   // لازم تسحب الإصبع لفوق لين يطلع القفل
-  stick.lock = false; lockEl.classList.remove('on');
+  stick.lock = false;
   stick.id = -1; stick.x = stick.y = 0;
   knob.style.transform = '';
   base.classList.remove('active', 'run');
 }
 zone.addEventListener('pointerdown', e => {
   if (stick.id !== -1) return;
+  autoDir = null;   // لمس العصا يلغي المشي التلقائي
   e.preventDefault();
   stick.id = e.pointerId; zone.setPointerCapture(e.pointerId);
   const z = base.getBoundingClientRect();
@@ -328,7 +330,8 @@ function animate() {
   const running = power > 0.9;
   base.classList.toggle('run', running && stick.id !== -1);
   if (moving) {
-    autoDir = null; pendingAuto = false;
+    if (stick.id === -1) autoDir = null;   // الكيبورد يلغيه؛ الإصبع اللي قفله ما يلغيه
+    pendingAuto = false;
     if (running && stick.id !== -1) lastRun.copy(move).normalize().applyAxisAngle(up, cameraAngle);
   } else if (pendingAuto) {
     pendingAuto = false;
@@ -336,8 +339,8 @@ function animate() {
   }
   const auto = !moving && autoDir !== null && !player.sleeping;
   base.classList.toggle('auto', auto);
-  lockEl.classList.toggle('show', auto || (stick.id !== -1 && moving && power > 0.6));
-  if (auto) lockEl.classList.add('on');
+  lockEl.classList.toggle('show', autoDir !== null || (stick.id !== -1 && moving && power > 0.6));
+  lockEl.classList.toggle('on', autoDir !== null);
   if ((moving || auto) && !player.sleeping) {
     if (auto) move.set(-Math.sin(cameraAngle), 0, -Math.cos(cameraAngle)); else move.normalize().applyAxisAngle(up, cameraAngle);
     const step = dt * ((running || auto) ? 6.5 : 1.5 + 3.5 * power);
