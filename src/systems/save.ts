@@ -1,12 +1,25 @@
+import type { CropType } from '../config';
+
+export type CropSave = { type: CropType; x: number; z: number; growth: number; water: number; harvests: number };
+
 export type SaveData = {
+  version?: number;
   money: number;
   waterLitres: number;
-  player: [number,number,number];
-  houseBuilt: boolean;
+  player: [number, number, number];
+  houseBuilt: boolean;     // للتوافق مع الحفظ القديم
+  houseLevel?: number;
+  crops?: CropSave[];
+  inventory?: Partial<Record<CropType, number>>;
+  pumpOn?: boolean;
+  time?: number;           // 0..1 من اليوم
+  day?: number;
 };
-const KEY = 'iraqi-farm-life-save-v1';
-export function saveGame(data: SaveData) {
-  try { localStorage.setItem(KEY, JSON.stringify(data)); } catch { /* device storage unavailable */ }
+
+const KEY = 'iraqi-farm-life-save-v1'; // نفس المفتاح القديم حتى لا يضيع تقدم اللاعب
+export function saveGame(data: SaveData): boolean {
+  try { localStorage.setItem(KEY, JSON.stringify({ ...data, version: 2 })); return true; }
+  catch { return false; /* device storage unavailable */ }
 }
 export function loadGame(): Partial<SaveData> {
   try { return JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<SaveData>; }

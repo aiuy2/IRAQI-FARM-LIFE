@@ -1,4 +1,31 @@
-# IRAQI FARM LIFE — starter project
+# IRAQI FARM LIFE
+
+لعبة مزرعة عراقية ثلاثية الأبعاد (TypeScript + Three.js) بدون أي محرك ألعاب.
+
+## ما تم إنجازه (المرحلة 1 و 2)
+- عالم زراعي: سياج لبن، نهر/جدول، ممر ترابي، بستان نخيل (Instanced)، دورة نهار وليل
+- لاعب بحركة حرة + أنيميشن مشي + تصادم مع العوائق + كاميرا تدور باللمس (أفقي وعمودي)
+- بئر + مضخة كهربائية (تشغيل/إيقاف، تكلفة كهرباء) + خزان 10,000 لتر مع مقياس مستوى
+- زراعة: طماطم، خيار، باذنجان، نخلة — نمو، عطش، ري من الخزان، حصاد وإعادة نمو
+- بيت ريفي بثلاثة مستويات تطوير
+- سوق لبيع المحاصيل بالدينار العراقي
+- حفظ تلقائي كل 15 ثانية وعند الخروج + زر حفظ يدوي (متوافق مع الحفظ القديم)
+
+## المراحل القادمة
+3. جرار ومركبات + شراء معدات من السوق  
+4. مهام يومية واقتصاد متقدم + تحسينات أداء (مستويات جودة للهواتف الضعيفة)
+
+## التشغيل
+```bash
+npm install
+npm run dev
+npm run build
+```
+النشر على GitHub Pages تلقائي عبر `.github/workflows/deploy.yml` عند الدفع إلى فرع `main`
+(فعّل: Settings → Pages → Source: GitHub Actions).
+
+---
+# ملاحظات المشروع الأصلية
 
 A phone-first, code-based 3D Android farming game prototype. No Unity, Unreal, GDevelop, or other game engine is used. Three.js is a 3D rendering library; the game systems are written in TypeScript.
 

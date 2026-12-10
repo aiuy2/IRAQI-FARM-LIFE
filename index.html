@@ -10,14 +10,34 @@
 <body>
   <div id="game"></div>
   <div id="hud">
-    <div class="brand">🌴 حياة المزارع العراقي</div>
-    <div class="stats"><span id="money">الرصيد: 250,000 د.ع</span><span id="water">الماء: 0 / 10000 لتر</span></div>
-    <div id="message">مرحباً بك في أرضك الجديدة</div>
-    <div class="actions">
-      <button data-action="plant">🌱 زراعة</button>
-      <button data-action="water">💧 تعبئة الخزان</button>
-      <button data-action="build">🏠 بناء البيت</button>
-      <button data-action="save">💾 حفظ</button>
+    <div class="top">
+      <div class="brand">🌴 حياة المزارع العراقي</div>
+      <div class="stats">
+        <span id="money">الرصيد: 250,000 د.ع</span>
+        <span id="water">الماء: 0 / 10000 لتر</span>
+        <span id="clock"></span>
+        <span id="inv"></span>
+        <span id="house"></span>
+        <span id="saveInfo"></span>
+      </div>
+      <div id="message">مرحباً بك في أرضك الجديدة</div>
+    </div>
+    <div class="side">
+      <div class="crops">
+        <button data-crop="tomato"></button>
+        <button data-crop="cucumber"></button>
+        <button data-crop="eggplant"></button>
+        <button data-crop="palm"></button>
+      </div>
+      <div class="actions">
+        <button data-action="plant">🌱 زراعة</button>
+        <button data-action="irrigate">🚿 ري</button>
+        <button data-action="harvest">🧺 حصاد</button>
+        <button data-action="sell">💰 بيع (السوق)</button>
+        <button data-action="water">💧 تشغيل المضخة</button>
+        <button data-action="build">🏠 بناء البيت</button>
+        <button data-action="save">💾 حفظ</button>
+      </div>
     </div>
   </div>
   <div id="controls" aria-label="أزرار الحركة">

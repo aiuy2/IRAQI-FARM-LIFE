@@ -1,12 +1,18 @@
 import * as THREE from 'three';
 import './style.css';
-import { createWorld } from './world';
+import { createWorld, PUMP_POS, MARKET_POS } from './world';
 import { createPlayer } from './player';
 import { loadGame, saveGame, type SaveData } from './systems/save';
 import { FarmSystems } from './systems/farm';
+import {
+  CROPS, CROP_ORDER, type CropType, START_MONEY, TANK_CAPACITY, PUMP_LITRES_PER_SEC,
+  PUMP_COST_PER_LITRE, DAY_SECONDS, HOUSE_NAMES
+} from './config';
 
+// ---------- المشهد ----------
 const host = document.querySelector<HTMLDivElement>('#game')!;
 const scene = new THREE.Scene();
+const skyDay = new THREE.Color(0x9cc9df), skyNight = new THREE.Color(0x0b1426);
 scene.background = new THREE.Color(0x9cc9df);
 scene.fog = new THREE.Fog(0x9cc9df, 55, 150);
 const camera = new THREE.PerspectiveCamera(65, innerWidth / innerHeight, 0.1, 300);
@@ -17,32 +23,80 @@ renderer.shadowMap.enabled = false;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 host.appendChild(renderer.domElement);
 
-scene.add(new THREE.HemisphereLight(0xddeeff, 0x786044, 2.0));
+const hemi = new THREE.HemisphereLight(0xddeeff, 0x786044, 2.0);
 const sun = new THREE.DirectionalLight(0xffedc7, 2.0);
 sun.position.set(-25, 45, 20);
-scene.add(sun);
+scene.add(hemi, sun);
 
 const world = createWorld(scene);
 const player = createPlayer(scene);
 const farm = new FarmSystems(scene, world);
+
+// ---------- الحالة والتحميل ----------
 const saved = loadGame();
-let money = saved.money ?? 250000;
-let waterLitres = saved.waterLitres ?? 0;
-let cameraAngle = 0;
-let dragging = false;
-let lastX = 0;
-const keys = new Set<string>();
+const state = {
+  money: saved.money ?? START_MONEY,
+  tank: Math.min(TANK_CAPACITY, saved.waterLitres ?? 0),
+  pumpOn: false,
+  time: saved.time ?? 0.3,
+  day: saved.day ?? 1,
+  selected: 'tomato' as CropType,
+  inventory: { tomato: 0, cucumber: 0, eggplant: 0, palm: 0, ...(saved.inventory ?? {}) } as Record<CropType, number>
+};
+world.setHouseLevel(saved.houseLevel ?? (saved.houseBuilt ? 1 : 0));
+farm.restore(saved.crops);
+if (saved.player) player.position.set(saved.player[0], saved.player[1], saved.player[2]);
+world.setTankFraction(state.tank / TANK_CAPACITY);
+world.setPumpOn(false);
 
-function message(text: string) {
-  const el = document.querySelector('#message');
-  if (el) el.textContent = text;
-}
+// ---------- واجهة ----------
+const $ = (id: string) => document.querySelector<HTMLElement>(id)!;
+const fmt = (n: number) => Math.round(n).toLocaleString('en-US');
+function message(text: string) { $('#message').textContent = text; }
 function updateHud() {
-  document.querySelector('#money')!.textContent = `الرصيد: ${money.toLocaleString('en-US')} د.ع`;
-  document.querySelector('#water')!.textContent = `الماء: ${waterLitres} / 10000 لتر`;
+  $('#money').textContent = `الرصيد: ${fmt(state.money)} د.ع`;
+  $('#water').textContent = `الماء: ${fmt(state.tank)} / ${fmt(TANK_CAPACITY)} لتر${state.pumpOn ? ' 🔌' : ''}`;
+  const h = Math.floor(state.time * 24), m = Math.floor((state.time * 24 - h) * 60);
+  $('#clock').textContent = `اليوم ${state.day} — ${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+  $('#inv').textContent = CROP_ORDER.map(t => `${CROPS[t].icon}${state.inventory[t]}`).join('  ');
+  $('#house').textContent = `🏠 ${HOUSE_NAMES[world.houseLevel]}`;
+  const buildBtn = document.querySelector<HTMLButtonElement>('[data-action="build"]')!;
+  const cost = world.nextHouseCost();
+  buildBtn.textContent = cost ? `🏠 ${world.houseLevel ? 'تطوير' : 'بناء'} (${fmt(cost)})` : '🏠 البيت مكتمل';
+  const pumpBtn = document.querySelector<HTMLButtonElement>('[data-action="water"]')!;
+  pumpBtn.textContent = state.pumpOn ? '⏹ إيقاف المضخة' : '💧 تشغيل المضخة';
+  document.querySelectorAll<HTMLButtonElement>('[data-crop]').forEach(b =>
+    b.classList.toggle('selected', b.dataset.crop === state.selected));
 }
-updateHud();
+CROP_ORDER.forEach(t => {
+  const b = document.querySelector<HTMLButtonElement>(`[data-crop="${t}"]`)!;
+  b.textContent = `${CROPS[t].icon} ${CROPS[t].name} ${fmt(CROPS[t].seedCost)}`;
+  b.addEventListener('click', () => { state.selected = t; message(`اخترت زراعة ${CROPS[t].name}.`); updateHud(); });
+});
 
+// ---------- الحفظ ----------
+function collect(): SaveData {
+  return {
+    money: state.money, waterLitres: Math.round(state.tank),
+    player: [player.position.x, player.position.y, player.position.z],
+    houseBuilt: world.houseBuilt, houseLevel: world.houseLevel,
+    crops: farm.serialize(), inventory: state.inventory, pumpOn: state.pumpOn,
+    time: state.time, day: state.day
+  };
+}
+function save(manual: boolean) {
+  const ok = saveGame(collect());
+  $('#saveInfo').textContent = ok ? '💾 تم الحفظ' : '⚠ فشل الحفظ';
+  setTimeout(() => { $('#saveInfo').textContent = ''; }, 1800);
+  if (manual) message(ok ? 'تم حفظ تقدمك على هذا الجهاز.' : 'تعذر الحفظ: مساحة التخزين غير متاحة.');
+}
+setInterval(() => save(false), 15000);
+document.addEventListener('visibilitychange', () => { if (document.hidden) save(false); });
+addEventListener('pagehide', () => save(false));
+
+// ---------- الإدخال ----------
+const keys = new Set<string>();
+let cameraAngle = 0, cameraPitch = 0.55;
 addEventListener('keydown', e => keys.add(e.key.toLowerCase()));
 addEventListener('keyup', e => keys.delete(e.key.toLowerCase()));
 document.querySelectorAll<HTMLButtonElement>('[data-move]').forEach(btn => {
@@ -52,62 +106,138 @@ document.querySelectorAll<HTMLButtonElement>('[data-move]').forEach(btn => {
   btn.addEventListener('pointerup', stop); btn.addEventListener('pointerleave', stop);
   btn.addEventListener('pointercancel', stop);
 });
-renderer.domElement.addEventListener('pointerdown', e => { dragging = true; lastX = e.clientX; });
-addEventListener('pointerup', () => dragging = false);
-addEventListener('pointermove', e => {
-  if (dragging) { cameraAngle -= (e.clientX - lastX) * 0.006; lastX = e.clientX; }
+let dragId = -1, lastX = 0, lastY = 0;
+const canvas = renderer.domElement;
+canvas.style.touchAction = 'none';
+canvas.addEventListener('pointerdown', e => { dragId = e.pointerId; lastX = e.clientX; lastY = e.clientY; canvas.setPointerCapture(e.pointerId); });
+canvas.addEventListener('pointermove', e => {
+  if (e.pointerId !== dragId) return;
+  cameraAngle -= (e.clientX - lastX) * 0.006;
+  cameraPitch = THREE.MathUtils.clamp(cameraPitch + (e.clientY - lastY) * 0.004, 0.15, 1.1);
+  lastX = e.clientX; lastY = e.clientY;
 });
+const endDrag = (e: PointerEvent) => { if (e.pointerId === dragId) dragId = -1; };
+canvas.addEventListener('pointerup', endDrag); canvas.addEventListener('pointercancel', endDrag);
 
+const dist = (v: THREE.Vector3) => Math.hypot(v.x - player.position.x, v.z - player.position.z);
+
+// ---------- الإجراءات ----------
+function togglePump() {
+  if (state.pumpOn) { state.pumpOn = false; world.setPumpOn(false); return message('تم إيقاف المضخة.'); }
+  if (dist(PUMP_POS) > 7) return message('اقترب من المضخة الكهربائية قرب البئر.');
+  if (state.tank >= TANK_CAPACITY) return message('الخزان ممتلئ.');
+  if (state.money < 1) return message('لا يوجد رصيد لفاتورة الكهرباء.');
+  state.pumpOn = true; world.setPumpOn(true);
+  message('تشغيل المضخة: تسحب الماء من البئر إلى الخزان (كهرباء 250 د.ع لكل 1000 لتر).');
+}
+let elecDebt = 0;
+function runPump(dt: number) {
+  if (!state.pumpOn) return;
+  const litres = Math.min(PUMP_LITRES_PER_SEC * dt, TANK_CAPACITY - state.tank);
+  state.tank += litres; elecDebt += litres * PUMP_COST_PER_LITRE;
+  const pay = Math.floor(elecDebt); if (pay > 0) { state.money = Math.max(0, state.money - pay); elecDebt -= pay; }
+  world.setTankFraction(state.tank / TANK_CAPACITY);
+  if (state.tank >= TANK_CAPACITY) { state.pumpOn = false; world.setPumpOn(false); message('امتلأ الخزان (10,000 لتر) وتوقفت المضخة.'); }
+  else if (state.money <= 0) { state.pumpOn = false; world.setPumpOn(false); message('توقفت المضخة: نفد الرصيد.'); }
+}
+
+const actions: Record<string, () => void> = {
+  plant() {
+    const def = CROPS[state.selected];
+    if (state.money < def.seedCost) return message(`الرصيد لا يكفي لشراء ${def.name} (${fmt(def.seedCost)} د.ع).`);
+    const r = farm.plant(state.selected, player.position, player.facing);
+    if (r === 'ok') { state.money -= def.seedCost; message(`تمت زراعة ${def.name}. اسقها بالري وانتظر النضج.`); }
+    else if (r === 'occupied') message('هذا المكان مزروع بالفعل، تحرك خطوة وجرب مرة ثانية.');
+    else if (r === 'blocked') message('لا يمكن الزراعة هنا (عائق).');
+    else message('هذا خارج حدود الأرض الزراعية.');
+  },
+  water: togglePump,
+  irrigate() {
+    if (state.tank < 1) return message('الخزان فارغ. شغّل المضخة أولاً.');
+    const r = farm.irrigate(player.position, 5, state.tank);
+    if (!r.count) return message('لا توجد نباتات عطشانة قريبة منك.');
+    state.tank -= r.litres; world.setTankFraction(state.tank / TANK_CAPACITY);
+    message(`تم ري ${r.count} نبات باستخدام ${fmt(r.litres)} لتر.`);
+  },
+  harvest() {
+    const got = farm.harvest(player.position, 4);
+    const parts: string[] = [];
+    for (const t of CROP_ORDER) { const n = got[t]; if (n) { state.inventory[t] += n; parts.push(`${n} ${CROPS[t].product}`); } }
+    message(parts.length ? `تم الحصاد: ${parts.join('، ')}.` : 'لا يوجد محصول ناضج قريب منك.');
+  },
+  sell() {
+    if (dist(MARKET_POS) > 9) return message('اذهب إلى السوق (الخيمة المخططة قرب الممر الشرقي) لبيع المحاصيل.');
+    let total = 0;
+    for (const t of CROP_ORDER) { total += state.inventory[t] * CROPS[t].unitPrice; state.inventory[t] = 0; }
+    if (!total) return message('لا توجد محاصيل للبيع. احصد أولاً.');
+    state.money += total; message(`تم بيع المحاصيل بمبلغ ${fmt(total)} د.ع.`);
+  },
+  build() {
+    const cost = world.nextHouseCost();
+    if (!cost) return message('بيتك مكتمل التطوير.');
+    if (state.money < cost) return message(`تحتاج ${fmt(cost)} دينار ${world.houseLevel ? 'لتطوير البيت' : 'لمواد البناء'}.`);
+    state.money -= cost; world.buildHouse();
+    message(world.houseLevel === 1 ? 'تم بناء بيت المزارع.' : `تم تطوير البيت: ${HOUSE_NAMES[world.houseLevel]}.`);
+  },
+  save() { save(true); }
+};
 document.querySelectorAll<HTMLButtonElement>('[data-action]').forEach(btn => {
-  btn.addEventListener('click', () => {
-    const action = btn.dataset.action;
-    if (action === 'plant') {
-      if (money < 2500) return message('الرصيد لا يكفي لشراء شتلة.');
-      if (farm.plantNear(player.position)) { money -= 2500; message('تمت زراعة شتلة فاكهة. اعتنِ بها واسقها.'); }
-      else message('اقترب من مكان الزراعة الفارغ أولاً.');
-    }
-    if (action === 'water') {
-      if (waterLitres >= 10000) return message('الخزان ممتلئ.');
-      waterLitres = Math.min(10000, waterLitres + 2000);
-      money -= 1500;
-      message('تم شراء 2000 لتر ماء تجريبياً. نظام البئر قيد التطوير.');
-    }
-    if (action === 'build') {
-      if (world.houseBuilt) return message('البيت موجود بالفعل.');
-      if (money < 50000) return message('تحتاج 50,000 دينار لمواد البناء.');
-      money -= 50000; world.buildHouse(); message('بدأ بناء بيت المزارع.');
-    }
-    if (action === 'save') {
-      const data: SaveData = { money, waterLitres, player: [player.position.x, player.position.y, player.position.z], houseBuilt: world.houseBuilt };
-      saveGame(data); message('تم حفظ تقدمك على هذا الجهاز.');
-    }
-    updateHud();
-  });
+  btn.addEventListener('click', () => { actions[btn.dataset.action!]?.(); updateHud(); });
 });
 
+// ---------- الحلقة الرئيسية ----------
+function tryMove(dx: number, dz: number) {
+  const nx = player.position.x + dx, nz = player.position.z + dz;
+  if (world.isBlocked(nx, nz, 0.45) && !world.isBlocked(player.position.x, player.position.z, 0.45)) return;
+  player.position.x = nx; player.position.z = nz;
+}
 const clock = new THREE.Clock();
+let hudTimer = 0;
+const up = new THREE.Vector3(0, 1, 0);
 function animate() {
   requestAnimationFrame(animate);
   const dt = Math.min(clock.getDelta(), 0.04);
-  const forward = keys.has('w') || keys.has('arrowup') || keys.has('forward');
-  const back = keys.has('s') || keys.has('arrowdown') || keys.has('back');
-  const left = keys.has('a') || keys.has('arrowleft') || keys.has('left');
-  const right = keys.has('d') || keys.has('arrowright') || keys.has('right');
-  const move = new THREE.Vector3(Number(right)-Number(left), 0, Number(back)-Number(forward));
-  if (move.lengthSq()) {
-    move.normalize().applyAxisAngle(new THREE.Vector3(0,1,0), cameraAngle);
-    player.position.addScaledVector(move, dt * 5);
+
+  const f = keys.has('w') || keys.has('arrowup') || keys.has('forward');
+  const b = keys.has('s') || keys.has('arrowdown') || keys.has('back');
+  const l = keys.has('a') || keys.has('arrowleft') || keys.has('left');
+  const r = keys.has('d') || keys.has('arrowright') || keys.has('right');
+  const move = new THREE.Vector3(Number(r) - Number(l), 0, Number(b) - Number(f));
+  const moving = move.lengthSq() > 0;
+  if (moving) {
+    move.normalize().applyAxisAngle(up, cameraAngle);
+    tryMove(move.x * dt * 5, 0); tryMove(0, move.z * dt * 5);
     player.group.rotation.y = Math.atan2(move.x, move.z);
+    player.facing.copy(move);
   }
   player.position.x = THREE.MathUtils.clamp(player.position.x, -43, 43);
   player.position.z = THREE.MathUtils.clamp(player.position.z, -43, 43);
   player.group.position.copy(player.position);
-  const offset = new THREE.Vector3(Math.sin(cameraAngle)*8, 5.2, Math.cos(cameraAngle)*8);
-  camera.position.copy(player.position).add(offset);
+  player.animate(dt, moving);
+
+  const R = 8.5;
+  camera.position.set(
+    player.position.x + Math.sin(cameraAngle) * Math.cos(cameraPitch) * R,
+    player.position.y + 1.2 + Math.sin(cameraPitch) * R,
+    player.position.z + Math.cos(cameraAngle) * Math.cos(cameraPitch) * R);
   camera.lookAt(player.position.x, 1.2, player.position.z);
+
+  // الوقت والإضاءة
+  state.time += dt / DAY_SECONDS;
+  if (state.time >= 1) { state.time -= 1; state.day++; }
+  const bright = Math.max(0.2, Math.sin(state.time * Math.PI * 2 - Math.PI / 2) * 0.5 + 0.5);
+  (scene.background as THREE.Color).copy(skyNight).lerp(skyDay, bright);
+  (scene.fog as THREE.Fog).color.copy(scene.background as THREE.Color);
+  hemi.intensity = 0.5 + 1.5 * bright; sun.intensity = 0.2 + 1.8 * bright;
+
+  runPump(dt);
   farm.update(dt);
+
+  hudTimer += dt;
+  if (hudTimer > 0.25) { hudTimer = 0; updateHud(); }
   renderer.render(scene, camera);
 }
+updateHud();
 animate();
 
 addEventListener('resize', () => {

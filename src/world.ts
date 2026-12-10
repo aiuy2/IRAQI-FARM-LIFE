@@ -1,53 +1,178 @@
 import * as THREE from 'three';
+import { HOUSE_COSTS } from './config';
 
-function material(color: number) { return new THREE.MeshStandardMaterial({ color, roughness: 1 }); }
-function box(w:number,h:number,d:number,color:number,x:number,y:number,z:number) {
-  const mesh = new THREE.Mesh(new THREE.BoxGeometry(w,h,d), material(color));
-  mesh.position.set(x,y,z); return mesh;
+type Rect = { minX: number; maxX: number; minZ: number; maxZ: number; active?: () => boolean };
+
+const matCache = new Map<number, THREE.MeshStandardMaterial>();
+function material(color: number) {
+  let m = matCache.get(color);
+  if (!m) { m = new THREE.MeshStandardMaterial({ color, roughness: 1 }); matCache.set(color, m); }
+  return m;
 }
+function box(w: number, h: number, d: number, color: number, x: number, y: number, z: number) {
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material(color));
+  mesh.position.set(x, y, z); return mesh;
+}
+function cyl(rt: number, rb: number, h: number, color: number, x: number, y: number, z: number, seg = 16) {
+  const mesh = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, seg), material(color));
+  mesh.position.set(x, y, z); return mesh;
+}
+
+export const WELL_POS = new THREE.Vector3(-12, 0, -12);
+export const PUMP_POS = new THREE.Vector3(-10.2, 0, -10.6);
+export const TANK_POS = new THREE.Vector3(-8, 0, -12);
+export const HOUSE_POS = new THREE.Vector3(17, 0, -19);
+export const MARKET_POS = new THREE.Vector3(30, 0, 10);
+
 export function createWorld(scene: THREE.Scene) {
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(100,100), material(0x9a875d));
-  ground.rotation.x = -Math.PI/2; ground.position.y = -0.08; scene.add(ground);
-  const boundaryMat = material(0x725333);
-  for (let i=0;i<4;i++) {
-    const fence = new THREE.Mesh(new THREE.BoxGeometry(i%2===0?90:0.25,1.1,i%2===0?0.25:90), boundaryMat);
-    fence.position.set(0,0.5,0); scene.add(fence);
-  }
-  // Simple irrigation rows and a dirt track
-  for (let z=-35;z<=35;z+=10) {
-    const row = new THREE.Mesh(new THREE.BoxGeometry(78,0.025,0.12), material(0x6e6844));
-    row.position.set(0,0.01,z); scene.add(row);
-  }
-  const track = new THREE.Mesh(new THREE.PlaneGeometry(5,90), material(0xb9a27a));
-  track.rotation.x=-Math.PI/2; track.position.set(0,0.015,0); scene.add(track);
-  // Well and water tank
-  const well = new THREE.Mesh(new THREE.CylinderGeometry(1.1,1.2,1.1,16), material(0x8b8d8b));
-  well.position.set(-12,0.55,-12); scene.add(well);
-  const hole = new THREE.Mesh(new THREE.CylinderGeometry(0.8,0.8,0.08,16), material(0x172d36));
-  hole.position.set(-12,1.12,-12); scene.add(hole);
-  const tank = new THREE.Mesh(new THREE.CylinderGeometry(1.5,1.5,2.7,20), material(0x254d72));
-  tank.position.set(-8,1.35,-12); scene.add(tank);
-  const tankTop = new THREE.Mesh(new THREE.CylinderGeometry(1.5,1.5,0.12,20), material(0x1b354f));
-  tankTop.position.set(-8,2.73,-12); scene.add(tankTop);
-  // Placeholder palm grove, stylized but generated entirely from code
-  for (let i=0;i<12;i++) {
-    const x=-30+(i%4)*9, z=-28+Math.floor(i/4)*13;
-    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.28,0.48,5.5,8), material(0x79502d));
-    trunk.position.set(x,2.75,z); scene.add(trunk);
-    for(let j=0;j<7;j++) {
-      const leaf = new THREE.Mesh(new THREE.ConeGeometry(0.38,5.5,5), material(0x28613a));
-      leaf.position.set(x+Math.cos(j*Math.PI/3.5)*1.6,5.1,z+Math.sin(j*Math.PI/3.5)*1.6);
-      leaf.rotation.z=Math.PI/2.7; leaf.rotation.y=j*Math.PI/3.5; scene.add(leaf);
+  const obstacles: Rect[] = [];
+  const block = (x: number, z: number, hw: number, hd: number, active?: () => boolean) =>
+    obstacles.push({ minX: x - hw, maxX: x + hw, minZ: z - hd, maxZ: z + hd, active });
+
+  // ---------- الأرض ----------
+  const outer = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), material(0xb8a47a));
+  outer.rotation.x = -Math.PI / 2; outer.position.y = -0.12; scene.add(outer);
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(90, 90), material(0x8f7a52));
+  ground.rotation.x = -Math.PI / 2; ground.position.y = -0.08; scene.add(ground);
+
+  // سياج من الطين (لبن) حول الحقل
+  const wallH = 1.2;
+  scene.add(box(90, wallH, 0.5, 0xb59a6b, 0, wallH / 2, -45));
+  scene.add(box(90, wallH, 0.5, 0xb59a6b, 0, wallH / 2, 45));
+  scene.add(box(0.5, wallH, 90, 0xb59a6b, -45, wallH / 2, 0));
+  scene.add(box(0.5, wallH, 90, 0xb59a6b, 45, wallH / 2, 0));
+
+  // خطوط الري والممر الترابي
+  for (let z = -35; z <= 35; z += 10) scene.add(box(78, 0.025, 0.12, 0x6e6844, 0, 0.01, z));
+  const track = new THREE.Mesh(new THREE.PlaneGeometry(5, 90), material(0xb9a27a));
+  track.rotation.x = -Math.PI / 2; track.position.set(0, 0.015, 0); scene.add(track);
+
+  // جدول ماء (نهر صغير) على الجهة الشرقية
+  const canal = box(2.2, 0.06, 86, 0x3f86a8, 41, 0.02, 0);
+  scene.add(canal);
+  scene.add(box(0.4, 0.3, 86, 0x8a7550, 39.6, 0.15, 0));
+  scene.add(box(0.4, 0.3, 86, 0x8a7550, 42.4, 0.15, 0));
+
+  // ---------- البئر والمضخة والخزان ----------
+  const well = cyl(1.1, 1.2, 1.1, 0x8b8d8b, WELL_POS.x, 0.55, WELL_POS.z, 16); scene.add(well);
+  scene.add(cyl(0.8, 0.8, 0.08, 0x172d36, WELL_POS.x, 1.12, WELL_POS.z));
+  // عارضة وبكرة فوق البئر
+  scene.add(box(0.15, 1.8, 0.15, 0x5b3d22, WELL_POS.x - 1.0, 1.9, WELL_POS.z));
+  scene.add(box(0.15, 1.8, 0.15, 0x5b3d22, WELL_POS.x + 1.0, 1.9, WELL_POS.z));
+  scene.add(box(2.3, 0.15, 0.15, 0x5b3d22, WELL_POS.x, 2.8, WELL_POS.z));
+  block(WELL_POS.x, WELL_POS.z, 1.4, 1.4);
+
+  const tank = cyl(1.5, 1.5, 2.7, 0x254d72, TANK_POS.x, 1.35, TANK_POS.z, 20); scene.add(tank);
+  scene.add(cyl(1.5, 1.5, 0.12, 0x1b354f, TANK_POS.x, 2.73, TANK_POS.z, 20));
+  scene.add(box(2.6, 0.2, 2.6, 0x7a7a74, TANK_POS.x, 0.0, TANK_POS.z)); // قاعدة
+  block(TANK_POS.x, TANK_POS.z, 1.7, 1.7);
+
+  // مقياس مستوى الماء على جانب الخزان
+  scene.add(box(0.34, 2.3, 0.08, 0x111c26, TANK_POS.x, 1.4, TANK_POS.z + 1.55));
+  const fillGeo = new THREE.BoxGeometry(0.22, 2.1, 0.06); fillGeo.translate(0, 1.05, 0);
+  const fill = new THREE.Mesh(fillGeo, new THREE.MeshStandardMaterial({ color: 0x4cc3ff, emissive: 0x0a3a5a, roughness: 0.6 }));
+  fill.position.set(TANK_POS.x, 0.3, TANK_POS.z + 1.6); fill.scale.y = 0.001; scene.add(fill);
+
+  // المضخة الكهربائية + الأنبوب
+  scene.add(box(0.9, 0.8, 0.9, 0x39414a, PUMP_POS.x, 0.4, PUMP_POS.z));
+  const pumpLightMat = new THREE.MeshStandardMaterial({ color: 0xaa2222, emissive: 0x551111, roughness: 0.5 });
+  const pumpLight = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6), pumpLightMat);
+  pumpLight.position.set(PUMP_POS.x, 0.95, PUMP_POS.z); scene.add(pumpLight);
+  const pipe = cyl(0.12, 0.12, 4.2, 0x6b6f73, -10, 0.5, -12, 8); pipe.rotation.z = Math.PI / 2; scene.add(pipe);
+  const pipe2 = cyl(0.1, 0.1, 1.4, 0x6b6f73, PUMP_POS.x, 0.5, -11.3, 8); pipe2.rotation.x = Math.PI / 2; scene.add(pipe2);
+  block(PUMP_POS.x, PUMP_POS.z, 0.6, 0.6);
+
+  // ---------- بستان النخيل (مجسمات مجمّعة Instanced لأداء أفضل) ----------
+  const palmSpots: [number, number][] = [];
+  for (let i = 0; i < 12; i++) palmSpots.push([-30 + (i % 4) * 9, -28 + Math.floor(i / 4) * 13]);
+  const trunkGeo = new THREE.CylinderGeometry(0.28, 0.48, 5.5, 8); trunkGeo.translate(0, 2.75, 0);
+  const frondGeo = new THREE.ConeGeometry(0.38, 4.2, 5); frondGeo.translate(0, 2.1, 0);
+  const trunks = new THREE.InstancedMesh(trunkGeo, material(0x79502d), palmSpots.length);
+  const FRONDS = 9;
+  const fronds = new THREE.InstancedMesh(frondGeo, material(0x28613a), palmSpots.length * FRONDS);
+  const d = new THREE.Object3D(); d.rotation.order = 'YXZ';
+  palmSpots.forEach(([x, z], i) => {
+    d.position.set(x, 0, z); d.rotation.set(0, 0, 0); d.scale.set(1, 1, 1); d.updateMatrix(); trunks.setMatrixAt(i, d.matrix);
+    for (let j = 0; j < FRONDS; j++) {
+      d.position.set(x, 5.3, z);
+      d.rotation.set(Math.PI / 2.5 + (j % 3) * 0.12, (j / FRONDS) * Math.PI * 2, 0);
+      d.scale.set(1.6, 1, 0.3); d.updateMatrix(); fronds.setMatrixAt(i * FRONDS + j, d.matrix);
     }
+    block(x, z, 0.5, 0.5);
+  });
+  trunks.instanceMatrix.needsUpdate = true; fronds.instanceMatrix.needsUpdate = true;
+  scene.add(trunks, fronds);
+
+  // ---------- البيت الريفي القابل للتطوير (3 مستويات) ----------
+  const house = new THREE.Group(); house.position.copy(HOUSE_POS); scene.add(house);
+  const L1 = new THREE.Group(), L2 = new THREE.Group(), L3 = new THREE.Group();
+  house.add(L1, L2, L3);
+  const wall = 0xc9b18a, roof = 0x8b765e, dark = 0x4a3524, glass = 0x6aa6c4;
+  // المستوى 1: غرفة رئيسية بسقف مسطح وباب ونوافذ
+  L1.add(box(8, 3.1, 6, wall, 0, 1.55, 0));
+  L1.add(box(8.5, 0.35, 6.5, roof, 0, 3.25, 0));
+  L1.add(box(1.3, 2.2, 0.12, dark, 0, 1.1, 3.05));
+  L1.add(box(1.1, 0.9, 0.12, glass, -2.6, 1.9, 3.05));
+  L1.add(box(1.1, 0.9, 0.12, glass, 2.6, 1.9, 3.05));
+  // المستوى 2: غرفة إضافية وحاجز السطح
+  L2.add(box(5, 3.1, 6, 0xd2bc96, 6.5, 1.55, 0));
+  L2.add(box(5.5, 0.35, 6.5, roof, 6.5, 3.25, 0));
+  L2.add(box(1.1, 0.9, 0.12, glass, 6.5, 1.9, 3.05));
+  L2.add(box(8.5, 0.5, 0.2, wall, 0, 3.6, 3.15));
+  // المستوى 3: كرجة (مظلة بأعمدة) + سياج حوش + خزان سطح
+  for (const cx of [-3, -1, 1, 3]) L3.add(cyl(0.14, 0.14, 3, 0x6b4a2b, cx, 1.5, 4.8, 8));
+  L3.add(box(7.4, 0.2, 2.2, roof, 0, 3.05, 4.4));
+  L3.add(cyl(0.7, 0.7, 1.2, 0x254d72, -2, 4.3, 0, 12));
+  L3.add(box(6, 1.3, 0.3, 0xb59a6b, -4.5 + 0, 0.65, 9)); // سياج أمامي (يسار)
+  L3.add(box(6, 1.3, 0.3, 0xb59a6b, 7.5, 0.65, 9));      // سياج أمامي (يمين) والفتحة بالوسط = بوابة
+  L3.add(box(0.3, 1.3, 9, 0xb59a6b, -7.5, 0.65, 4.5));
+  L3.add(box(0.3, 1.3, 9, 0xb59a6b, 10.5, 0.65, 4.5));
+  let houseLevel = 0;
+  const hx = HOUSE_POS.x, hz = HOUSE_POS.z;
+  block(hx, hz, 4.2, 3.2, () => houseLevel >= 1);
+  block(hx + 6.5, hz, 2.7, 3.2, () => houseLevel >= 2);
+  block(hx - 4.5, hz + 9, 3, 0.3, () => houseLevel >= 3);
+  block(hx + 7.5, hz + 9, 3, 0.3, () => houseLevel >= 3);
+  block(hx - 7.5, hz + 4.5, 0.3, 4.5, () => houseLevel >= 3);
+  block(hx + 10.5, hz + 4.5, 0.3, 4.5, () => houseLevel >= 3);
+  function setHouseLevel(n: number) {
+    houseLevel = Math.max(0, Math.min(3, n));
+    L1.visible = houseLevel >= 1; L2.visible = houseLevel >= 2; L3.visible = houseLevel >= 3;
+    house.visible = houseLevel >= 1;
   }
-  // Small starter farmhouse shell
-  const house = new THREE.Group();
-  house.add(box(8,3.1,6,0xc9b18a,0,1.55,0));
-  house.add(box(8.5,0.35,6.5,0x8b765e,0,3.25,0));
-  house.position.set(17,0,-19); scene.add(house);
-  house.visible = false;
+  setHouseLevel(0);
+
+  // ---------- السوق ----------
+  const market = new THREE.Group(); market.position.copy(MARKET_POS); scene.add(market);
+  market.add(box(5, 1, 1.4, 0x7a5a37, 0, 0.5, 0));                     // طاولة
+  for (const sx of [-2.4, 2.4]) market.add(cyl(0.1, 0.1, 3, 0x5b3d22, sx, 1.5, -0.6, 8));
+  for (let i = 0; i < 6; i++) market.add(box(0.9, 0.12, 2.2, i % 2 ? 0xf2efe6 : 0xb83a2e, -2.2 + i * 0.88, 3.05, -0.1)); // مظلة مخططة
+  const crates: [number, number][] = [[0xd62828, -1.6], [0x2f6b2f, -0.5], [0x4b1d5c, 0.6], [0xb5651d, 1.7]];
+  for (const [c, x] of crates) {
+    market.add(box(0.8, 0.35, 0.8, 0x8a6a40, x, 1.17, 0));
+    const f = new THREE.Mesh(new THREE.SphereGeometry(0.3, 8, 6), material(c)); f.position.set(x, 1.45, 0); f.scale.y = 0.6; market.add(f);
+  }
+  block(MARKET_POS.x, MARKET_POS.z, 2.7, 0.9);
+
   return {
-    houseBuilt: false,
-    buildHouse() { house.visible = true; this.houseBuilt = true; }
+    get houseLevel() { return houseLevel; },
+    get houseBuilt() { return houseLevel >= 1; },
+    setHouseLevel,
+    /** يرقّي البيت مستوى واحداً ويعيد التكلفة (0 إذا وصل للحد الأقصى) */
+    nextHouseCost() { return houseLevel >= 3 ? 0 : HOUSE_COSTS[houseLevel]; },
+    buildHouse() { setHouseLevel(houseLevel + 1); },
+    setTankFraction(f: number) { fill.scale.y = Math.max(0.001, Math.min(1, f)); },
+    setPumpOn(on: boolean) {
+      pumpLightMat.color.set(on ? 0x22cc55 : 0xaa2222);
+      pumpLightMat.emissive.set(on ? 0x0a5520 : 0x551111);
+    },
+    isBlocked(x: number, z: number, r: number) {
+      for (const o of obstacles) {
+        if (o.active && !o.active()) continue;
+        if (x > o.minX - r && x < o.maxX + r && z > o.minZ - r && z < o.maxZ + r) return true;
+      }
+      return false;
+    }
   };
 }
+export type World = ReturnType<typeof createWorld>;
