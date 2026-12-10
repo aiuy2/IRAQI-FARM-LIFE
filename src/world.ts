@@ -8,7 +8,7 @@ type Rect = { kind: PlaceKind; cx: number; cz: number; hw: number; hd: number; a
 
 // حدود كل مبنى (نسبة لمرساته) لفحص التداخل والحدود وعرض مربع التحديد
 const EXT: Record<PlaceKind, { minX: number; maxX: number; minZ: number; maxZ: number }> = {
-  house:  { minX: -7.7, maxX: 10.7, minZ: -3.05, maxZ: 9.2 },   // يشمل الغرفة الإضافية والحوش
+  house:  { minX: -7.7, maxX: 12.2, minZ: -3.05, maxZ: 9.2 },   // يشمل الغرفة الإضافية والحوش
   well:   { minX: -1.6, maxX: 5.8,  minZ: -2.0,  maxZ: 2.2 },   // البئر + المضخة + الخزان
   market: { minX: -2.8, maxX: 2.8,  minZ: -1.4,  maxZ: 1.4 }
 };
@@ -102,7 +102,7 @@ export function createWorld(scene: THREE.Scene) {
   function refreshGrass() {
     const boxes = PLACE_KINDS.filter(k => k !== 'house' || houseLevel >= 1).map(k => {
       const a = anchors[k], e = k === 'house'
-        ? { minX: -4.4, maxX: houseLevel >= 3 ? 10.7 : houseLevel >= 2 ? 9.4 : 4.4, minZ: -3.4, maxZ: houseLevel >= 3 ? 9.2 : 3.6 }
+        ? { minX: -4.4, maxX: houseLevel >= 3 ? 12.2 : houseLevel >= 2 ? 9.4 : 4.4, minZ: -3.4, maxZ: houseLevel >= 3 ? 9.2 : 3.6 }
         : EXT[k];
       return [a.x + e.minX - 0.4, a.x + e.maxX + 0.4, a.z + e.minZ - 0.4, a.z + e.maxZ + 0.4];
     });
@@ -340,9 +340,9 @@ export function createWorld(scene: THREE.Scene) {
   L3.add(box(7.4, 0.2, 2.2, roof, 0, 3.05, 4.4));
   L3.add(cyl(0.7, 0.7, 1.2, 0x254d72, -2, 4.3, 0, 12));
   L3.add(box(6, 1.3, 0.3, 0xb59a6b, -4.5 + 0, 0.65, 9)); // سياج أمامي (يسار)
-  L3.add(box(6, 1.3, 0.3, 0xb59a6b, 7.5, 0.65, 9));      // سياج أمامي (يمين) والفتحة بالوسط = بوابة
+  L3.add(box(7.8, 1.3, 0.3, 0xb59a6b, 8.4, 0.65, 9));    // سياج أمامي (يمين) والفتحة بالوسط = بوابة
   L3.add(box(0.3, 1.3, 9, 0xb59a6b, -7.5, 0.65, 4.5));
-  L3.add(box(0.3, 1.3, 9, 0xb59a6b, 10.5, 0.65, 4.5));
+  L3.add(box(0.3, 1.3, 9, 0xb59a6b, 12.0, 0.65, 4.5));   // سياج شرقي: مبعد 3م عن الغرفة حتى يمر اللاعب براحته
   let houseLevel = 0;
   const built = () => houseLevel >= 1;
   block('house', 0, -2.88, 4, 0.12, built, 3.1);
@@ -353,9 +353,9 @@ export function createWorld(scene: THREE.Scene) {
   block('house', 0, 2.95, 1.3, 0.08, () => built() && !doorOpen, 2.4);
   block('house', 6.5, 0, 2.7, 3.2, () => houseLevel >= 2, 3.5);
   block('house', -4.5, 9, 3, 0.3, () => houseLevel >= 3, 1.3);
-  block('house', 7.5, 9, 3, 0.3, () => houseLevel >= 3, 1.3);
+  block('house', 8.4, 9, 3.9, 0.3, () => houseLevel >= 3, 1.3);
   block('house', -7.5, 4.5, 0.3, 4.5, () => houseLevel >= 3, 1.3);
-  block('house', 10.5, 4.5, 0.3, 4.5, () => houseLevel >= 3, 1.3);
+  block('house', 12.0, 4.5, 0.3, 4.5, () => houseLevel >= 3, 1.3);
   function setHouseLevel(n: number) {
     houseLevel = Math.max(0, Math.min(3, n));
     L1.visible = houseLevel >= 1; L2.visible = houseLevel >= 2; L3.visible = houseLevel >= 3;
