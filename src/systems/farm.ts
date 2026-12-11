@@ -198,6 +198,7 @@ export class FarmSystems {
   }
 
   private spawn(type: CropType, x: number, z: number, growth: number, water: number, harvests: number, fruit = growth >= 1 ? 1 : 0) {
+    if (CROPS[type].decor) { growth = 1; water = 1; fruit = 1; }   // الورد للزينة: يطلع كامل فوراً
     const parts = buildCrop(type);
     parts.group.position.set(x, 0, z);
     this.scene.add(parts.group);
@@ -296,6 +297,7 @@ export class FarmSystems {
         });
       }
       const def = CROPS[c.type];
+      if (def.decor) continue;   // الزينة ما تعطش ولا تنمو ولا تثمر
       c.water = Math.max(0, c.water - def.thirst * dt);
       if (c.water > 0.02) {
         if (c.growth < 1) {
@@ -344,6 +346,7 @@ export class FarmSystems {
     for (const c of [...this.crops]) {
       if (c.fruit < 1 || Math.hypot(c.x - pos.x, c.z - pos.z) > radius) continue;
       const def = CROPS[c.type];
+      if (def.decor) continue;   // الورد للزينة فقط، ما ينحصد
       got[c.type] = (got[c.type] ?? 0) + def.yieldAmount;
       c.harvests++;
       if (c.harvests >= def.maxHarvests) this.remove(c);

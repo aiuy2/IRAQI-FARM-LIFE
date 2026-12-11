@@ -17,6 +17,7 @@ export interface CropDef {
   maxHarvests: number;   // عدد الحصادات قبل أن يموت النبات
   color?: number;        // لون الثمرة / الوردة (للأصناف)
   fruitScale?: number;   // حجم الثمرة (البوملي أكبر والكمكوات أصغر)
+  decor?: boolean;       // للزينة فقط: تظهر كاملة فوراً، بدون سقي ولا نمو ولا حصاد ولا دخل
 }
 
 export const CROPS: Record<CropType, CropDef> = {
@@ -82,7 +83,7 @@ const rosePrices = ladder(ROSES.length, 1000, 6000, 50);       // أرخص ور�
 ROSES.forEach(([k, name, color], i) => {
   const id = `rose_${k}`, cost = rosePrices[i];
   CROPS[id] = { id, kind: 'rose', name, icon: '🌹', product: 'وردة', seedCost: cost, growSeconds: 100, thirst: 1 / 200, litres: 25,
-    yieldAmount: 8, unitPrice: round10(cost * 0.15), fruitSeconds: 120, maxHarvests: 6, color };
+    yieldAmount: 8, unitPrice: round10(cost * 0.15), fruitSeconds: 120, maxHarvests: 6, color, decor: true };
   CROP_BY_NAME[name] = id;
 });
 
@@ -193,7 +194,7 @@ const addBlooms = (list: [string, string, number][], prefix: string, kind: CropK
   list.forEach(([name, icon, color], i) => {
     const id = `${prefix}_${name}`, cost = prices[i];
     CROPS[id] = { id, kind, name, icon, product, seedCost: cost, growSeconds: 100, thirst: 1 / 200, litres: 25,
-      yieldAmount: 8, unitPrice: round10(cost * 0.15), fruitSeconds: 120, maxHarvests: 6, color };
+      yieldAmount: 8, unitPrice: round10(cost * 0.15), fruitSeconds: 120, maxHarvests: 6, color, decor: true };
     CROP_BY_NAME[name] = id;
   });
 };

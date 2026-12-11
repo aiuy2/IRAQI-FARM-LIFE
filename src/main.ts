@@ -84,7 +84,7 @@ function updateHud() {
   document.querySelector<HTMLButtonElement>('[data-action="quality"]')!.textContent = `🎨 الرسوميات: ${QUALITY_NAMES[quality]}`;
   const sumKind = (...ks: string[]) => CROP_ORDER.reduce((n, t) => n + (ks.includes(CROPS[t].kind) ? state.inventory[t] : 0), 0);
   const otherVeg = CROP_ORDER.reduce((n, t) => n + (CROPS[t].kind === 'veg' && !['tomato', 'cucumber', 'eggplant'].includes(t) ? state.inventory[t] : 0), 0);
-  $('#inv').textContent = `🍅${state.inventory.tomato}  🥒${state.inventory.cucumber}  🍆${state.inventory.eggplant}  🥬${otherVeg}  🌴${sumKind('palm')}  🍊${sumKind('citrus')}  🌹${sumKind('rose')}  🌼${sumKind('flower', 'herb')}`;
+  $('#inv').textContent = `🍅${state.inventory.tomato}  🥒${state.inventory.cucumber}  🍆${state.inventory.eggplant}  🥬${otherVeg}  🌴${sumKind('palm')}  🍊${sumKind('citrus')}  🌹${sumKind('rose')}  🌼${sumKind('flower', 'herb')}`.replace(/\s+🌹0/, '').replace(/\s+🌼0/, '');
   $('#house').textContent = `🏠 ${HOUSE_NAMES[world.houseLevel]}`;
   const buildBtn = document.querySelector<HTMLButtonElement>('[data-action="build"]')!;
   const cost = world.nextHouseCost();
@@ -101,7 +101,7 @@ function updateHud() {
   doorBtn.classList.add('hidden'); // الباب أوتوماتيكي
   const n = farm.nearest(player.position, 3.5);
   $('#hint').textContent = n
-    ? `${CROPS[n.type].icon} ${n.fruit >= 1 ? 'ناضج — اضغط حصاد' : n.growth < 1 ? `نمو ${Math.round(n.growth * 100)}%` : `الثمر ${Math.round(n.fruit * 100)}%`} · ماء ${Math.round(n.water * 100)}%${n.water < 0.12 ? ' ⚠ عطشان' : ''}`
+    ? CROPS[n.type].decor ? `${CROPS[n.type].icon} ${CROPS[n.type].name} · للزينة 🌸` : `${CROPS[n.type].icon} ${n.fruit >= 1 ? 'ناضج — اضغط حصاد' : n.growth < 1 ? `نمو ${Math.round(n.growth * 100)}%` : `الثمر ${Math.round(n.fruit * 100)}%`} · ماء ${Math.round(n.water * 100)}%${n.water < 0.12 ? ' ⚠ عطشان' : ''}`
     : '';
 }
 
@@ -148,6 +148,7 @@ const plantStore = initStore(name => {
   const id = CROP_BY_NAME[name];
   if (!id) return message(`المتجر: ${name}`);
   state.selected = id; $('#store').classList.add('hidden');
+  if (CROPS[id].decor) { plantCrop(id); return updateHud(); }   // الورد والزهور: تشتريها وتظهر قدامك مباشرة
   message(`اخترت ${CROPS[id].name} — سعر الشتلة ${fmt(CROPS[id].seedCost)} د.ع. وقف بالمكان اللي تريده واضغط «زراعة».`);
   updateHud();
 }, waterShop, () => state.selected);
@@ -271,19 +272,24 @@ function runPump(dt: number) {
   else if (state.money <= 0) { state.pumpOn = false; world.setPumpOn(false); message('توقفت المضخة: نفد الرصيد.'); }
 }
 
+function plantCrop(id: CropType) {
+  if (world.inside(player.position.x + player.facing.x * 1.5, player.position.z + player.facing.z * 1.5)) return message('ما تگدر تزرع داخل البيت.');
+  const def = CROPS[id];
+  if (state.money < def.seedCost) return message(`الرصيد لا يكفي لشراء ${def.name} (${fmt(def.seedCost)} د.ع).`);
+  const r = farm.plant(id, player.position, player.facing);
+  if (r === 'ok') {
+    atm.scan(); state.money -= def.seedCost;
+    if (def.decor) { save(false); message(`تم وضع ${def.name} قدامك 🌸 (للزينة فقط، ما تحتاج سگي ولا حصاد).`); }
+    else message(`تمت زراعة ${def.name}. اسقها بالري وانتظر النضج.`);
+  }
+  else if (r === 'occupied') message('هذا المكان مزروع بالفعل، ابتعد خطوة وجرب مرة ثانية (النخلة تحتاج 4 أمتار من النخلة اللي گبلها).');
+  else if (r === 'blocked') message('لا يمكن الزراعة هنا (عائق).');
+  else message('هذا خارج حدود الأرض الزراعية.');
+}
 const actions: Record<string, () => void> = {
   door() { world.toggleDoor(); message(world.doorOpen ? 'انفتح الباب، تفضل.' : 'انسد الباب.'); },
   seeds() { plantStore.openPlant(); },
-  plant() {
-    if (world.inside(player.position.x + player.facing.x * 1.5, player.position.z + player.facing.z * 1.5)) return message('ما تگدر تزرع داخل البيت.');
-    const def = CROPS[state.selected];
-    if (state.money < def.seedCost) return message(`الرصيد لا يكفي لشراء ${def.name} (${fmt(def.seedCost)} د.ع).`);
-    const r = farm.plant(state.selected, player.position, player.facing);
-    if (r === 'ok') { atm.scan(); state.money -= def.seedCost; message(`تمت زراعة ${def.name}. اسقها بالري وانتظر النضج.`); }
-    else if (r === 'occupied') message('هذا المكان مزروع بالفعل، ابتعد خطوة وجرب مرة ثانية (النخلة تحتاج 4 أمتار من النخلة اللي گبلها).');
-    else if (r === 'blocked') message('لا يمكن الزراعة هنا (عائق).');
-    else message('هذا خارج حدود الأرض الزراعية.');
-  },
+  plant() { plantCrop(state.selected); },
   water: togglePump,
   quality() {
     const next = QUALITY_ORDER[(QUALITY_ORDER.indexOf(quality) + 1) % QUALITY_ORDER.length];
@@ -348,7 +354,7 @@ function openPlantMenu(c: Crop) {
   const def = CROPS[c.type];
   $('#pmTitle').textContent = `${def.icon} ${def.name}`;
   const st = c.growth < 1 ? `نمو ${Math.round(c.growth * 100)}%` : c.fruit >= 1 ? 'ناضج ✅' : `الثمر ${Math.round(c.fruit * 100)}%`;
-  $('#pmInfo').textContent = `${st} · ماء ${Math.round(c.water * 100)}%`;
+  $('#pmInfo').textContent = def.decor ? 'للزينة فقط 🌸' : `${st} · ماء ${Math.round(c.water * 100)}%`;
   pmDelete.classList.remove('armed'); pmDelete.textContent = '🗑️ حذف';
   $('#plantMenu').classList.remove('hidden'); $('#editBtn').classList.add('hidden');
 }
