@@ -305,9 +305,14 @@ export function createWorld(scene: THREE.Scene) {
   const makeFlagTex = (code: string) => {
     const cv = document.createElement('canvas'); cv.width = cv.height = 256;
     const g = cv.getContext('2d')!;
-    g.font = '170px "Noto Color Emoji","Apple Color Emoji","Segoe UI Emoji",sans-serif';
+    const em = String.fromCodePoint(...[...code].map(ch => 0x1F1E6 + ch.charCodeAt(0) - 65));
+    const fam = '"Noto Color Emoji","Apple Color Emoji","Segoe UI Emoji",sans-serif';
+    g.font = `200px ${fam}`;
+    const w = g.measureText(em).width;
+    const px = Number.isFinite(w) && w > 0 ? Math.min(260, Math.floor(200 * 250 / w)) : 190;   // العلم يملّي عرض الصورة
+    g.font = `${px}px ${fam}`;
     g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillText(String.fromCodePoint(...[...code].map(ch => 0x1F1E6 + ch.charCodeAt(0) - 65)), 128, 138);
+    g.fillText(em, 128, 132);
     const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
     return t;
   };
@@ -336,15 +341,13 @@ export function createWorld(scene: THREE.Scene) {
       dome.scale.y = 0.28; dome.position.set(0, h + 0.2, 0); add(dome);
       add(cyl(0.35, 0.35, 0.25, 0x39414a, 0, h + 0.2 + r * 0.28 + 0.05, 0, 12));
     }
-    // علم الدولة: لوحتين على جانبي المقياس (تنشاف من قدّام)
+    // علم الدولة: لوحة وحدة كبيرة بواجهة الخزان
     if (tankFlag) {
       flagTex = makeFlagTex(tankFlag);
       const fm = new THREE.MeshStandardMaterial({ map: flagTex, transparent: true, roughness: 0.9, alphaTest: 0.05 });
-      const len = 0.95, size = len * r;
-      for (const side of [-1, 1]) {
-        const panel = new THREE.Mesh(new THREE.CylinderGeometry(r + 0.04, r + 0.04, size, 16, 1, true, side * 0.85 - len / 2, len), fm);
-        panel.position.y = 0.2 + h * 0.55; add(panel);
-      }
+      const size = Math.min(1.7 * r, h * 0.75), len = size / r;
+      const panel = new THREE.Mesh(new THREE.CylinderGeometry(r + 0.04, r + 0.04, size, 24, 1, true, -len / 2, len), fm);
+      panel.position.y = 0.2 + h * 0.55; add(panel);
     }
     // سلّم حديد على الجهة الخلفية
     if (lv >= 1) {
@@ -353,13 +356,14 @@ export function createWorld(scene: THREE.Scene) {
       add(box(0.06, lh, 0.06, 0x555b61, 0.25, lh / 2 + 0.2, lz));
       for (let y = 0.7; y < lh; y += 0.45) add(box(0.5, 0.05, 0.05, 0x555b61, 0, y + 0.2, lz));
     }
-    // مقياس مستوى الماء
+    // مقياس مستوى الماء: على جنب الخزان (يمين الواجهة) حتى ما يغطي العلم
     const gh = h * 0.85;
-    add(box(0.34, gh + 0.2, 0.08, 0x111c26, 0, 0.2 + gh / 2 + 0.1, r + 0.05));
+    const gaugeG = new THREE.Group(); gaugeG.rotation.y = 1.0; add(gaugeG);
+    gaugeG.add(box(0.34, gh + 0.2, 0.08, 0x111c26, 0, 0.2 + gh / 2 + 0.1, r + 0.05));
     const fg = new THREE.BoxGeometry(0.22, gh, 0.06); fg.translate(0, gh / 2, 0);
     fill = new THREE.Mesh(fg, fillMat);
     fill.position.set(0, 0.3, r + 0.1); fill.scale.y = Math.max(0.001, tankFrac);
-    add(fill);
+    gaugeG.add(fill);
     // العائق (تتغير أبعاده مع الحجم)
     tankObstacle.cx = cx; tankObstacle.hw = tankObstacle.hd = r + 0.2; tankObstacle.h = h + 0.4;
   };
