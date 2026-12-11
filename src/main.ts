@@ -45,6 +45,8 @@ const tankLv0 = clampLv(saved.tankLevel, TANK_TIERS.length - 1);
 const state = {
   money: saved.money ?? START_MONEY,
   tankLevel: tankLv0,
+  tankColor: (typeof saved.tankColor === 'number' ? saved.tankColor : null) as number | null,
+  tankFlag: (typeof saved.tankFlag === 'string' && /^[A-Z]{2}$/.test(saved.tankFlag) ? saved.tankFlag : null) as string | null,
   pumpLevel: clampLv(saved.pumpLevel, PUMP_TIERS.length - 1),
   tank: Math.min(TANK_TIERS[tankLv0].cap, saved.waterLitres ?? 0),
   pumpOn: false,
@@ -60,6 +62,7 @@ world.setHouseLevel(saved.houseLevel ?? (saved.houseBuilt ? 1 : 0));
 world.setPlaces(saved.places);
 farm.restore(saved.crops);
 if (saved.player) player.position.set(saved.player[0], 0, saved.player[2]);
+world.setTankStyle(state.tankColor, state.tankFlag);
 world.setTankLevel(state.tankLevel);
 world.setTankFraction(state.tank / tankCap());
 world.setPumpOn(false);
@@ -103,6 +106,12 @@ function updateHud() {
 const TANK_ICONS = ['🛢️', '🏗️', '🏗️', '🏭'];
 const waterShop = {
   money: () => state.money,
+  getStyle: () => ({ color: state.tankColor, flag: state.tankFlag }),
+  setStyle(color: number | null, flag: string | null) {
+    state.tankColor = color; state.tankFlag = flag;
+    world.setTankStyle(color, flag); save(false);
+    message(flag ? 'تم تغيير شكل الخزان 🎨' : color == null ? 'رجع الخزان لشكله الأصلي.' : 'تم تغيير لون الخزان 🎨');
+  },
   rows(): ShopRow[] {
     const rows: ShopRow[] = [];
     TANK_TIERS.forEach((t, i) => rows.push({
@@ -147,7 +156,7 @@ function collect(): SaveData {
     player: [player.position.x, player.position.y, player.position.z],
     houseBuilt: world.houseBuilt, houseLevel: world.houseLevel, places: world.getPlaces(),
     crops: farm.serialize(), inventory: state.inventory, pumpOn: state.pumpOn,
-    tankLevel: state.tankLevel, pumpLevel: state.pumpLevel,
+    tankLevel: state.tankLevel, pumpLevel: state.pumpLevel, tankColor: state.tankColor, tankFlag: state.tankFlag,
     dripOwned: state.dripOwned, dripOn: state.dripOn, weather: atm.serialize(),
     time: state.time, day: state.day
   };

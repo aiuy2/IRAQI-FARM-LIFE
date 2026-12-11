@@ -13,6 +13,8 @@ export type SaveData = {
   inventory?: Partial<Record<CropType, number>>;
   pumpOn?: boolean;
   tankLevel?: number;      // مستوى خزان الماء (0..3)
+  tankColor?: number | null;   // لون الخزان (null = الأصلي)
+  tankFlag?: string | null;    // علم الدولة على الخزان (رمز ISO)
   pumpLevel?: number;      // مستوى المضخة (0..2)
   dripOwned?: boolean;     // اشترى منظومة التنقيط
   dripOn?: boolean;        // التنقيط التلقائي شغّال

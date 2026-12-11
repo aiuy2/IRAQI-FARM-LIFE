@@ -298,10 +298,25 @@ export function createWorld(scene: THREE.Scene) {
   block('well', 4, 0, 1.7, 1.7, undefined, 2.8);
   const tankObstacle = obstacles[obstacles.length - 1];
   let tankLevel = 0, tankFrac = 0;
+  let tankColor: number | null = null, tankFlag: string | null = null;
+  let flagTex: THREE.CanvasTexture | null = null;
+  const darken = (c: number, k: number) => (((c >> 16) & 255) * k << 16) | (((c >> 8) & 255) * k << 8) | ((c & 255) * k);
+  // نسوي صورة العلم من إيموجي العلم (ما يحتاج ملفات صور)
+  const makeFlagTex = (code: string) => {
+    const cv = document.createElement('canvas'); cv.width = cv.height = 256;
+    const g = cv.getContext('2d')!;
+    g.font = '170px "Noto Color Emoji","Apple Color Emoji","Segoe UI Emoji",sans-serif';
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(String.fromCodePoint(...[...code].map(ch => 0x1F1E6 + ch.charCodeAt(0) - 65)), 128, 138);
+    const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+    return t;
+  };
   let fill: THREE.Mesh;
   const fillMat = new THREE.MeshStandardMaterial({ color: 0x4cc3ff, emissive: 0x0a3a5a, roughness: 0.6 });
   const buildTank = (lv: number) => {
     for (const c of [...tankG.children]) { tankG.remove(c); (c as THREE.Mesh).geometry?.dispose(); }
+    flagTex?.dispose(); flagTex = null;
+    const bodyC = tankColor ?? 0x254d72, trimC = darken(bodyC, 0.72);
     const { r, h } = TANK_LOOK[lv];
     const cx = 4 + (r - 1.5);   // الخزان الأكبر يتمدد للجهة البعيدة عن المضخة
     tankG.position.x = cx;
@@ -310,16 +325,26 @@ export function createWorld(scene: THREE.Scene) {
     add(box(2 * r + 0.5, 0.25, 2 * r + 0.5, 0x7a7a74, 0, 0.0, 0));
     if (lv >= 1) add(cyl(r + 0.25, r + 0.3, 0.5, 0x8d8d86, 0, 0.45, 0, 24));
     // جسم الخزان
-    add(cyl(r, r, h, 0x254d72, 0, h / 2 + 0.2, 0, 28));
+    add(cyl(r, r, h, bodyC, 0, h / 2 + 0.2, 0, 28));
     // أحزمة تقوية حديدية
     const bands = Math.max(1, Math.round(h / 2.4));
-    for (let i = 1; i <= bands; i++) add(cyl(r + 0.05, r + 0.05, 0.12, 0x1b354f, 0, 0.2 + (h * i) / (bands + 1), 0, 28));
+    for (let i = 1; i <= bands; i++) add(cyl(r + 0.05, r + 0.05, 0.12, trimC, 0, 0.2 + (h * i) / (bands + 1), 0, 28));
     // غطاء (قبة للخزانات الكبيرة) + فتحة تفتيش
-    if (lv === 0) add(cyl(r, r, 0.12, 0x1b354f, 0, h + 0.26, 0, 20));
+    if (lv === 0) add(cyl(r, r, 0.12, trimC, 0, h + 0.26, 0, 20));
     else {
-      const dome = new THREE.Mesh(new THREE.SphereGeometry(r, 24, 10, 0, Math.PI * 2, 0, Math.PI / 2), material(0x1b354f));
+      const dome = new THREE.Mesh(new THREE.SphereGeometry(r, 24, 10, 0, Math.PI * 2, 0, Math.PI / 2), material(trimC));
       dome.scale.y = 0.28; dome.position.set(0, h + 0.2, 0); add(dome);
       add(cyl(0.35, 0.35, 0.25, 0x39414a, 0, h + 0.2 + r * 0.28 + 0.05, 0, 12));
+    }
+    // علم الدولة: لوحتين على جانبي المقياس (تنشاف من قدّام)
+    if (tankFlag) {
+      flagTex = makeFlagTex(tankFlag);
+      const fm = new THREE.MeshStandardMaterial({ map: flagTex, transparent: true, roughness: 0.9, alphaTest: 0.05 });
+      const len = 0.95, size = len * r;
+      for (const side of [-1, 1]) {
+        const panel = new THREE.Mesh(new THREE.CylinderGeometry(r + 0.04, r + 0.04, size, 16, 1, true, side * 0.85 - len / 2, len), fm);
+        panel.position.y = 0.2 + h * 0.55; add(panel);
+      }
     }
     // سلّم حديد على الجهة الخلفية
     if (lv >= 1) {
@@ -479,6 +504,8 @@ export function createWorld(scene: THREE.Scene) {
     buildHouse() { setHouseLevel(houseLevel + 1); },
     setTankFraction(f: number) { tankFrac = Math.max(0, Math.min(1, f)); fill.scale.y = Math.max(0.001, tankFrac); },
     get tankLevel() { return tankLevel; },
+    /** لون الخزان (null = الأصلي) وعلم الدولة (رمز ISO أو null) */
+    setTankStyle(color: number | null, flag: string | null) { tankColor = color; tankFlag = flag; buildTank(tankLevel); },
     /** يشيل الخزان القديم ويحط الأكبر مكانه (0..3) */
     setTankLevel(lv: number) { tankLevel = Math.max(0, Math.min(TANK_LOOK.length - 1, Math.floor(lv) || 0)); buildTank(tankLevel); },
     setPumpOn(on: boolean) {
