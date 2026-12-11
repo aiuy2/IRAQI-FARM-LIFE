@@ -26,6 +26,7 @@
       </div>
       <div id="message">مرحباً بك في أرضك الجديدة</div>
     </div>
+    <button id="storeBtn" aria-label="المتجر">🛒 المتجر</button>
     <button id="menuToggle" aria-label="إظهار أو إخفاء القائمة">☰</button>
     <div id="hint"></div>
     <div class="side hidden" id="side">
@@ -61,6 +62,14 @@
       <button data-action="harvest"><b>🧺</b>حصاد</button>
       <button data-action="plant"><b>🌱</b>زراعة</button>
     </div>
+  </div>
+  <div id="store" class="hidden" dir="rtl">
+    <div class="store-head">
+      <b>🛒 المتجر</b>
+      <button class="store-close" aria-label="إغلاق">✕</button>
+    </div>
+    <div class="store-tabs"></div>
+    <div class="store-body"></div>
   </div>
   <script type="module" src="/src/main.ts"></script>
 </body>

@@ -1,0 +1,153 @@
+// ---------- المتجر: أصناف النخيل / الحمضيات / الخضروات / الورود والزهور ----------
+// كل صنف: [الاسم, الإيموجي, لون الخلفية, فلتر لون اختياري, مسار صورة اختياري]
+// إذا تريد صورة حقيقية بدل الإيموجي: حط الصورة بمجلد public/store/ وكتب مسارها
+// مثال: ['نخيل البرحي', '🌴', '#c98b3a', '', '/store/barhi.png']
+type Item = [name: string, emoji: string, bg: string, filter?: string, img?: string];
+interface Section { title?: string; items: Item[] }
+interface Category { id: string; icon: string; name: string; sections: Section[] }
+
+const palms: Item[] = [
+  ['نخيل البرحي', '🌴', '#c98b3a'], ['نخيل الزهدي', '🌴', '#d9b24c'], ['نخيل الخستاوي', '🌴', '#a0522d'],
+  ['نخيل الخضراوي', '🌴', '#7aa650'], ['نخيل الساير', '🌴', '#8a5a3a'], ['نخيل المكتوم', '🌴', '#4a3326'],
+  ['نخيل الحلاوي', '🌴', '#e0a040'], ['نخيل الديري', '🌴', '#6b4226'], ['نخيل البريم', '🌴', '#b5651d'],
+  ['نخيل الأشرسي', '🌴', '#9c6b3c'], ['نخيل الجبجاب', '🌴', '#8d6e3f'], ['نخيل الشويثي', '🌴', '#c27c2c'],
+  ['نخيل اللوزي', '🌴', '#d2b48c'], ['نخيل الهلالي', '🌴', '#c9a227'], ['نخيل المكتومي', '🌴', '#52392b'],
+  ['نخيل الجوزي', '🌴', '#7b5b3a'], ['نخيل الأسود', '🌴', '#2e2a28'], ['نخيل الأبيض', '🌴', '#d8cfae'],
+  ['نخيل أم الدهن', '🌴', '#b8860b'], ['نخيل الفرضي', '🌴', '#8b4513'], ['نخيل السلطاني', '🌴', '#caa24a'],
+  ['نخيل الخلالي', '🌴', '#e3c15c'], ['نخيل التبرزل', '🌴', '#a9672f'], ['نخيل البربن', '🌴', '#935a2b'],
+  ['نخيل المجهول', '🌴', '#6d6d6d']
+];
+
+const citrus: Item[] = [
+  ['البرتقال', '🍊', '#f5a623'], ['النارنج', '🍊', '#e07b00', 'hue-rotate(-12deg) saturate(1.2)'],
+  ['الليمون الحامض', '🍋', '#f4d03f'], ['الليمون الحلو', '🍋', '#f7e58a', 'saturate(.8)'],
+  ['الليمون الأخضر', '🍋', '#8bc34a', 'hue-rotate(55deg)'], ['اليوسفي', '🍊', '#ff9d3a'],
+  ['المندرين', '🍊', '#ffb347', 'hue-rotate(8deg)'], ['الكلمنتينا', '🍊', '#ff8c1a', 'saturate(1.3)'],
+  ['أبو صرة', '🍊', '#f08a24', 'hue-rotate(-5deg)'], ['الكريب فروت', '🍊', '#ef7a7a', 'hue-rotate(-28deg)'],
+  ['البوملي', '🍈', '#b5d96b'], ['الترنج', '🍋', '#d8c24a', 'hue-rotate(20deg)'],
+  ['الكمكوات', '🍊', '#ffa94d', 'saturate(1.4)']
+];
+
+const veg: Item[] = [
+  ['الطماطم', '🍅', '#e74c3c'], ['الخيار', '🥒', '#6fbf4a'], ['الباذنجان', '🍆', '#7d4a9e'],
+  ['البطاطا', '🥔', '#c9a46a'], ['البطاطا الحلوة', '🍠', '#d9822b'], ['البصل', '🧅', '#e6c07b'],
+  ['الثوم', '🧄', '#efe6d2'], ['الفلفل الأخضر', '🫑', '#4caf50'], ['الفلفل الأحمر', '🫑', '#d32f2f', 'hue-rotate(-125deg)'],
+  ['الفلفل الحار', '🌶️', '#c62828'], ['الفلفل الحلو', '🫑', '#f0b429', 'hue-rotate(-65deg)'], ['الخس', '🥬', '#8bc34a'],
+  ['الملفوف', '🥬', '#b5d99c', 'saturate(.7) brightness(1.1)'], ['القرنابيط', '🥦', '#e8e8d8', 'grayscale(1) brightness(1.7)'],
+  ['البروكلي', '🥦', '#388e3c'], ['الجزر', '🥕', '#ff9800'], ['الفجل', '🥕', '#e91e63', 'hue-rotate(-40deg)'],
+  ['الشلغم', '🧅', '#e1bee7', 'hue-rotate(250deg) saturate(.6)'], ['الشوندر', '🍠', '#8e1b3a', 'hue-rotate(45deg)'],
+  ['السبانخ', '🥬', '#2e7d32', 'brightness(.8)'], ['السلق', '🥬', '#66a35a', 'hue-rotate(10deg)'],
+  ['البامية', '🥒', '#7cb342', 'saturate(1.3) brightness(.9)'], ['الفاصوليا', '🌱', '#7cc576'],
+  ['البازلاء', '🌱', '#a5d66b'], ['اللوبيا', '🌱', '#9ccc65', 'hue-rotate(15deg)'],
+  ['الباقلاء', '🌱', '#689f38', 'brightness(.9)'], ['الذرة', '🌽', '#f9d648'], ['الملوخية', '🌿', '#33691e'],
+  ['الكرفس', '🌿', '#aed581'], ['البقدونس', '🌿', '#43a047'], ['الكزبرة', '🌿', '#66bb6a', 'hue-rotate(-10deg)'],
+  ['الشبت', '🌿', '#81c784', 'hue-rotate(15deg)'], ['النعناع', '🌿', '#26a69a', 'hue-rotate(25deg)'],
+  ['الجرجير', '🥬', '#558b2f', 'brightness(.85)'], ['الكراث', '🧅', '#9ccc65', 'hue-rotate(70deg)'],
+  ['اللفت', '🧅', '#d7b8e0', 'hue-rotate(280deg) saturate(.5)'], ['القرع', '🎃', '#b6c94a', 'hue-rotate(45deg)'],
+  ['الكوسة', '🥒', '#9ccc65', 'brightness(1.1)'], ['اليقطين', '🎃', '#ef6c00'],
+  ['الخيار المر', '🥒', '#33691e', 'brightness(.75) saturate(1.2)'], ['الفقوس', '🥒', '#c5e1a5', 'saturate(.6) brightness(1.15)'],
+  ['الرقي الأصفر', '🍈', '#f2c94c', 'hue-rotate(35deg) saturate(1.3)'], ['الفطر', '🍄', '#d7ccc8', 'hue-rotate(320deg) saturate(.5)'],
+  ['الهليون', '🌱', '#7cb342', 'brightness(.95)'], ['الخرشوف', '🌿', '#6d8b4a', 'brightness(.8)']
+];
+
+const roses: Item[] = [
+  ['الورد الجوري الأحمر', '🌹', '#c62828'], ['الورد الجوري الأبيض', '🌹', '#eceff1', 'grayscale(1) brightness(1.8)'],
+  ['الورد الجوري الأصفر', '🌹', '#f9d648', 'hue-rotate(55deg) saturate(1.3)'], ['الورد الجوري الوردي', '🌹', '#f48fb1', 'hue-rotate(-25deg) brightness(1.3)'],
+  ['الورد الجوري البرتقالي', '🌹', '#ff9800', 'hue-rotate(28deg) saturate(1.3)'], ['الورد الدمشقي', '🌹', '#ad1457', 'hue-rotate(-20deg)'],
+  ['الورد المتسلق', '🌹', '#e57373', 'hue-rotate(-8deg)'], ['الورد البلدي', '🌹', '#d81b60', 'hue-rotate(-15deg) saturate(1.2)'],
+  ['الورد الجوري المجسم', '🌹', '#b71c1c', 'saturate(1.4)'], ['ورد الميني', '🌹', '#f06292', 'hue-rotate(-10deg) brightness(1.2)']
+];
+const flowers: Item[] = [
+  ['الياسمين', '🌼', '#f5f5f0', 'grayscale(1) brightness(1.8)'], ['الفل', '🌼', '#fffde7', 'saturate(.3) brightness(1.5)'],
+  ['النرجس', '🌼', '#fff59d'], ['التوليب', '🌷', '#e53935'], ['القرنفل', '🌺', '#ec407a', 'hue-rotate(-15deg)'],
+  ['الجوري الصغير', '🌹', '#ef9a9a', 'brightness(1.3) saturate(.8)'], ['الأقحوان', '🌼', '#ffffff', 'grayscale(1) brightness(1.9)'],
+  ['دوار الشمس', '🌻', '#fbc02d'], ['عباد الشمس', '🌻', '#f9a825', 'hue-rotate(-8deg)'],
+  ['البنفسج', '🌷', '#7e57c2', 'hue-rotate(-75deg)'], ['الخزامى', '🌷', '#9575cd', 'hue-rotate(-70deg) brightness(1.15)'],
+  ['الزنبق', '🌷', '#ce93d8', 'hue-rotate(-45deg) brightness(1.2)'], ['الأوركيد', '🌸', '#ba68c8', 'hue-rotate(-60deg)'],
+  ['الجربيرا', '🌼', '#ff7043', 'hue-rotate(-25deg) saturate(1.5)'], ['الداليا', '🌺', '#d81b60', 'hue-rotate(-20deg)'],
+  ['الكاميليا', '🌸', '#f48fb1'], ['الغاردينيا', '🌸', '#f5f5f5', 'grayscale(1) brightness(1.8)'],
+  ['الفريزيا', '🌼', '#ffd54f', 'hue-rotate(-10deg)'], ['الليليوم', '🌺', '#fff3e0', 'saturate(.4) brightness(1.5)'],
+  ['البيتونيا', '🌸', '#ab47bc', 'hue-rotate(-50deg)'], ['الزينيا', '🌼', '#ff8a65', 'hue-rotate(-30deg) saturate(1.5)'],
+  ['القطيفة', '🌼', '#ff9800', 'hue-rotate(-18deg) saturate(1.6)'], ['زهرة الثالوث', '🌸', '#8e24aa', 'hue-rotate(-40deg)'],
+  ['زهرة الكركديه', '🌺', '#b71c1c'], ['زهرة الدفلى', '🌸', '#f06292', 'saturate(1.3)'],
+  ['زهرة الآذريون', '🌼', '#ffa000', 'hue-rotate(-20deg) saturate(1.5)'], ['زهرة القرنفل الهندي', '🌼', '#e65100', 'hue-rotate(-30deg) saturate(1.6)'],
+  ['زهرة البتونيا المتدلية', '🌸', '#7b1fa2', 'hue-rotate(-55deg)'], ['زهرة المنثور', '🌸', '#f8bbd0', 'brightness(1.2)'],
+  ['زهرة الجلاديولس', '🌺', '#ff5252', 'hue-rotate(-5deg)']
+];
+const aromatic: Item[] = [
+  ['الريحان', '🌿', '#2e7d32'], ['اللافندر', '🌷', '#9575cd', 'hue-rotate(-70deg)'], ['إكليل الجبل', '🌿', '#5d8a4a', 'brightness(.85)'],
+  ['المردقوش', '🌿', '#7cb342', 'hue-rotate(10deg)'], ['النعناع المزهر', '🌿', '#26a69a', 'hue-rotate(25deg)'],
+  ['الميرمية', '🌿', '#8fa98a', 'saturate(.5)'], ['الزعتر المزهر', '🌿', '#6a994e', 'hue-rotate(-8deg)'],
+  ['الفل العربي', '🌼', '#fffde7', 'saturate(.3) brightness(1.5)'], ['مسك الليل', '🌸', '#c5cae9', 'hue-rotate(-60deg) brightness(1.2)'],
+  ['ورد الساعة', '🌺', '#f48fb1', 'hue-rotate(-20deg)']
+];
+
+const CATEGORIES: Category[] = [
+  { id: 'palm', icon: '🌴', name: 'النخيل', sections: [{ items: palms }] },
+  { id: 'citrus', icon: '🍊', name: 'الحمضيات', sections: [{ items: citrus }] },
+  { id: 'veg', icon: '🥬', name: 'الخضروات', sections: [{ items: veg }] },
+  { id: 'flowers', icon: '🌹', name: 'الورود والزهور', sections: [
+    { title: '🌹 أولاً: الورود', items: roses },
+    { title: '🌼 ثانياً: الزهور', items: flowers },
+    { title: '🌿 ثالثاً: النباتات العطرية والمزهرة', items: aromatic }
+  ] }
+];
+
+function card(it: Item, onPick: (name: string) => void): HTMLElement {
+  const [name, emoji, bg, filter, img] = it;
+  const el = document.createElement('button');
+  el.className = 'store-item';
+  const thumb = document.createElement('span');
+  thumb.className = 'store-thumb';
+  thumb.style.background = `radial-gradient(circle at 35% 30%, #ffffff55, ${bg})`;
+  if (img) {
+    const im = document.createElement('img');
+    im.src = img; im.alt = name; im.loading = 'lazy';
+    thumb.appendChild(im);
+  } else {
+    const em = document.createElement('i');
+    em.textContent = emoji;
+    if (filter) em.style.filter = filter;
+    thumb.appendChild(em);
+  }
+  const label = document.createElement('span');
+  label.className = 'store-name';
+  label.textContent = name;
+  el.append(thumb, label);
+  el.addEventListener('click', () => onPick(name));
+  return el;
+}
+
+export function initStore(onPick: (name: string) => void = () => {}) {
+  const panel = document.querySelector<HTMLElement>('#store')!;
+  const tabs = panel.querySelector<HTMLElement>('.store-tabs')!;
+  const body = panel.querySelector<HTMLElement>('.store-body')!;
+  let current = CATEGORIES[0].id;
+
+  const render = () => {
+    tabs.querySelectorAll<HTMLButtonElement>('button').forEach(b => b.classList.toggle('on', b.dataset.cat === current));
+    body.replaceChildren();
+    const cat = CATEGORIES.find(c => c.id === current)!;
+    for (const s of cat.sections) {
+      if (s.title) { const h = document.createElement('h3'); h.textContent = s.title; body.appendChild(h); }
+      const grid = document.createElement('div');
+      grid.className = 'store-grid';
+      s.items.forEach(it => grid.appendChild(card(it, onPick)));
+      body.appendChild(grid);
+    }
+    body.scrollTop = 0;
+  };
+
+  CATEGORIES.forEach(c => {
+    const b = document.createElement('button');
+    b.dataset.cat = c.id;
+    b.textContent = `${c.icon} ${c.name}`;
+    b.addEventListener('click', () => { current = c.id; render(); });
+    tabs.appendChild(b);
+  });
+
+  const open = () => { panel.classList.remove('hidden'); render(); };
+  const close = () => panel.classList.add('hidden');
+  document.querySelector('#storeBtn')!.addEventListener('click', open);
+  panel.querySelector('.store-close')!.addEventListener('click', close);
+}

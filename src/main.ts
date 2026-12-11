@@ -5,6 +5,7 @@ import { createPlayer } from './player';
 import { loadGame, saveGame, type SaveData } from './systems/save';
 import { FarmSystems, type Crop } from './systems/farm';
 import { Lamps } from './systems/lamps';
+import { initStore } from './store';
 import { Atmosphere, QUALITY_NAMES, QUALITY_ORDER, getQuality, setQuality } from './systems/weather';
 import {
   CROPS, CROP_ORDER, type CropType, START_MONEY, TANK_CAPACITY, PUMP_LITRES_PER_SEC,
@@ -91,6 +92,7 @@ function updateHud() {
     ? `${CROPS[n.type].icon} ${n.fruit >= 1 ? 'ناضج — اضغط حصاد' : n.growth < 1 ? `نمو ${Math.round(n.growth * 100)}%` : `الثمر ${Math.round(n.fruit * 100)}%`} · ماء ${Math.round(n.water * 100)}%${n.water < 0.12 ? ' ⚠ عطشان' : ''}`
     : '';
 }
+initStore(name => message(`المتجر: ${name}`));
 $('#menuToggle').addEventListener('click', () => $('#side').classList.toggle('hidden'));
 CROP_ORDER.forEach(t => {
   const b = document.querySelector<HTMLButtonElement>(`[data-crop="${t}"]`)!;
