@@ -10,8 +10,8 @@ type Lamp = { x: number; z: number; dx: number; dz: number };   // الموقع 
 
 const EDGE = 44.1;            // قريب من السياج من الداخل
 const POLE_H = 5.2;
-const POOL_OPACITY = 0.3;      // قوة بقعة الضوء على الأرض (0..1)
-const LIGHT_INTENSITY = 36;    // قوة الضوء الحقيقي لأقرب الأعمدة
+const POOL_OPACITY = 0.16;     // قوة بقعة الضوء على الأرض (0..1)
+const LIGHT_INTENSITY = 14;    // قوة الضوء الحقيقي لأقرب الأعمدة
 const ARM = 1.0;
 
 function buildLamps(): Lamp[] {
@@ -96,7 +96,7 @@ export class Lamps {
     // هالة مضيئة حول المصباح
     const hg = new THREE.BufferGeometry(); hg.setAttribute('position', new THREE.BufferAttribute(halo, 3));
     this.haloMat = new THREE.PointsMaterial({
-      size: 5.5, sizeAttenuation: true, color: 0xffd9a0, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, opacity: 0,
+      size: 3.4, sizeAttenuation: true, color: 0xffd9a0, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, opacity: 0,
       map: radialTex([[0, 'rgba(255,255,255,1)'], [0.2, 'rgba(255,255,255,0.45)'], [0.55, 'rgba(255,255,255,0.1)'], [1, 'rgba(255,255,255,0)']], 128)
     });
     const halos = new THREE.Points(hg, this.haloMat); halos.frustumCulled = false; halos.userData.noShadow = true; halos.renderOrder = 3;
@@ -118,10 +118,10 @@ export class Lamps {
   update(dt: number, player: THREE.Vector3, on: number) {
     this.on += (on - this.on) * Math.min(1, dt * 2.5);
     const k = this.on;
-    this.bulbMat.color.setRGB(0.25 + 1.2 * k, 0.24 + 1.05 * k, 0.22 + 0.7 * k);
+    this.bulbMat.color.setRGB(0.25 + 0.85 * k, 0.24 + 0.72 * k, 0.22 + 0.45 * k);
     const lv = this.lv, act = this.baseK + (lv >= 3 ? 2 : lv >= 2 ? 1 : 0);
-    this.poolMat.opacity = Math.min(1, POOL_OPACITY * (1 + lv * 0.45)) * k;
-    this.haloMat.opacity = 0.95 * k; this.haloMat.size = 5.5 * (1 + lv * 0.18);
+    this.poolMat.opacity = Math.min(1, POOL_OPACITY * (1 + lv * 0.3)) * k;
+    this.haloMat.opacity = 0.45 * k; this.haloMat.size = 3.4 * (1 + lv * 0.1);
     this.poolMat.visible = this.haloMat.visible = k > 0.01;
 
     // اختيار أقرب أعمدة (كل نص ثانية)
@@ -146,7 +146,7 @@ export class Lamps {
           if (l) L.position.set(l.x + l.dx * ARM, POLE_H - 0.5, l.z + l.dz * ARM);
         }
       } else if (this.cur[i] >= 0) this.level[i] = Math.min(1, this.level[i] + dt * 4);
-      L.intensity = LIGHT_INTENSITY * (1 + lv * 0.4) * k * this.level[i];
+      L.intensity = LIGHT_INTENSITY * (1 + lv * 0.25) * k * this.level[i];
     }
   }
 }
