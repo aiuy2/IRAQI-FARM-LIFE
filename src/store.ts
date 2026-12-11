@@ -183,7 +183,8 @@ export function initStore(onPick: (name: string) => void = () => {}, shop?: Wate
   let current = CATEGORIES[0].id;
 
   let houseView = false;
-  let estateKind: string | null = null, estateFrom: 'home' | 'house' = 'home';
+  let estateKind: string | null = null;
+  let fromHouse = false;   // فُتح القسم من داخل «تطوير البيت والمزرعة» (زر الرجوع يرجع له)
   const show = (v: View) => {
     view = v;
     houseView = false; estateKind = null;
@@ -331,36 +332,37 @@ export function initStore(onPick: (name: string) => void = () => {}, shop?: Wate
 
   $p('[data-store="plant"]').addEventListener('click', () => { show('plant'); renderPlant(); });
   $p('[data-store="tools"]').addEventListener('click', () => { show('tools'); renderTools(); });
-  $p('[data-store="water"]').addEventListener('click', () => { show('water'); renderWater(); });
-  $p('[data-store="pavers"]').addEventListener('click', () => { show('pavers'); renderPavers(); });
-  // ---------- تطوير المزرعة: أزرار أيقونات (السوق · باب المزرعة · الحائط · إضاءة الكهرباء) ----------
-  const openEstate = (kind: string, from: 'home' | 'house') => {
+  // ---------- تطوير البيت والمزرعة: أيقونات (السوق · الباب · الحائط · الإضاءة · الأرصفة · المضخة والماي) ----------
+  const openEstate = (kind: string) => {
     const e = estate?.[kind]; if (!e) return;
-    show('water'); estateKind = kind; estateFrom = from;
+    show('water'); estateKind = kind; fromHouse = true;
     title.textContent = `${e.icon} ${e.name}`;
     $p('.store-paintbtn').classList.add('hidden'); renderWater(e.shop);
   };
-  const makeStrip = (from: 'home' | 'house') => {
+  const openHouseSub = (kind: 'pavers' | 'water') => {
+    show(kind); fromHouse = true;
+    if (kind === 'pavers') renderPavers(); else renderWater();
+  };
+  const makeStrip = () => {
     const strip = document.createElement('div');
-    strip.className = 'store-estate-strip' + (from === 'house' ? ' in-water hidden' : '');
-    for (const [kind, e] of Object.entries(estate ?? {})) {
+    strip.className = 'store-estate-strip in-water hidden';
+    const add = (icon: string, label: string, onClick: () => void) => {
       const b = document.createElement('button');
-      b.className = 'store-estate-btn'; b.dataset.estate = kind;
-      const ic = document.createElement('span'); ic.textContent = e.icon;
-      const tx = document.createElement('small'); tx.textContent = e.name.replace('تطوير ', '');
+      b.className = 'store-estate-btn';
+      const ic = document.createElement('span'); ic.textContent = icon;
+      const tx = document.createElement('small'); tx.textContent = label;
       b.append(ic, tx);
-      b.addEventListener('click', () => openEstate(kind, from));
+      b.addEventListener('click', onClick);
       strip.appendChild(b);
-    }
+    };
+    for (const [kind, e] of Object.entries(estate ?? {})) add(e.icon, e.name.replace('تطوير ', ''), () => openEstate(kind));
+    add('🧱', 'الأرصفة', () => openHouseSub('pavers'));
+    add('🚰', 'المضخة والماي', () => openHouseSub('water'));
     return strip;
   };
-  if (estate) {
-    const head = document.createElement('div'); head.className = 'store-estate-head'; head.textContent = '🏡 تطوير المزرعة';
-    home.append(head, makeStrip('home'));
-    $p('.store-money').after(makeStrip('house'));
-  }
+  $p('.store-money').after(makeStrip());
   const openHouse = () => {
-    show('water'); houseView = true; title.textContent = '🏠 تطوير البيت';
+    show('water'); houseView = true; fromHouse = false; title.textContent = '🏠 تطوير البيت والمزرعة';
     $p('.store-paintbtn').classList.add('hidden'); renderWater(houses);
     panel.querySelectorAll('.store-estate-strip.in-water').forEach(e => e.classList.remove('hidden'));
   };
@@ -369,17 +371,17 @@ export function initStore(onPick: (name: string) => void = () => {}, shop?: Wate
   $p('.store-paintbtn').addEventListener('click', () => { show('paint'); renderPaint(); });
   back.addEventListener('click', () => {
     if (view === 'paint') { show('water'); renderWater(); }
-    else if (estateKind && estateFrom === 'house') openHouse();
+    else if (fromHouse) openHouse();
     else show('home');
   });
-  document.querySelector('#storeBtn')!.addEventListener('click', () => { panel.classList.remove('hidden'); show('home'); });
+  document.querySelector('#storeBtn')!.addEventListener('click', () => { panel.classList.remove('hidden'); fromHouse = false; show('home'); });
   $p('.store-close').addEventListener('click', () => { override = null; panel.classList.add('hidden'); });
   /** فتح قائمة الزراعة مباشرة (زر البذور) على قسم الصنف المختار حالياً */
   const openPlant = (handler?: (name: string) => void, focusId?: string) => {
     const sel = focusId ?? getSelected();
     const cat = CATEGORIES.find(c => c.sections.some(sec => sec.items.some(it => CROP_BY_NAME[it[0]] === sel)));
     if (cat) current = cat.id;
-    panel.classList.remove('hidden'); show('plant'); renderPlant();
+    panel.classList.remove('hidden'); fromHouse = false; show('plant'); renderPlant();
     override = handler ?? null;
     if (handler) title.textContent = '🔄 اختر الصنف الجديد';
   };
