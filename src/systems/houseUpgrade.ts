@@ -11,20 +11,115 @@ const box = (p: THREE.Object3D, w: number, h: number, d: number, c: number, x: n
 const cyl = (p: THREE.Object3D, r: number, h: number, c: number, x: number, y: number, z: number) => add(p, new THREE.CylinderGeometry(r, r, h, 12), c, x, y, z);
 const clear = (g: THREE.Group) => { for (const c of [...g.children]) { g.remove(c); c.traverse(o => (o as THREE.Mesh).geometry?.dispose()); } };
 
-type Worker = { g: THREE.Group; arm: THREE.Group; legs: THREE.Mesh[]; walk?: [number, number, number]; phase: number };
-function worker(p: THREE.Object3D, x: number, y: number, z: number, vest: number, phase: number): Worker {
-  const g = new THREE.Group(); g.position.set(x, y, z); p.add(g);
-  const legs = [-.13, .13].map(s => box(g, .18, .7, .2, 0x34465c, s, .35, 0));
-  box(g, .52, .65, .3, vest, 0, 1.03, 0);
-  box(g, .54, .08, .32, 0xe8e8e8, 0, 1.0, 0);
-  add(g, new THREE.SphereGeometry(.19, 10, 8), 0xb98562, 0, 1.53, 0);
-  add(g, new THREE.SphereGeometry(.22, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), 0xf5c518, 0, 1.6, 0);
-  box(g, .13, .55, .13, vest, -.34, 1.05, 0);
-  const arm = new THREE.Group(); arm.position.set(.34, 1.3, 0); g.add(arm);
-  box(arm, .13, .55, .13, vest, 0, -.25, 0);
-  box(arm, .07, .07, .4, 0x5b3d22, 0, -.52, .15);   // مطرقة
-  box(arm, .22, .14, .14, 0x555b61, 0, -.52, .36);
-  return { g, arm, legs, phase };
+type Act = 'walk' | 'hammer' | 'shovel' | 'lay' | 'pick' | 'point' | 'rest';
+// خطوة: يروح للنقطة، وبعدها يسوي الحركة لمدة t ثانية (yaw = اتجاه وجهه، carry = شايل طابوق بعدها)
+type Step = { p: [number, number, number]; a?: Act; t?: number; yaw?: number; carry?: boolean };
+type Worker = {
+  g: THREE.Group; body: THREE.Group; torso: THREE.Group; head: THREE.Group;
+  hips: THREE.Group[]; knees: THREE.Group[]; arms: THREE.Group[]; elbows: THREE.Group[];
+  hammer: THREE.Group; shovel: THREE.Group; brick: THREE.Object3D;
+  steps: Step[]; i: number; wait: number; carry: boolean; cycle: number;
+};
+const joint = (p: THREE.Object3D, x: number, y: number, z: number) => { const g = new THREE.Group(); g.position.set(x, y, z); p.add(g); return g; };
+const limb = (p: THREE.Object3D, r0: number, r1: number, len: number, c: number) => {
+  add(p, new THREE.CylinderGeometry(r0, r1, len, 8), c, 0, -len / 2, 0);
+  add(p, new THREE.SphereGeometry(r0, 8, 6), c, 0, 0, 0);
+};
+const ball = (p: THREE.Object3D, r: number, c: number, x: number, y: number, z: number) => add(p, new THREE.SphereGeometry(r, 12, 9), c, x, y, z);
+
+function worker(parent: THREE.Object3D, look: { skin: number; shirt: number; pants: number; vest: number; hat: number }, steps: Step[]): Worker {
+  const g = joint(parent, ...steps[0].p), body = joint(g, 0, 0, 0);
+  const hips: THREE.Group[] = [], knees: THREE.Group[] = [], arms: THREE.Group[] = [], elbows: THREE.Group[] = [];
+  box(body, .34, .18, .22, look.pants, 0, .93, 0);
+  for (const s of [-1, 1]) {
+    const h = joint(body, s * .11, .92, 0); limb(h, .1, .08, .43, look.pants);
+    const k = joint(h, 0, -.43, 0); limb(k, .08, .06, .42, look.pants);
+    box(k, .15, .11, .28, 0x4a3320, 0, -.45, .05);   // بسطال
+    hips.push(h); knees.push(k);
+  }
+  const torso = joint(body, 0, .98, 0);
+  add(torso, new THREE.CylinderGeometry(.23, .17, .56, 12), look.shirt, 0, .28, 0).scale.z = .65;
+  add(torso, new THREE.CylinderGeometry(.24, .19, .42, 12, 1, true), look.vest, 0, .3, 0).scale.z = .7;
+  for (const y of [.18, .3]) add(torso, new THREE.CylinderGeometry(.235, .225, .035, 12, 1, true), 0xdfe6e8, 0, y, 0).scale.z = .72;
+  box(torso, .37, .06, .25, 0x2b2118, 0, .02, 0);   // حزام
+  cyl(torso, .065, .1, look.skin, 0, .6, 0);
+  const head = joint(torso, 0, .74, 0);
+  ball(head, .14, look.skin, 0, 0, 0).scale.y = 1.12;
+  for (const s of [-1, 1]) { ball(head, .018, 0x1a120c, s * .05, .02, .132); box(head, .06, .015, .02, 0x1a120c, s * .05, .055, .135); ball(head, .03, look.skin, s * .14, 0, 0); }
+  box(head, .035, .06, .04, look.skin, 0, -.015, .145);
+  box(head, .11, .028, .03, 0x1a120c, 0, -.065, .13);   // شارب
+  add(head, new THREE.SphereGeometry(.165, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), look.hat, 0, .07, 0);
+  cyl(head, .19, .02, look.hat, 0, .075, .02);
+  for (const s of [-1, 1]) {
+    const a = joint(torso, s * .27, .5, 0); limb(a, .075, .055, .3, look.shirt);
+    const e = joint(a, 0, -.3, 0); limb(e, .052, .04, .27, look.skin);
+    ball(e, .055, 0xc9a227, 0, -.3, 0);   // كفوف شغل
+    arms.push(a); elbows.push(e);
+  }
+  const hammer = joint(elbows[1], 0, -.3, 0);
+  box(hammer, .04, .04, .32, 0x7a5130, 0, 0, .13); box(hammer, .09, .18, .09, 0x555b61, 0, 0, .3);
+  const shovel = joint(elbows[1], 0, -.3, 0);
+  box(shovel, .04, .8, .04, 0x7a5130, 0, -.25, 0); box(shovel, .22, .26, .04, 0x6f7478, 0, -.76, 0);
+  shovel.rotation.x = -.3;
+  const brick = box(torso, .48, .2, .24, 0xb5643c, 0, .14, .4);
+  hammer.visible = shovel.visible = brick.visible = false;
+  return { g, body, torso, head, hips, knees, arms, elbows, hammer, shovel, brick, steps, i: 0, wait: 0, carry: false, cycle: Math.random() * 6 };
+}
+
+function stepWorker(w: Worker, dt: number) {
+  const st = w.steps[w.i], pos = w.g.position;
+  const dx = st.p[0] - pos.x, dy = st.p[1] - pos.y, dz = st.p[2] - pos.z, d = Math.hypot(dx, dy, dz);
+  const climbing = Math.abs(dy) > .02;
+  let act: Act = 'walk', yaw = w.g.rotation.y;
+  if (d > .02) {
+    const sp = Math.min(d, (climbing ? .55 : w.carry ? .8 : 1.15) * dt);
+    pos.x += dx / d * sp; pos.y += dy / d * sp; pos.z += dz / d * sp;
+    yaw = climbing ? Math.PI : Math.atan2(dx, dz);   // على الدرج وجهه للدرج
+    w.cycle += sp * (climbing ? 7 : 4.6);
+  } else {
+    act = st.a ?? 'rest'; yaw = st.yaw ?? yaw; w.wait += dt; w.cycle += dt;
+    if (w.wait >= (st.t ?? 0)) { w.wait = 0; w.carry = st.carry ?? w.carry; w.i = (w.i + 1) % w.steps.length; }
+  }
+  const turn = yaw - w.g.rotation.y;
+  w.g.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * Math.min(1, dt * 7);
+
+  const c = w.cycle, sin = Math.sin(c);
+  const hip = [0, 0], knee = [0, 0], arm = [0, 0], elbow = [-.15, -.15];
+  let bend = 0, drop = 0, look = 0;
+  if (d > .02 && climbing) {
+    for (let j = 0; j < 2; j++) {
+      const k = Math.sin(c + j * Math.PI);
+      hip[j] = -.55 - k * .45; knee[j] = .9 + k * .5; arm[j] = -2.2 + k * .5; elbow[j] = -.5 + k * .3;
+    }
+  } else if (act === 'walk') {
+    for (let j = 0; j < 2; j++) {
+      const k = j ? -sin : sin;
+      hip[j] = k * .55; knee[j] = Math.max(0, -Math.cos(c + j * Math.PI)) * .8; arm[j] = -k * .45; elbow[j] = -.3;
+      if (w.carry) { arm[j] = -.55; elbow[j] = -1.1; }
+    }
+    drop = -Math.abs(sin) * .035 + .035; bend = w.carry ? -.08 : .05;
+  } else if (act === 'hammer') {
+    const k = Math.pow(Math.abs(Math.sin(c * 3.2)), 3);
+    arm[1] = -1.7 + k * .8; elbow[1] = -1.5 + k * 1.2; arm[0] = -1.1; elbow[0] = -.6; bend = .12; look = .2;
+  } else if (act === 'shovel') {
+    const k = (Math.sin(c * 2.4) + 1) / 2;
+    bend = .7 - k * .5; drop = -.12 * (1 - k); hip[0] = hip[1] = -.35; knee[0] = knee[1] = .6;
+    arm[0] = -.9 - k * .6; arm[1] = -.4 - k * .9; elbow[0] = elbow[1] = -.4;
+  } else if (act === 'lay' || act === 'pick') {
+    const k = (1 - Math.cos(Math.min(1, w.wait / (st.t ?? 1)) * Math.PI * 2)) / 2;
+    drop = -.35 * k; bend = .85 * k; hip[0] = hip[1] = -1.0 * k; knee[0] = knee[1] = 1.6 * k;
+    arm[0] = arm[1] = -1.1 * k - .2; elbow[0] = elbow[1] = -.4; look = .3;
+  } else if (act === 'point') {
+    arm[1] = -1.5 + Math.sin(c * 1.3) * .35; elbow[1] = -.2; arm[0] = .15; elbow[0] = -1.2;
+  } else { bend = Math.sin(c * 1.5) * .02; }
+  for (let j = 0; j < 2; j++) {
+    w.hips[j].rotation.x = hip[j]; w.knees[j].rotation.x = knee[j];
+    w.arms[j].rotation.x = arm[j]; w.elbows[j].rotation.x = elbow[j];
+  }
+  w.torso.rotation.x = bend; w.body.position.y = drop;
+  w.head.rotation.set(look, act === 'rest' || act === 'point' ? Math.sin(c * .7) * .6 : 0, 0);
+  w.hammer.visible = act === 'hammer'; w.shovel.visible = act === 'shovel';
+  w.brick.visible = w.carry && !climbing || (w.carry && d > .02);
 }
 
 export class HouseUpgrade {
@@ -100,7 +195,7 @@ export class HouseUpgrade {
     if (target === this.target) return;
     this.target = target; clear(this.site); this.workers = []; this.rising = []; this.mixer = null;
     if (!target) return;
-    const s = this.site, h = Math.max(3.4, this.top + (target >= 4 ? 2.8 : 0));
+    const s = this.site, h = Math.max(3.6, this.top + (target >= 4 ? 2.8 : 0));
     // سكلة (سقالة) على الجهة الغربية
     for (const x of [-5.5, -4.4]) for (const z of [-2.6, 0, 2.6]) cyl(s, .06, h, 0x6f7478, x, h / 2, z);
     for (let y = 1.6; y < h; y += 1.8) box(s, 1.3, .1, 5.4, 0x9a7440, -4.95, y, 0);
@@ -113,28 +208,44 @@ export class HouseUpgrade {
       this.rising = [[0, -2.88, 8, .25], [-3.88, 0, .25, 6], [3.88, 0, .25, 6], [-2.65, 2.88, 2.7, .25], [2.65, 2.88, 2.7, .25]]
         .map(([x, z, w, d]) => box(s, w, 3.1, d, 0xb5643c, x, 0, z));
     }
-    const a = worker(s, -4.95, 1.65, -1.2, 0xff6a13, 0); a.g.rotation.y = Math.PI / 2;
-    const b = worker(s, -2.6, 0, 6.6, 0x9acd32, 2); b.g.rotation.y = 2.5;
-    const c = worker(s, 0, 0, 6.2, 0xff6a13, 1); c.walk = [-1, 2.4, 6.2]; box(c.g, .5, .22, .28, 0xb5643c, 0, 1.05, .32);
-    const d = worker(s, 5.2, 0, 4.6, 0x2f7fd1, 3); d.g.rotation.y = -2.2;
-    this.workers = [a, b, c, d];
-    if (target >= 6) { const e = worker(s, -4.95, 3.45, 1.4, 0x9acd32, 4); e.g.rotation.y = Math.PI / 2; if (h > 4) this.workers.push(e); else s.remove(e.g); }
+    // درج على مقدمة السكلة
+    for (const x of [-5.25, -4.65]) box(s, .07, 4.3, .07, 0x8a6a40, x, 2.15, 2.92);
+    for (let y = .3; y < 4.2; y += .32) box(s, .6, .05, .07, 0x8a6a40, 0, y, 0).position.set(-4.95, y, 2.92);
+    const L = (shirt: number, vest: number, hat: number, skin = 0xb98562, pants = 0x34465c) => ({ shirt, vest, hat, skin, pants });
+    const up = 3.45, mid = 1.65;
+    this.workers = [
+      // الحمّال: يشيل طابوق من الكومة، يصعد الدرج، ينزّله فوگ ويرجع
+      worker(s, L(0x5a6b7a, 0xff6a13, 0xf5c518), [
+        { p: [3.1, 0, 6.4], a: 'pick', t: 2.2, yaw: Math.PI / 2 * .4, carry: true },
+        { p: [-4.2, 0, 6.1] }, { p: [-4.95, 0, 3.3] }, { p: [-4.95, up, 3.25] }, { p: [-4.95, up, 1.2] },
+        { p: [-4.95, up, .6], a: 'lay', t: 2.5, yaw: Math.PI / 2, carry: false },
+        { p: [-4.95, up, 3.25] }, { p: [-4.95, 0, 3.3] }, { p: [-4.2, 0, 6.1] }
+      ]),
+      // البنّاء فوگ السكلة: يدگ ويتنقل
+      worker(s, L(0x7a4a32, 0x9acd32, 0xf4f4f4, 0xa87250), [
+        { p: [-4.9, up, -1.8], a: 'hammer', t: 6, yaw: Math.PI / 2 }, { p: [-4.9, up, -.6], a: 'lay', t: 3, yaw: Math.PI / 2 }
+      ]),
+      worker(s, L(0x3f5c46, 0xff6a13, 0xe0462f), [
+        { p: [-5, mid, -2], a: 'hammer', t: 5, yaw: Math.PI / 2 }, { p: [-5, mid, 1.4], a: 'hammer', t: 4, yaw: Math.PI / 2 }
+      ]),
+      // العجّان: يشيل رمل للجبّالة
+      worker(s, L(0x8c8c8c, 0x9acd32, 0xf5c518, 0x9c6a48, 0x4a4036), [
+        { p: [-2.7, 0, 7.2], a: 'shovel', t: 5, yaw: -Math.PI / 2 }, { p: [-2.4, 0, 7.2], a: 'shovel', t: 2.6, yaw: Math.PI / 2 },
+        { p: [-2.4, 0, 7.2], a: 'rest', t: 2 }
+      ]),
+      // الأسطة: يشرف ويأشر
+      worker(s, L(0xe8e2d0, 0x2f7fd1, 0xf4f4f4, 0xb98562, 0x222831), [
+        { p: [1, 0, 8], a: 'point', t: 6, yaw: -2.5 }, { p: [4.8, 0, 5.4], a: 'rest', t: 4, yaw: -2 },
+        { p: [2, 0, 3.9], a: 'point', t: 4, yaw: Math.PI }, { p: [2, 0, 6.2] }
+      ])
+    ];
   }
 
   update(dt: number, progress: number, inside: boolean) {
     this.t += dt; this.inside = inside;
     this.extra.position.copy(HOUSE_POS); this.site.position.copy(HOUSE_POS);
     this.upper.visible = !inside;
-    for (const w of this.workers) {
-      const k = this.t * 6 + w.phase * 1.7;
-      if (w.walk) {
-        const [x0, x1] = w.walk, u = (this.t * .9) % (2 * (x1 - x0)), back = u > x1 - x0;
-        w.g.position.x = back ? x1 - (u - (x1 - x0)) : x0 + u;
-        w.g.rotation.y = back ? -Math.PI / 2 : Math.PI / 2;
-        w.legs.forEach((l, i) => l.rotation.x = Math.sin(k + i * Math.PI) * .5);
-        w.arm.rotation.x = -1.1;
-      } else w.arm.rotation.x = -1.3 + Math.sin(k) * .8;
-    }
+    for (const w of this.workers) stepWorker(w, dt);
     if (this.mixer) this.mixer.rotation.y += dt * 3;
     for (const m of this.rising) { const f = Math.max(.08, progress); m.scale.y = f; m.position.y = 1.55 * f; }
   }
