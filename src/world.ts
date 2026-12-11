@@ -473,10 +473,25 @@ export function createWorld(scene: THREE.Scene) {
 
   // فيديو التلفزيون: يشتغل لما اللاعب يدخل الغرفة ويوقف لما يطلع (الملف: public/tv.mp4)
   let tvVideo: HTMLVideoElement | null = null, tvOn = false, tvLive = false;
+  // المتصفح يمنع الصوت التلقائي إلا بعد لمسة (ضغطة) من اللاعب، والجويستك ما يحسب. فنظهر زر صغير يفعّل الصوت
+  let tvBtn: HTMLButtonElement | null = null;
+  const showSoundBtn = (show: boolean) => {
+    if (show && !tvBtn) {
+      const b = document.createElement('button');
+      b.textContent = '🔊 شغّل صوت التلفزيون';
+      b.style.cssText = 'position:fixed;left:50%;bottom:210px;transform:translateX(-50%);z-index:40;padding:10px 18px;border-radius:22px;border:1px solid rgba(255,255,255,.35);background:rgba(0,0,0,.72);color:#fff;font:700 15px system-ui,sans-serif;touch-action:manipulation;';
+      b.addEventListener('click', () => { if (tvVideo) { tvVideo.muted = false; tvVideo.volume = 0.7; } showSoundBtn(false); });
+      document.body.appendChild(b); tvBtn = b;
+    }
+    if (tvBtn) tvBtn.style.display = show ? 'block' : 'none';
+  };
   const tvPlay = () => {
     const v = tvVideo; if (!v) return;
     const pr = v.play();
-    if (pr) pr.catch(() => { v.muted = true; v.play().catch(() => { /* ignore */ }); });   // إذا المتصفح منع الصوت يشتغل بدون صوت
+    if (pr) pr.then(() => showSoundBtn(v.muted)).catch(() => {
+      v.muted = true;   // إذا المتصفح منع الصوت يشتغل بدون صوت ويظهر زر تفعيل الصوت
+      v.play().then(() => showSoundBtn(true)).catch(() => { /* ignore */ });
+    });
   };
   const setTv = (on: boolean) => {
     if (on && !tvVideo) {
@@ -494,7 +509,7 @@ export function createWorld(scene: THREE.Scene) {
       tvVideo = v;
     }
     if (!tvVideo) return;
-    if (on) tvPlay(); else tvVideo.pause();
+    if (on) tvPlay(); else { tvVideo.pause(); showSoundBtn(false); }
   };
 
   // --- مدفأة حطب (صوبة حديد بمدخنة تطلع من السقف) + كومة حطب ---
