@@ -298,29 +298,12 @@ export function createWorld(scene: THREE.Scene) {
   block('well', 4, 0, 1.7, 1.7, undefined, 2.8);
   const tankObstacle = obstacles[obstacles.length - 1];
   let tankLevel = 0, tankFrac = 0;
-  let tankColor: number | null = null, tankFlag: string | null = null;
-  let flagTex: THREE.CanvasTexture | null = null;
+  let tankColor: number | null = null;
   const darken = (c: number, k: number) => (((c >> 16) & 255) * k << 16) | (((c >> 8) & 255) * k << 8) | ((c & 255) * k);
-  // نسوي صورة العلم من إيموجي العلم (ما يحتاج ملفات صور)
-  const makeFlagTex = (code: string) => {
-    const cv = document.createElement('canvas'); cv.width = cv.height = 256;
-    const g = cv.getContext('2d')!;
-    const em = String.fromCodePoint(...[...code].map(ch => 0x1F1E6 + ch.charCodeAt(0) - 65));
-    const fam = '"Noto Color Emoji","Apple Color Emoji","Segoe UI Emoji",sans-serif';
-    g.font = `200px ${fam}`;
-    const w = g.measureText(em).width;
-    const px = Number.isFinite(w) && w > 0 ? Math.min(260, Math.floor(200 * 250 / w)) : 190;   // العلم يملّي عرض الصورة
-    g.font = `${px}px ${fam}`;
-    g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillText(em, 128, 132);
-    const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
-    return t;
-  };
   let fill: THREE.Mesh;
   const fillMat = new THREE.MeshStandardMaterial({ color: 0x4cc3ff, emissive: 0x0a3a5a, roughness: 0.6 });
   const buildTank = (lv: number) => {
     for (const c of [...tankG.children]) { tankG.remove(c); (c as THREE.Mesh).geometry?.dispose(); }
-    flagTex?.dispose(); flagTex = null;
     const bodyC = tankColor ?? 0x254d72, trimC = darken(bodyC, 0.72);
     const { r, h } = TANK_LOOK[lv];
     const cx = 4 + (r - 1.5);   // الخزان الأكبر يتمدد للجهة البعيدة عن المضخة
@@ -341,14 +324,6 @@ export function createWorld(scene: THREE.Scene) {
       dome.scale.y = 0.28; dome.position.set(0, h + 0.2, 0); add(dome);
       add(cyl(0.35, 0.35, 0.25, 0x39414a, 0, h + 0.2 + r * 0.28 + 0.05, 0, 12));
     }
-    // علم الدولة: لوحة وحدة كبيرة بواجهة الخزان
-    if (tankFlag) {
-      flagTex = makeFlagTex(tankFlag);
-      const fm = new THREE.MeshStandardMaterial({ map: flagTex, transparent: true, roughness: 0.9, alphaTest: 0.05 });
-      const size = Math.min(1.7 * r, h * 0.75), len = size / r;
-      const panel = new THREE.Mesh(new THREE.CylinderGeometry(r + 0.04, r + 0.04, size, 24, 1, true, -len / 2, len), fm);
-      panel.position.y = 0.2 + h * 0.55; add(panel);
-    }
     // سلّم حديد على الجهة الخلفية
     if (lv >= 1) {
       const lz = -(r + 0.12), lh = h + 0.1;
@@ -356,7 +331,7 @@ export function createWorld(scene: THREE.Scene) {
       add(box(0.06, lh, 0.06, 0x555b61, 0.25, lh / 2 + 0.2, lz));
       for (let y = 0.7; y < lh; y += 0.45) add(box(0.5, 0.05, 0.05, 0x555b61, 0, y + 0.2, lz));
     }
-    // مقياس مستوى الماء: على جنب الخزان (يمين الواجهة) حتى ما يغطي العلم
+    // مقياس مستوى الماء: على جنب الخزان (يمين الواجهة)
     const gh = h * 0.85;
     const gaugeG = new THREE.Group(); gaugeG.rotation.y = 1.0; add(gaugeG);
     gaugeG.add(box(0.34, gh + 0.2, 0.08, 0x111c26, 0, 0.2 + gh / 2 + 0.1, r + 0.05));
@@ -509,7 +484,7 @@ export function createWorld(scene: THREE.Scene) {
     setTankFraction(f: number) { tankFrac = Math.max(0, Math.min(1, f)); fill.scale.y = Math.max(0.001, tankFrac); },
     get tankLevel() { return tankLevel; },
     /** لون الخزان (null = الأصلي) وعلم الدولة (رمز ISO أو null) */
-    setTankStyle(color: number | null, flag: string | null) { tankColor = color; tankFlag = flag; buildTank(tankLevel); },
+    setTankStyle(color: number | null) { tankColor = color; buildTank(tankLevel); },
     /** يشيل الخزان القديم ويحط الأكبر مكانه (0..3) */
     setTankLevel(lv: number) { tankLevel = Math.max(0, Math.min(TANK_LOOK.length - 1, Math.floor(lv) || 0)); buildTank(tankLevel); },
     setPumpOn(on: boolean) {

@@ -142,13 +142,13 @@ export interface ShopRow {
   id: string; name: string; emoji: string; bg: string; desc: string; price: number;
   status: 'current' | 'owned' | 'available';
 }
-export interface TankStyle { color: number | null; flag: string | null }
+export interface TankStyle { color: number | null }
 export interface WaterShop {
   money(): number; rows(): ShopRow[]; buy(id: string): void;
-  getStyle(): TankStyle; setStyle(color: number | null, flag: string | null): void;
+  getStyle(): TankStyle; setStyle(color: number | null): void;
 }
 
-// ---------- ألوان وأعلام الخزان ----------
+// ---------- ألوان الخزان ----------
 const TANK_COLORS: [string, number][] = [
   ['أحمر', 0xc62828], ['قرمزي', 0xdc143c], ['عنابي', 0x7b1f2e], ['وردي', 0xec407a], ['برتقالي', 0xf57c00], ['نحاسي', 0xb87333],
   ['أصفر', 0xf9d648], ['ذهبي', 0xd4af37], ['ليموني', 0xcddc39], ['أخضر', 0x2e7d32], ['أخضر فاتح', 0x81c784], ['أخضر غامق', 0x1b5e20],
@@ -156,29 +156,11 @@ const TANK_COLORS: [string, number][] = [
   ['كحلي', 0x14284b], ['بنفسجي', 0x6a1b9a], ['لافندر', 0xb39ddb], ['بني', 0x6d4c41], ['بيج', 0xd7c4a3], ['خوخي', 0xffab91],
   ['أبيض', 0xf2f2f2], ['فضي', 0xb0b7bd], ['رمادي', 0x757575], ['أسود', 0x1c1c1c]
 ];
-// رموز الدول (ISO) — بدون إسرائيل وأمريكا. الأسماء بالعربي تجي من المتصفح نفسه.
-const REGIONS = ('AD AE AF AG AL AM AO AR AT AU AZ BA BB BD BE BF BG BH BI BJ BN BO BR BS BT BW BY BZ CA CD CF CG CH CI CL CM CN CO CR CU CV CY CZ ' +
-  'DE DJ DK DM DO DZ EC EE EG ER ES ET FI FJ FM FR GA GB GD GE GH GM GN GQ GR GT GW GY HN HR HT HU ID IE IN IQ IR IS IT JM JO JP KE KG KH KI KM KN KP KR KW KZ ' +
-  'LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MG MH MK ML MM MN MR MT MU MV MW MX MY MZ NA NE NG NI NL NO NP NR NZ OM PA PE PG PH PK PL PS PT PW PY QA RO RS RU RW ' +
-  'SA SB SC SD SE SG SI SK SL SM SN SO SR SS ST SV SY SZ TD TG TH TJ TL TM TN TO TR TT TV TW TZ UA UG UY UZ VA VC VE VN VU WS XK YE ZA ZM ZW').split(' ');
-const flagEmoji = (code: string) => String.fromCodePoint(...[...code].map(ch => 0x1F1E6 + ch.charCodeAt(0) - 65));
-let flagCache: { code: string; name: string }[] | null = null;
-function getFlags() {
-  if (!flagCache) {
-    let dn: Intl.DisplayNames | null = null;
-    try { dn = new Intl.DisplayNames(['ar'], { type: 'region' }); } catch { dn = null; }
-    flagCache = REGIONS.map(code => ({ code, name: code === 'PS' ? 'فلسطين' : (dn?.of(code) ?? code) }))
-      .sort((a, b) => (a.code === 'IQ' ? -1 : b.code === 'IQ' ? 1 : a.name.localeCompare(b.name, 'ar')));
-  }
-  return flagCache;
-}
-
 export function initStore(onPick: (name: string) => void = () => {}, shop?: WaterShop) {
   const panel = document.querySelector<HTMLElement>('#store')!;
   const $p = (s: string) => panel.querySelector<HTMLElement>(s)!;
   const home = $p('.store-home'), plantView = $p('.store-plant'), toolsView = $p('.store-tools'), waterView = $p('.store-water'), paintView = $p('.store-paint');
   let view: 'home' | 'plant' | 'tools' | 'water' | 'paint' = 'home';
-  let paintTab: 'colors' | 'flags' = 'colors';
   const tabs = $p('.store-tabs'), body = $p('.store-body'), title = $p('.store-title'), back = $p('.store-back');
   let current = CATEGORIES[0].id;
 
@@ -268,46 +250,29 @@ export function initStore(onPick: (name: string) => void = () => {}, shop?: Wate
   const renderPaint = () => {
     if (!shop) return;
     const st = shop.getStyle();
-    $p('.store-painttabs').querySelectorAll<HTMLButtonElement>('button').forEach(b => b.classList.toggle('on', b.dataset.t === paintTab));
     const pb = $p('.store-paintbody');
     const top = pb.scrollTop;
     pb.replaceChildren();
     const grid = document.createElement('div');
     grid.className = 'store-grid';
-    if (paintTab === 'colors') {
-      const mk = (name: string, value: number | null, css: string) => {
-        const el = document.createElement('button');
-        el.className = 'store-item' + (st.color === value ? ' picked' : '');
-        const sw = document.createElement('span'); sw.className = 'store-swatch'; sw.style.background = css;
-        const lb = document.createElement('span'); lb.className = 'store-name'; lb.textContent = name;
-        el.append(sw, lb);
-        el.addEventListener('click', () => { shop.setStyle(value, st.flag); renderPaint(); });
-        grid.appendChild(el);
-      };
-      mk('الأصلي', null, '#254d72');
-      TANK_COLORS.forEach(([n, c]) => mk(n, c, '#' + c.toString(16).padStart(6, '0')));
-      pb.appendChild(grid);
-      const lab = document.createElement('label'); lab.className = 'store-custom';
-      lab.append('🎨 لون مخصص (أي لون تريده): ');
-      const inp = document.createElement('input'); inp.type = 'color';
-      inp.value = st.color == null ? '#254d72' : '#' + st.color.toString(16).padStart(6, '0');
-      inp.addEventListener('change', () => { shop.setStyle(parseInt(inp.value.slice(1), 16), shop.getStyle().flag); renderPaint(); });
-      lab.appendChild(inp); pb.appendChild(lab);
-    } else {
-      const mk = (name: string, code: string | null) => {
-        const el = document.createElement('button');
-        el.className = 'store-item' + (st.flag === code ? ' picked' : '');
-        const th = document.createElement('span'); th.className = 'store-thumb'; th.style.background = 'rgba(255,255,255,.08)';
-        const em = document.createElement('i'); em.textContent = code ? flagEmoji(code) : '🚫'; th.appendChild(em);
-        const lb = document.createElement('span'); lb.className = 'store-name'; lb.textContent = name;
-        el.append(th, lb);
-        el.addEventListener('click', () => { shop.setStyle(shop.getStyle().color, code); renderPaint(); });
-        grid.appendChild(el);
-      };
-      mk('بدون علم', null);
-      getFlags().forEach(f => mk(f.name, f.code));
-      pb.appendChild(grid);
-    }
+    const mk = (name: string, value: number | null, css: string) => {
+      const el = document.createElement('button');
+      el.className = 'store-item' + (st.color === value ? ' picked' : '');
+      const sw = document.createElement('span'); sw.className = 'store-swatch'; sw.style.background = css;
+      const lb = document.createElement('span'); lb.className = 'store-name'; lb.textContent = name;
+      el.append(sw, lb);
+      el.addEventListener('click', () => { shop.setStyle(value); renderPaint(); });
+      grid.appendChild(el);
+    };
+    mk('الأصلي', null, '#254d72');
+    TANK_COLORS.forEach(([n, c]) => mk(n, c, '#' + c.toString(16).padStart(6, '0')));
+    pb.appendChild(grid);
+    const lab = document.createElement('label'); lab.className = 'store-custom';
+    lab.append('🎨 لون مخصص (أي لون تريده): ');
+    const inp = document.createElement('input'); inp.type = 'color';
+    inp.value = st.color == null ? '#254d72' : '#' + st.color.toString(16).padStart(6, '0');
+    inp.addEventListener('change', () => { shop.setStyle(parseInt(inp.value.slice(1), 16)); renderPaint(); });
+    lab.appendChild(inp); pb.appendChild(lab);
     pb.scrollTop = top;
   };
 
@@ -323,8 +288,6 @@ export function initStore(onPick: (name: string) => void = () => {}, shop?: Wate
   $p('[data-store="tools"]').addEventListener('click', () => { show('tools'); renderTools(); });
   $p('[data-store="water"]').addEventListener('click', () => { show('water'); renderWater(); });
   $p('.store-paintbtn').addEventListener('click', () => { show('paint'); renderPaint(); });
-  $p('.store-painttabs').querySelectorAll<HTMLButtonElement>('button').forEach(b =>
-    b.addEventListener('click', () => { paintTab = b.dataset.t as 'colors' | 'flags'; renderPaint(); }));
   back.addEventListener('click', () => { if (view === 'paint') { show('water'); renderWater(); } else show('home'); });
   document.querySelector('#storeBtn')!.addEventListener('click', () => { panel.classList.remove('hidden'); show('home'); });
   $p('.store-close').addEventListener('click', () => panel.classList.add('hidden'));
