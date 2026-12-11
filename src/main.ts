@@ -5,7 +5,7 @@ import { createPlayer } from './player';
 import { loadGame, saveGame, type SaveData } from './systems/save';
 import { FarmSystems, type Crop } from './systems/farm';
 import { Lamps } from './systems/lamps';
-import { Atmosphere, WEATHER, WEATHER_ORDER, QUALITY_NAMES, QUALITY_ORDER, getQuality, setQuality, type WeatherMode } from './systems/weather';
+import { Atmosphere, QUALITY_NAMES, QUALITY_ORDER, getQuality, setQuality } from './systems/weather';
 import {
   CROPS, CROP_ORDER, type CropType, START_MONEY, TANK_CAPACITY, PUMP_LITRES_PER_SEC,
   PUMP_COST_PER_LITRE, DAY_SECONDS, HOUSE_NAMES, DRIP_COST, DRIP_TANK_FACTOR
@@ -71,7 +71,7 @@ function updateHud() {
   $('#water').textContent = `الماء: ${fmt(state.tank)} / ${fmt(TANK_CAPACITY)} لتر${state.pumpOn ? ' 🔌' : ''}`;
   const h = Math.floor(state.time * 24), m = Math.floor((state.time * 24 - h) * 60);
   $('#clock').textContent = `اليوم ${state.day} — ${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')} ${atm.icon} ${atm.tempC}°`;
-  document.querySelector<HTMLButtonElement>('[data-action="weather"]')!.textContent = `🌦 الطقس: ${atm.label}`;
+  $('#season').textContent = `${atm.season.icon} ${atm.season.name}`;
   document.querySelector<HTMLButtonElement>('[data-action="quality"]')!.textContent = `🎨 الرسوميات: ${QUALITY_NAMES[quality]}`;
   $('#inv').textContent = CROP_ORDER.map(t => `${CROPS[t].icon}${state.inventory[t]}`).join('  ');
   $('#house').textContent = `🏠 ${HOUSE_NAMES[world.houseLevel]}`;
@@ -211,7 +211,7 @@ function runPump(dt: number) {
 
 const actions: Record<string, () => void> = {
   door() { world.toggleDoor(); message(world.doorOpen ? 'انفتح الباب، تفضل.' : 'انسد الباب.'); },
-  seeds() { $('#weatherMenu').classList.add('hidden'); $('#seedBar').classList.toggle('hidden'); },
+  seeds() { $('#seedBar').classList.toggle('hidden'); },
   plant() {
     if (world.inside(player.position.x + player.facing.x * 1.5, player.position.z + player.facing.z * 1.5)) return message('ما تگدر تزرع داخل البيت.');
     const def = CROPS[state.selected];
@@ -223,11 +223,6 @@ const actions: Record<string, () => void> = {
     else message('هذا خارج حدود الأرض الزراعية.');
   },
   water: togglePump,
-  weather() {
-    $('#side').classList.add('hidden'); $('#seedBar').classList.add('hidden'); $('#moveMenu').classList.add('hidden');
-    $('#weatherMenu').classList.toggle('hidden');
-    message('اختر الطقس: تلقائي يتغير لوحده، أو ثبّت حالة معينة.');
-  },
   quality() {
     const next = QUALITY_ORDER[(QUALITY_ORDER.indexOf(quality) + 1) % QUALITY_ORDER.length];
     setQuality(next); save(false);
@@ -274,7 +269,7 @@ const actions: Record<string, () => void> = {
   move() {
     if (mv || pm) return message('أنت تنقل شيئاً الآن: ثبّته أو ألغِ.');
     if (player.sleeping) return message('قم من النوم أولاً.');
-    $('#side').classList.add('hidden'); $('#seedBar').classList.add('hidden'); $('#weatherMenu').classList.add('hidden');
+    $('#side').classList.add('hidden'); $('#seedBar').classList.add('hidden');
     $('#moveMenu').classList.toggle('hidden');
     message('اختر المبنى الذي تريد نقله.');
   },
@@ -348,13 +343,6 @@ document.querySelectorAll<HTMLButtonElement>('[data-action]').forEach(btn => {
   btn.addEventListener('click', () => { actions[btn.dataset.action!]?.(); updateHud(); });
 });
 
-document.querySelectorAll<HTMLButtonElement>('[data-weather]').forEach(b => b.addEventListener('click', () => {
-  const w = b.dataset.weather as WeatherMode;
-  atm.setMode(w); $('#weatherMenu').classList.add('hidden');
-  message(w === 'auto' ? 'الطقس: تلقائي، يتغير مع الوقت.' : `تم تثبيت الطقس: ${WEATHER[w].name}.`);
-  save(false); updateHud();
-}));
-
 // ---------- الحلقة الرئيسية ----------
 function tryMove(dx: number, dz: number) {
   const nx = player.position.x + dx, nz = player.position.z + dz;
@@ -362,6 +350,7 @@ function tryMove(dx: number, dz: number) {
   player.position.x = nx; player.position.z = nz;
 }
 let sleepReady = false;
+let lastSeason = '';
 let camR = 8.5, camPitch = 0.55;
 const clock = new THREE.Clock();
 let hudTimer = 0;
@@ -472,6 +461,10 @@ function animate() {
   state.time += dt / DAY_SECONDS;
   if (state.time >= 1) { state.time -= 1; state.day++; }
   atm.update(dt, state.time, state.day, player.position, inHouse);
+  if (atm.season.name !== lastSeason) {   // الموسم يتغير لوحده: صيف ↔ شتاء
+    if (lastSeason) message(atm.season.isWinter ? 'دخل فصل الشتاء ❄️ — الأجواء أبرد والنهار أقصر شوية.' : 'دخل فصل الصيف ☀️ — حر ونهار طويل.');
+    lastSeason = atm.season.name;
+  }
   lamps.update(dt, player.position, atm.lampK);
 
   updateMove();

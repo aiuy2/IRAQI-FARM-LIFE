@@ -1,11 +1,11 @@
 import * as THREE from 'three';
+import { SEASON_DAYS, DAY_FRAC_SUMMER, DAY_FRAC_WINTER } from '../config';
 
 // ============================================================
-//  الجو والطقس: ليل ونهار + شمس وقمر ونجوم + غيوم + ضباب + ثلج
+//  الجو والطقس: مواسم تلقائية (صيف/شتاء) + ليل ونهار + شمس وقمر ونجوم + غيوم + ضباب + ثلج خفيف (بالشتاء بس)
 // ============================================================
 
-export type WeatherType = 'clear' | 'cloudy' | 'fog' | 'snow1' | 'snow2' | 'snow3';
-export type WeatherMode = 'auto' | WeatherType;
+export type WeatherType = 'clear' | 'cloudy' | 'fog' | 'snow';
 export type Quality = 'low' | 'medium' | 'high';
 
 export interface WeatherDef {
@@ -22,11 +22,23 @@ export const WEATHER: Record<WeatherType, WeatherDef> = {
   clear:  { name: 'صافي',       icon: '☀️',  cloud: 0.06, fogNear: 60, fogFar: 175, snow: 0,    wind: 1.2, dark: 0,    temp: 0 },
   cloudy: { name: 'غائم',       icon: '☁️',  cloud: 0.62, fogNear: 45, fogFar: 145, snow: 0,    wind: 2.6, dark: 0.25, temp: -2 },
   fog:    { name: 'ضباب',       icon: '🌫️', cloud: 0.4,  fogNear: 3,  fogFar: 42,  snow: 0,    wind: 0.4, dark: 0.2,  temp: -3 },
-  snow1:  { name: 'ثلج خفيف',   icon: '🌨️', cloud: 0.78, fogNear: 35, fogFar: 120, snow: 0.33, wind: 1.6, dark: 0.3,  temp: -12 },
-  snow2:  { name: 'ثلج متوسط',  icon: '❄️',  cloud: 0.9,  fogNear: 18, fogFar: 80,  snow: 0.66, wind: 2.6, dark: 0.45, temp: -14 },
-  snow3:  { name: 'ثلج قوي',    icon: '🌬️', cloud: 1,    fogNear: 5,  fogFar: 46,  snow: 1,    wind: 6,   dark: 0.6,  temp: -17 }
+  snow:   { name: 'ثلج خفيف',   icon: '🌨️', cloud: 0.78, fogNear: 35, fogFar: 120, snow: 0.33, wind: 1.6, dark: 0.3,  temp: -8 }
 };
-export const WEATHER_ORDER: WeatherType[] = ['clear', 'cloudy', 'fog', 'snow1', 'snow2', 'snow3'];
+
+// ============================================================
+//  المواسم: تلقائية 100% (صيف ثم شتاء ثم صيف...) حسب رقم اليوم — اللاعب ما يختار شي
+// ============================================================
+export interface SeasonInfo { winter: number; isWinter: boolean; name: string; icon: string; dayFrac: number; }
+/** winter: 0 = صيف كامل ... 1 = شتاء كامل. الانتقال بين الموسمين تدريجي (حوالي يومين) حتى ما يصير قفز بالجو. */
+export function seasonAt(day: number, time: number): SeasonInfo {
+  const H = 0.2;                                   // نصف عرض الانتقال (بوحدة موسم)
+  const t = (day - 1 + time) / SEASON_DAYS;
+  let c = (((t + H) % 2) + 2) % 2;                 // 0..1 صيف، 1..2 شتاء (اليوم 1 يبدأ صيف كامل)
+  if (c < H) c += 2;
+  const winter = sstep(1 - H, 1 + H, c) * (1 - sstep(2 - H, 2 + H, c));
+  const isWinter = winter > 0.5;
+  return { winter, isWinter, name: isWinter ? 'شتاء' : 'صيف', icon: isWinter ? '❄️' : '☀️', dayFrac: lerp(DAY_FRAC_SUMMER, DAY_FRAC_WINTER, winter) };
+}
 
 export const QUALITY_NAMES: Record<Quality, string> = { low: 'خفيف', medium: 'متوسط', high: 'عالي' };
 export const QUALITY_ORDER: Quality[] = ['low', 'medium', 'high'];
@@ -39,14 +51,18 @@ export function setQuality(q: Quality) { try { localStorage.setItem(QKEY, q); } 
 
 export type WeatherSave = { mode: string; cur: string; snow: number };
 
-// الانتقالات الطبيعية بين الأحوال (احتمالات)
-const NEXT: Record<WeatherType, [WeatherType, number][]> = {
+// الانتقالات الطبيعية بين الأحوال (احتمالات) — صيف: صافي/غائم بس. شتاء: صافي/غائم/ضباب/ثلج خفيف
+const NEXT_SUMMER: Record<WeatherType, [WeatherType, number][]> = {
+  clear:  [['clear', 0.5], ['cloudy', 0.5]],
+  cloudy: [['clear', 0.7], ['cloudy', 0.3]],
+  fog:    [['clear', 0.6], ['cloudy', 0.4]],
+  snow:   [['cloudy', 0.7], ['clear', 0.3]]
+};
+const NEXT_WINTER: Record<WeatherType, [WeatherType, number][]> = {
   clear:  [['clear', 0.2], ['cloudy', 0.55], ['fog', 0.25]],
-  cloudy: [['clear', 0.35], ['cloudy', 0.15], ['snow1', 0.4], ['fog', 0.1]],
-  fog:    [['clear', 0.5], ['cloudy', 0.4], ['snow1', 0.1]],
-  snow1:  [['snow2', 0.4], ['cloudy', 0.4], ['clear', 0.2]],
-  snow2:  [['snow3', 0.35], ['snow1', 0.4], ['cloudy', 0.25]],
-  snow3:  [['snow2', 0.6], ['snow1', 0.4]]
+  cloudy: [['clear', 0.35], ['cloudy', 0.15], ['snow', 0.4], ['fog', 0.1]],
+  fog:    [['clear', 0.5], ['cloudy', 0.4], ['snow', 0.1]],
+  snow:   [['cloudy', 0.5], ['clear', 0.3], ['snow', 0.2]]
 };
 
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
@@ -225,7 +241,6 @@ const C = {
 };
 
 export class Atmosphere {
-  mode: WeatherMode = 'auto';
   cur: WeatherType = 'clear';
   tempC = 10;
   lampK = 0;   // 0..1 مستوى الظلمة اللي تشغّل أعمدة الإنارة (ليل / ضباب / ثلج قوي)
@@ -233,6 +248,7 @@ export class Atmosphere {
 
   private p = { cloud: 0.06, fogNear: 60, fogFar: 175, snow: 0, wind: 1.2, dark: 0, temp: 0 };
   private nextChange = 80;
+  season: SeasonInfo = seasonAt(1, 0.3);
   private snowCover = 0;
   private clockT = 0;
   private scanT = 0;
@@ -392,26 +408,25 @@ float snN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     });
   }
 
-  // ---------- التحكم بالطقس ----------
-  setMode(m: WeatherMode) {
-    this.mode = m;
-    if (m === 'auto') this.nextChange = 45; else this.cur = m;
-  }
-  get label() { return this.mode === 'auto' ? `تلقائي (${WEATHER[this.cur].name})` : WEATHER[this.cur].name; }
+  // ---------- الطقس تلقائي بالكامل (حسب الموسم) ----------
+  get label() { return WEATHER[this.cur].name; }
 
-  serialize(): WeatherSave { return { mode: this.mode, cur: this.cur, snow: Math.round(this.snowCover * 1000) / 1000 }; }
+  serialize(): WeatherSave { return { mode: 'auto', cur: this.cur, snow: Math.round(this.snowCover * 1000) / 1000 }; }
   restore(d?: Partial<WeatherSave>) {
     if (!d) return;
-    if (d.cur && d.cur in WEATHER) this.cur = d.cur as WeatherType;
-    this.mode = d.mode === 'auto' || (d.mode && d.mode in WEATHER) ? (d.mode as WeatherMode) : 'auto';
-    if (this.mode !== 'auto') this.cur = this.mode;
+    // حفظ قديم: الثلج المتوسط والقوي انحذفوا، صاروا ثلج خفيف
+    const cur = d.cur === 'snow1' || d.cur === 'snow2' || d.cur === 'snow3' ? 'snow' : d.cur;
+    if (cur && cur in WEATHER) this.cur = cur as WeatherType;
     if (typeof d.snow === 'number') this.snowCover = clamp(d.snow, 0, 1);
     const t = WEATHER[this.cur];
     Object.assign(this.p, { cloud: t.cloud, fogNear: t.fogNear, fogFar: t.fogFar, snow: t.snow, wind: t.wind, dark: t.dark, temp: t.temp });
   }
 
   private pickNext(time: number): WeatherType {
-    const opts = NEXT[this.cur].map(([w, pr]) => [w, w === 'fog' && time > 0.18 && time < 0.36 ? pr + 0.35 : pr] as [WeatherType, number]);
+    const table = this.season.isWinter ? NEXT_WINTER : NEXT_SUMMER;
+    const sunrise = 0.5 - this.season.dayFrac / 2;      // وقت الشروق (من اليوم): الضباب أكثر وگت الفجر
+    const dawn = time > sunrise - 0.03 && time < sunrise + 0.12;
+    const opts = table[this.cur].map(([w, pr]) => [w, w === 'fog' && dawn ? pr + 0.35 : pr] as [WeatherType, number]);
     let sum = 0; for (const o of opts) sum += o[1];
     let r = Math.random() * sum;
     for (const [w, pr] of opts) { r -= pr; if (r <= 0) return w; }
@@ -422,24 +437,30 @@ float snN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   update(dt: number, time: number, day: number, player: THREE.Vector3, indoors: boolean) {
     this.clockT += dt;
 
+    // 0) الموسم (تلقائي) + مقياس الوقت الشمسي: النهار أطول من الليل بكل المواسم
+    const season = this.season = seasonAt(day, time);
+    const dayFrac = season.dayFrac;
+    const off = Math.sin(Math.PI * (dayFrac - 0.5));   // يرفع مسار الشمس: يطوّل النهار ويقصّر الليل
+    const solar = (time - 0.25) * Math.PI * 2;          // زاوية الساعة (0.25 = الساعة 06:00)
+
     // 1) الطقس التلقائي والانتقال الناعم
-    if (this.mode === 'auto') {
-      this.nextChange -= dt;
-      if (this.nextChange <= 0) { this.cur = this.pickNext(time); this.nextChange = 70 + Math.random() * 130; }
-    }
+    // ثلج وضباب بالشتاء بس: إذا دخل الصيف والطقس ثلج/ضباب نحوله لغائم
+    if (!season.isWinter && (this.cur === 'snow' || this.cur === 'fog')) this.cur = 'cloudy';
+    this.nextChange -= dt;
+    if (this.nextChange <= 0) { this.cur = this.pickNext(time); this.nextChange = 70 + Math.random() * 130; }
     const t = WEATHER[this.cur], p = this.p;
     const k = Math.min(1, dt * 0.12), ks = Math.min(1, dt * 0.18);
     p.cloud += (t.cloud - p.cloud) * k; p.fogNear += (t.fogNear - p.fogNear) * k; p.fogFar += (t.fogFar - p.fogFar) * k;
     p.snow += (t.snow - p.snow) * ks; p.wind += (t.wind - p.wind) * k; p.dark += (t.dark - p.dark) * k; p.temp += (t.temp - p.temp) * k;
 
     // 2) الشمس والقمر
-    const a = (time - 0.25) * Math.PI * 2;
-    this.sunDir.set(Math.cos(a), Math.sin(a), -0.3).normalize();
+    const a = solar;
+    this.sunDir.set(Math.cos(a), (Math.sin(a) + off) / (1 + off), -0.3).normalize();
     const sunY = this.sunDir.y;
     const ph = ((0.5 + (day - 1 + time) / 29.53) % 1) * Math.PI * 2;   // 0 محاق ... π بدر
     const illum = (1 - Math.cos(ph)) / 2;
     const ma = a + ph;
-    this.moonDir.set(Math.cos(ma), Math.sin(ma), -0.3).normalize();
+    this.moonDir.set(Math.cos(ma), (Math.sin(ma) + off * Math.cos(ph)) / (1 + off), -0.3).normalize();
     const moonY = this.moonDir.y;
 
     const cover = p.cloud, dark = p.dark;
@@ -544,12 +565,13 @@ float snN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
       const cap = 0.45 + 0.55 * p.snow;
       if (this.snowCover < cap) this.snowCover = Math.min(cap, this.snowCover + dt * 0.012 * p.snow);
     } else {
-      this.snowCover = Math.max(0, this.snowCover - dt * (0.002 + 0.006 * dayK * (1 - cover * 0.7)));
+      this.snowCover = Math.max(0, this.snowCover - dt * (0.002 + 0.006 * dayK * (1 - cover * 0.7) + (season.isWinter ? 0 : 0.02)));   // بالصيف يذوب بسرعة
     }
     this.snowU.value = this.snowCover;
 
     // 8) للواجهة: الحرارة والأيقونة
-    this.tempC = Math.round(lerp(2, 12, dayK) + p.temp);
+    const w = season.winter;
+    this.tempC = Math.round(lerp(lerp(29, 4, w), lerp(41, 16, w), dayK) + p.temp);   // صيف حار / شتاء بارد
     if (this.cur === 'clear') {
       if (sunY < -0.05) this.icon = illum > 0.85 ? '🌕' : illum > 0.55 ? (ph < Math.PI ? '🌔' : '🌖') : illum > 0.3 ? (ph < Math.PI ? '🌓' : '🌗') : illum > 0.12 ? (ph < Math.PI ? '🌒' : '🌘') : '🌑';
       else this.icon = twi > 0.6 ? '🌅' : '☀️';
