@@ -614,6 +614,8 @@ export function createWorld(scene: THREE.Scene) {
       return houseLevel >= 1 && moving !== 'house' && !playerInside && y > 3.0 && y < 3.6 &&
         Math.abs(x - HOUSE_POS.x) < 4.3 + r && Math.abs(z - HOUSE_POS.z) < 3.3 + r;
     },
+    /** هل النقطة فوق رصيف؟ */
+    onPaver(x: number, z: number) { return onPaver(x, z); },
     /** تحديث خلايا الأرصفة حتى يختفي العشب من فوقها */
     setPaverCells(cells: [number, number][]) {
       paverCells = new Set(cells.map(([x, z]) => cellKey(x, z)));

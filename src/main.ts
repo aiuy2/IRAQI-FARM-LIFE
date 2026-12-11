@@ -91,6 +91,10 @@ atm.scan();
 const $ = (id: string) => document.querySelector<HTMLElement>(id)!;
 const fmt = (n: number) => Math.round(n).toLocaleString('en-US');
 function message(text: string) { $('#message').textContent = text; }
+/** مدى ظهور اسم النبتة وزر التعديل: ما يطلع وانت ماشي على الرصيف، فقط لمن تنزل منه وتقرّب من النبتة */
+const PLANT_REACH = 2.0;
+function plantReach() { return world.onPaver(player.position.x, player.position.z) ? 0 : PLANT_REACH; }
+
 function updateHud() {
   $('#money').textContent = `الرصيد: ${fmt(state.money)} د.ع`;
   $('#water').textContent = `الماء: ${fmt(state.tank)} / ${fmt(tankCap())} لتر${state.pumpOn ? ' 🔌' : ''}`;
@@ -112,13 +116,13 @@ function updateHud() {
     b.classList.toggle('selected', b.dataset.crop === state.selected));
   $('#seedBtn').textContent = CROPS[state.selected].icon;
   const free = $('#plantMenu').classList.contains('hidden') && $('#moveBar').classList.contains('hidden') && $('#store').classList.contains('hidden') && !player.sleeping && !pe;
-  $('#editBtn').classList.toggle('hidden', !(free && farm.nearestCrop(player.position, 3.5)));
+  $('#editBtn').classList.toggle('hidden', !(free && farm.nearestCrop(player.position, plantReach())));
   const pd = state.paverSel ? PAVER_BY_ID[state.paverSel] : null;
   $('#paverBar').classList.toggle('hidden', !(pd && free));
   if (pd) $('#paverMore').textContent = `🧱 قطعة ثانية: ${pd.name} (${fmt(pd.price)})`;
   const doorBtn = $('#doorBtn');
   doorBtn.classList.add('hidden'); // الباب أوتوماتيكي
-  const n = farm.nearest(player.position, 3.5);
+  const n = farm.nearest(player.position, plantReach());
   $('#hint').textContent = n
     ? CROPS[n.type].decor ? `${CROPS[n.type].icon} ${CROPS[n.type].name} · للزينة 🌸` : `${CROPS[n.type].icon} ${n.fruit >= 1 ? 'ناضج — اضغط حصاد' : n.growth < 1 ? `نمو ${Math.round(n.growth * 100)}%` : `الثمر ${Math.round(n.fruit * 100)}%`} · ماء ${Math.round(n.water * 100)}%${n.water < 0.12 ? ' ⚠ عطشان' : ''}`
     : '';
@@ -541,7 +545,7 @@ function onCanvasTap(cx: number, cy: number) {
   openPlantMenu(c); updateHud();
 }
 $('#editBtn').addEventListener('click', () => {
-  const c = farm.nearestCrop(player.position, 3.5);
+  const c = farm.nearestCrop(player.position, plantReach());
   if (c) openPlantMenu(c);
 });
 $('#plantMenu').querySelectorAll<HTMLButtonElement>('[data-pm]').forEach(b => b.addEventListener('click', () => {
