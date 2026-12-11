@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { SEASON_DAYS, DAY_FRAC_SUMMER, DAY_FRAC_WINTER } from '../config';
+import { HOUSE_POS } from '../world';
 
 // ============================================================
 //  الجو والطقس: مواسم تلقائية (صيف/شتاء) + ليل ونهار + شمس وقمر ونجوم + غيوم + ضباب + ثلج خفيف (بالشتاء بس)
@@ -245,6 +246,7 @@ export class Atmosphere {
   tempC = 10;
   lampK = 0;   // 0..1 مستوى الظلمة اللي تشغّل أعمدة الإنارة (ليل / ضباب / ثلج قوي)
   icon = '☀️';
+  houseLevel = 0;   // يحدّثه main.ts كل فريم: 0 = ماكو بيت. نستخدمه حتى ما يتراكم الثلج على أرضية البيت من داخل
 
   private p = { cloud: 0.06, fogNear: 60, fogFar: 175, snow: 0, wind: 1.2, dark: 0, temp: 0 };
   private nextChange = 80;
@@ -262,6 +264,7 @@ export class Atmosphere {
   private tc = new THREE.Color(); private tc2 = new THREE.Color();
 
   private snowU = { value: 0 };
+  private houseU = { value: new THREE.Vector4(1, -1, 1, -1) };   // حدود داخل البيت (minX, maxX, minZ, maxZ) — فاضي إذا ماكو بيت
   private skyMat: THREE.ShaderMaterial; private dome: THREE.Mesh;
   private sunGlow: THREE.Sprite; private sunCore: THREE.Sprite;
   private moon: THREE.Mesh; private moonMat: THREE.ShaderMaterial;
@@ -370,12 +373,13 @@ export class Atmosphere {
     sm.userData.snowPatched = true;
     sm.onBeforeCompile = (shader: any) => {
       shader.uniforms.uSnow = this.snowU;
+      shader.uniforms.uHouse = this.houseU;
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', '#include <common>\nvarying vec3 vSnN;\nvarying vec3 vSnP;')
         .replace('#include <begin_vertex>', '#include <begin_vertex>\n  vSnN = normalize(mat3(modelMatrix) * objectNormal);\n  vSnP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <common>', `#include <common>
-uniform float uSnow; varying vec3 vSnN; varying vec3 vSnP;
+uniform float uSnow; uniform vec4 uHouse; varying vec3 vSnN; varying vec3 vSnP;
 float snH(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float snN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(snH(i), snH(i + vec2(1.0, 0.0)), f.x), mix(snH(i + vec2(0.0, 1.0)), snH(i + vec2(1.0, 1.0)), f.x), f.y); }`)
@@ -384,6 +388,9 @@ float snN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     float sUp = smoothstep(0.30, 0.80, normalize(vSnN).y);
     float sn = snN(vSnP.xz * 0.55) * 0.6 + snN(vSnP.xz * 2.3) * 0.4;
     float cov = clamp((uSnow * 1.55 + sn - 1.0) * 5.0, 0.0, 1.0) * sUp;
+    // داخل البيت (تحت السقف) ماكو ثلج أبداً
+    float inRoom = step(uHouse.x, vSnP.x) * step(vSnP.x, uHouse.y) * step(uHouse.z, vSnP.z) * step(vSnP.z, uHouse.w) * step(vSnP.y, 2.9);
+    cov *= 1.0 - inRoom;
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.80, 0.84, 0.92), cov * 0.94);
   }`);
     };
@@ -568,6 +575,10 @@ float snN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
       this.snowCover = Math.max(0, this.snowCover - dt * (0.002 + 0.006 * dayK * (1 - cover * 0.7) + (season.isWinter ? 0 : 0.02)));   // بالصيف يذوب بسرعة
     }
     this.snowU.value = this.snowCover;
+    if (this.houseLevel >= 1) {
+      const hx = HOUSE_POS.x, hz = HOUSE_POS.z;
+      this.houseU.value.set(hx - 4.2, hx + (this.houseLevel >= 2 ? 9.2 : 4.2), hz - 3.2, hz + 3.2);
+    } else this.houseU.value.set(1, -1, 1, -1);
 
     // 8) للواجهة: الحرارة والأيقونة
     const w = season.winter;

@@ -764,6 +764,7 @@ function animate() {
   // الوقت والإضاءة
   state.time += dt / DAY_SECONDS;
   if (state.time >= 1) { state.time -= 1; state.day++; }
+  atm.houseLevel = world.houseLevel;
   atm.update(dt, state.time, state.day, player.position, inHouse);
   if (atm.season.name !== lastSeason) {   // الموسم يتغير لوحده: صيف ↔ شتاء
     if (lastSeason) message(atm.season.isWinter ? 'دخل فصل الشتاء ❄️ — الأجواء أبرد والنهار أقصر شوية.' : 'دخل فصل الصيف ☀️ — حر ونهار طويل.');
