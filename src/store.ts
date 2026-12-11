@@ -2,6 +2,7 @@
 // كل صنف: [الاسم, الإيموجي, لون الخلفية, فلتر لون اختياري, مسار صورة اختياري]
 // إذا تريد صورة حقيقية بدل الإيموجي: حط الصورة بمجلد public/store/ وكتب مسارها
 // مثال: ['نخيل البرحي', '🌴', '#c98b3a', '', '/store/barhi.png']
+import { CROPS, CROP_BY_NAME } from './config';
 type Item = [name: string, emoji: string, bg: string, filter?: string, img?: string];
 interface Section { title?: string; items: Item[] }
 interface Category { id: string; icon: string; name: string; sections: Section[] }
@@ -93,10 +94,15 @@ const CATEGORIES: Category[] = [
   ] }
 ];
 
-function card(it: Item, onPick: (name: string) => void): HTMLElement {
+const fmtN = (n: number) => Math.round(n).toLocaleString('en-US');
+const defOf = (it: Item) => { const id = CROP_BY_NAME[it[0]]; return id ? CROPS[id] : undefined; };
+// ترتيب من الأرخص للأغلى (الأصناف اللي ما إلها سعر تبقى بآخر القائمة بنفس ترتيبها)
+const byPrice = (items: Item[]) => [...items].sort((a, b) => (defOf(a)?.seedCost ?? Infinity) - (defOf(b)?.seedCost ?? Infinity));
+
+function card(it: Item, onPick: (name: string) => void, picked = false): HTMLElement {
   const [name, emoji, bg, filter, img] = it;
   const el = document.createElement('button');
-  el.className = 'store-item';
+  el.className = 'store-item' + (picked ? ' picked' : '');
   const thumb = document.createElement('span');
   thumb.className = 'store-thumb';
   thumb.style.background = `radial-gradient(circle at 35% 30%, #ffffff55, ${bg})`;
@@ -114,6 +120,8 @@ function card(it: Item, onPick: (name: string) => void): HTMLElement {
   label.className = 'store-name';
   label.textContent = name;
   el.append(thumb, label);
+  const d = defOf(it);
+  if (d) { const pr = document.createElement('small'); pr.className = 'store-price'; pr.textContent = `${fmtN(d.seedCost)} د.ع`; el.appendChild(pr); }
   el.addEventListener('click', () => onPick(name));
   return el;
 }
@@ -156,7 +164,7 @@ const TANK_COLORS: [string, number][] = [
   ['كحلي', 0x14284b], ['بنفسجي', 0x6a1b9a], ['لافندر', 0xb39ddb], ['بني', 0x6d4c41], ['بيج', 0xd7c4a3], ['خوخي', 0xffab91],
   ['أبيض', 0xf2f2f2], ['فضي', 0xb0b7bd], ['رمادي', 0x757575], ['أسود', 0x1c1c1c]
 ];
-export function initStore(onPick: (name: string) => void = () => {}, shop?: WaterShop) {
+export function initStore(onPick: (name: string) => void = () => {}, shop?: WaterShop, getSelected: () => string = () => '') {
   const panel = document.querySelector<HTMLElement>('#store')!;
   const $p = (s: string) => panel.querySelector<HTMLElement>(s)!;
   const home = $p('.store-home'), plantView = $p('.store-plant'), toolsView = $p('.store-tools'), waterView = $p('.store-water'), paintView = $p('.store-paint');
@@ -183,7 +191,7 @@ export function initStore(onPick: (name: string) => void = () => {}, shop?: Wate
       if (s.title) { const h = document.createElement('h3'); h.textContent = s.title; body.appendChild(h); }
       const grid = document.createElement('div');
       grid.className = 'store-grid';
-      s.items.forEach(it => grid.appendChild(card(it, onPick)));
+      byPrice(s.items).forEach(it => grid.appendChild(card(it, onPick, CROP_BY_NAME[it[0]] === getSelected())));
       body.appendChild(grid);
     }
     body.scrollTop = 0;
@@ -291,4 +299,12 @@ export function initStore(onPick: (name: string) => void = () => {}, shop?: Wate
   back.addEventListener('click', () => { if (view === 'paint') { show('water'); renderWater(); } else show('home'); });
   document.querySelector('#storeBtn')!.addEventListener('click', () => { panel.classList.remove('hidden'); show('home'); });
   $p('.store-close').addEventListener('click', () => panel.classList.add('hidden'));
+  /** فتح قائمة الزراعة مباشرة (زر البذور) على قسم الصنف المختار حالياً */
+  const openPlant = () => {
+    const sel = getSelected();
+    const cat = CATEGORIES.find(c => c.sections.some(sec => sec.items.some(it => CROP_BY_NAME[it[0]] === sel)));
+    if (cat) current = cat.id;
+    panel.classList.remove('hidden'); show('plant'); renderPlant();
+  };
+  return { openPlant };
 }

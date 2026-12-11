@@ -8,7 +8,7 @@ import { Lamps } from './systems/lamps';
 import { initStore, type ShopRow } from './store';
 import { Atmosphere, QUALITY_NAMES, QUALITY_ORDER, getQuality, setQuality } from './systems/weather';
 import {
-  CROPS, CROP_ORDER, type CropType, START_MONEY, TANK_TIERS, PUMP_TIERS,
+  CROPS, CROP_ORDER, CROP_BY_NAME, type CropType, START_MONEY, TANK_TIERS, PUMP_TIERS,
   PUMP_COST_PER_LITRE, DAY_SECONDS, HOUSE_NAMES, DRIP_COST, DRIP_TANK_FACTOR
 } from './config';
 
@@ -54,7 +54,7 @@ const state = {
   time: saved.time ?? 0.3,
   day: saved.day ?? 1,
   selected: 'tomato' as CropType,
-  inventory: { tomato: 0, cucumber: 0, eggplant: 0, palm: 0, ...(saved.inventory ?? {}) } as Record<CropType, number>
+  inventory: { ...Object.fromEntries(CROP_ORDER.map(t => [t, 0])), ...Object.fromEntries(Object.entries(saved.inventory ?? {}).filter(([k, v]) => CROPS[k] && Number.isFinite(v))) } as Record<CropType, number>
 };
 const tankCap = () => TANK_TIERS[state.tankLevel].cap;
 world.setHouseLevel(saved.houseLevel ?? (saved.houseBuilt ? 1 : 0));
@@ -82,7 +82,8 @@ function updateHud() {
   $('#clock').textContent = `اليوم ${state.day} — ${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')} ${atm.icon} ${atm.tempC}°`;
   $('#season').textContent = `${atm.season.icon} ${atm.season.name}`;
   document.querySelector<HTMLButtonElement>('[data-action="quality"]')!.textContent = `🎨 الرسوميات: ${QUALITY_NAMES[quality]}`;
-  $('#inv').textContent = CROP_ORDER.map(t => `${CROPS[t].icon}${state.inventory[t]}`).join('  ');
+  const sumKind = (k: string) => CROP_ORDER.reduce((n, t) => n + (CROPS[t].kind === k ? state.inventory[t] : 0), 0);
+  $('#inv').textContent = `🍅${state.inventory.tomato}  🥒${state.inventory.cucumber}  🍆${state.inventory.eggplant}  🌴${sumKind('palm')}  🍊${sumKind('citrus')}  🌹${sumKind('rose')}`;
   $('#house').textContent = `🏠 ${HOUSE_NAMES[world.houseLevel]}`;
   const buildBtn = document.querySelector<HTMLButtonElement>('[data-action="build"]')!;
   const cost = world.nextHouseCost();
@@ -140,13 +141,14 @@ const waterShop = {
     message(`تم شراء ${p.name} ✅ (${fmt(p.lps)} لتر بالثانية).`);
   }
 };
-initStore(name => message(`المتجر: ${name}`), waterShop);
+const plantStore = initStore(name => {
+  const id = CROP_BY_NAME[name];
+  if (!id) return message(`المتجر: ${name}`);
+  state.selected = id; $('#store').classList.add('hidden');
+  message(`اخترت ${CROPS[id].name} — سعر الشتلة ${fmt(CROPS[id].seedCost)} د.ع. وقف بالمكان اللي تريده واضغط «زراعة».`);
+  updateHud();
+}, waterShop, () => state.selected);
 $('#menuToggle').addEventListener('click', () => $('#side').classList.toggle('hidden'));
-CROP_ORDER.forEach(t => {
-  const b = document.querySelector<HTMLButtonElement>(`[data-crop="${t}"]`)!;
-  b.textContent = `${CROPS[t].icon} ${CROPS[t].name} ${fmt(CROPS[t].seedCost)}`;
-  b.addEventListener('click', () => { state.selected = t; $('#seedBar').classList.add('hidden'); message(`اخترت زراعة ${CROPS[t].name}.`); updateHud(); });
-});
 
 // ---------- الحفظ ----------
 function collect(): SaveData {
@@ -262,7 +264,7 @@ function runPump(dt: number) {
 
 const actions: Record<string, () => void> = {
   door() { world.toggleDoor(); message(world.doorOpen ? 'انفتح الباب، تفضل.' : 'انسد الباب.'); },
-  seeds() { $('#seedBar').classList.toggle('hidden'); },
+  seeds() { plantStore.openPlant(); },
   plant() {
     if (world.inside(player.position.x + player.facing.x * 1.5, player.position.z + player.facing.z * 1.5)) return message('ما تگدر تزرع داخل البيت.');
     const def = CROPS[state.selected];

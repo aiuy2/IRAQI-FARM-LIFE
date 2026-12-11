@@ -8,6 +8,12 @@ const PLANT_REACH = 1.6;  // مسافة الزراعة أمام اللاعب
 const DRIP_LPS = 2.5;    // لتر/ثانية لكل نخلة بالتنقيط
 const LIMIT = 43.6;   // حتى الحائط (وجهه الداخلي عند 44.75)
 
+const isPalm = (t: CropType) => CROPS[t].kind === 'palm';
+const colorMats = new Map<number, THREE.MeshStandardMaterial>();
+const colorMat = (c: number) => { let m = colorMats.get(c); if (!m) { m = new THREE.MeshStandardMaterial({ color: c, roughness: 0.8 }); colorMats.set(c, m); } return m; };
+// المسافة المطلوبة بين نبتتين
+const spacing = (a: CropType, b: CropType) => (isPalm(a) && isPalm(b)) ? PALM_SPACING - 0.05 : (CROPS[a].kind === 'citrus' || CROPS[b].kind === 'citrus') ? 2.2 : 1.5;
+
 const M = (color: number) => new THREE.MeshStandardMaterial({ color, roughness: 1 });
 const mat = {
   leaf: M(0x3b873f), dry: M(0x9b8a4a), soil: M(0x5a4630),
@@ -25,6 +31,9 @@ const geo = {
   cuc: new THREE.CapsuleGeometry(0.09, 0.4, 3, 6),
   egg: new THREE.SphereGeometry(0.2, 8, 6),
   trunk: new THREE.CylinderGeometry(0.12, 0.2, 1.8, 7),
+  ctrunk: new THREE.CylinderGeometry(0.1, 0.16, 1.1, 7),
+  canopy: new THREE.SphereGeometry(0.85, 10, 8),
+  bloom: new THREE.SphereGeometry(0.13, 8, 6),
   frond: new THREE.ConeGeometry(0.16, 1.5, 4),
   dates: new THREE.SphereGeometry(0.22, 8, 6),
   basinFloor: new THREE.CylinderGeometry(1.3, 1.35, 0.12, 18),
@@ -49,10 +58,11 @@ function buildCrop(type: CropType) {
   const body = new THREE.Group();
   const fruits = new THREE.Group();
   const leaves: THREE.Mesh[] = [];
-  const isPalm = type === 'palm';
-  const mound = new THREE.Mesh(isPalm ? geo.basinFloor : geo.mound, mat.soil); mound.position.y = isPalm ? 0.06 : 0.09; group.add(mound);
+  const def = CROPS[type], palmType = def.kind === 'palm';
+  const fruitMat = def.color !== undefined ? colorMat(def.color) : undefined;
+  const mound = new THREE.Mesh(palmType ? geo.basinFloor : geo.mound, mat.soil); mound.position.y = palmType ? 0.06 : 0.09; group.add(mound);
   let pool: THREE.Mesh | undefined; let drops: THREE.Mesh[] | undefined;
-  if (isPalm) {
+  if (palmType) {
     // حوض النخلة: حافة ترابية دائرية + ماء يتجمع داخله + قطرات التنقيط
     const berm = new THREE.Mesh(geo.berm, mat.berm); berm.rotation.x = Math.PI / 2; berm.position.y = 0.13; berm.scale.set(1, 1, 0.8); group.add(berm);
     pool = new THREE.Mesh(geo.pool, mat.pool); pool.rotation.x = -Math.PI / 2; pool.position.y = 0.14; pool.visible = false; group.add(pool);
@@ -62,17 +72,31 @@ function buildCrop(type: CropType) {
     const mesh = new THREE.Mesh(g, m); mesh.position.set(x, y, z); body.add(mesh); leaves.push(mesh); return mesh;
   };
   const addFruit = (g: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number, rx = 0, rz = 0) => {
-    const mesh = new THREE.Mesh(g, m); mesh.position.set(x, y, z); mesh.rotation.set(rx, 0, rz); fruits.add(mesh);
+    const mesh = new THREE.Mesh(g, m); mesh.position.set(x, y, z); mesh.rotation.set(rx, 0, rz); fruits.add(mesh); return mesh;
   };
 
-  if (type === 'palm') {
+  if (palmType) {
     const trunk = new THREE.Mesh(geo.trunk, mat.trunk); trunk.position.y = 0.9; body.add(trunk);
     for (let j = 0; j < 7; j++) {
       const a = (j / 7) * Math.PI * 2;
       const f = addLeaf(geo.frond, mat.palmLeaf, Math.cos(a) * 0.5, 1.9, Math.sin(a) * 0.5);
       f.rotation.set(Math.sin(a) * 1.1, 0, -Math.cos(a) * 1.1); f.scale.set(1.4, 1, 0.4);
     }
-    addFruit(geo.dates, mat.date, 0.3, 1.65, 0.1); addFruit(geo.dates, mat.date, -0.25, 1.6, -0.2); addFruit(geo.dates, mat.date, 0, 1.55, 0.3);
+    const dm = fruitMat ?? mat.date;
+    addFruit(geo.dates, dm, 0.3, 1.65, 0.1); addFruit(geo.dates, dm, -0.25, 1.6, -0.2); addFruit(geo.dates, dm, 0, 1.55, 0.3);
+  } else if (def.kind === 'citrus') {
+    // شجرة حمضيات: جذع قصير + تاج أخضر مدوّر + ثمار بلون الصنف
+    const trunk = new THREE.Mesh(geo.ctrunk, mat.trunk); trunk.position.y = 0.55; body.add(trunk);
+    addLeaf(geo.canopy, mat.leaf, 0, 1.55, 0).scale.set(1, 0.85, 1);
+    for (let i = 0; i < 8; i++) {
+      const a = i * 0.85, f = addFruit(geo.fruit, fruitMat!, Math.cos(a) * 0.72, 1.2 + (i % 3) * 0.3, Math.sin(a) * 0.72);
+      f.scale.setScalar(def.fruitScale ?? 1);
+    }
+  } else if (def.kind === 'rose') {
+    // شجيرة ورد: ساق + شجيرة واطية + زهور بلون الصنف
+    const stem = new THREE.Mesh(geo.stem, mat.stem); stem.position.y = 0.4; body.add(stem);
+    addLeaf(geo.bush, mat.leaf, 0, 0.8, 0).scale.set(0.95, 0.7, 0.95);
+    for (let i = 0; i < 6; i++) { const a = i * 1.05; addFruit(geo.bloom, fruitMat!, Math.cos(a) * 0.42, 0.85 + (i % 2) * 0.25, Math.sin(a) * 0.42); }
   } else {
     const stem = new THREE.Mesh(geo.stem, mat.stem); stem.position.y = 0.4; body.add(stem);
     addLeaf(geo.bush, mat.leaf, 0, 0.9, 0).scale.set(1, type === 'cucumber' ? 0.6 : 0.9, 1);
@@ -96,14 +120,14 @@ export class FarmSystems {
   constructor(private scene: THREE.Scene, private world: World) { scene.add(this.pipes); }
 
   setDrip(on: boolean) { this.dripOn = on; }
-  get palmCount() { return this.crops.reduce((n, c) => n + (c.type === 'palm' ? 1 : 0), 0); }
+  get palmCount() { return this.crops.reduce((n, c) => n + (isPalm(c.type) ? 1 : 0), 0); }
 
   /** ري بالتنقيط: كل النخيل المربوطة بالخط تاخذ ماء من الخزان ببطء. يرجع اللترات المستهلكة */
   drip(dt: number, available: number) {
     let used = 0;
     for (const c of this.crops) {
-      if (c.type !== 'palm' || c.water >= 0.99) continue;
-      const def = CROPS.palm;
+      if (!isPalm(c.type) || c.water >= 0.99) continue;
+      const def = CROPS[c.type];
       const give = Math.min(DRIP_LPS * dt, (1 - c.water) * def.litres, available - used);
       if (give <= 0) break;
       c.water = Math.min(1, c.water + give / def.litres); used += give;
@@ -115,7 +139,7 @@ export class FarmSystems {
   private rebuildPipes() {
     this.pipesDirty = false;
     for (const o of [...this.pipes.children]) this.pipes.remove(o);
-    const palms = this.crops.filter(c => c.type === 'palm');
+    const palms = this.crops.filter(c => isPalm(c.type));
     if (!palms.length) return;
     const TOL = 0.45, MAXD = 4.6;
     const parent = palms.map((_, i) => i);
@@ -188,11 +212,11 @@ export class FarmSystems {
     let x = clampL(pos.x + facing.x * PLANT_REACH);
     let z = clampL(pos.z + facing.z * PLANT_REACH);
 
-    if (type === 'palm') {
+    if (isPalm(type)) {
       // ابحث عن أقرب نخلة قريبة حتى نكمّل الصف
       let ref: Crop | null = null, bd = 3.6;
       for (const c of this.crops) {
-        if (c.type !== 'palm') continue;
+        if (!isPalm(c.type)) continue;
         const d = Math.hypot(c.x - x, c.z - z);
         if (d < bd) { bd = d; ref = c; }
       }
@@ -206,8 +230,7 @@ export class FarmSystems {
     }
     if (this.world.isBlocked(x, z, 0.8)) return 'blocked';
     const tooClose = this.crops.some(c => {
-      const need = (c.type === 'palm' && type === 'palm') ? PALM_SPACING - 0.05 : 1.5;
-      return Math.hypot(c.x - x, c.z - z) < need;
+      return Math.hypot(c.x - x, c.z - z) < spacing(c.type, type);
     });
     if (tooClose) return 'occupied';
     this.spawn(type, x, z, 0, 0.6, 0);
@@ -217,7 +240,7 @@ export class FarmSystems {
   /** هل في نبتة تمنع الحركة إلى (x,z)؟ (يستعمل في المشي التلقائي فقط؛ يسمح بالابتعاد إذا أنت قريب) */
   blockedAt(x: number, z: number, fromX: number, fromZ: number) {
     return this.crops.some(c => {
-      const r = c.type === 'palm' ? 0.9 : 0.75;
+      const r = (isPalm(c.type) || CROPS[c.type].kind === 'citrus') ? 0.9 : 0.75;
       const dn = Math.hypot(c.x - x, c.z - z);
       return dn < r && dn < Math.hypot(c.x - fromX, c.z - fromZ);
     });
@@ -234,9 +257,9 @@ export class FarmSystems {
   moveCrop(c: Crop, x: number, z: number) {
     const clampL = (v: number) => Math.max(-LIMIT, Math.min(LIMIT, v));
     x = clampL(x); z = clampL(z);
-    if (c.type === 'palm') {
+    if (isPalm(c.type)) {
       for (const o of this.crops) {
-        if (o === c || o.type !== 'palm') continue;
+        if (o === c || !isPalm(o.type)) continue;
         if (Math.abs(o.x - x) < 0.6) x = o.x;
         if (Math.abs(o.z - z) < 0.6) z = o.z;
       }
@@ -249,7 +272,7 @@ export class FarmSystems {
   canPlaceCrop(c: Crop) {
     if (Math.abs(c.x) > LIMIT + 0.01 || Math.abs(c.z) > LIMIT + 0.01) return false;
     if (this.world.isBlocked(c.x, c.z, 0.8)) return false;
-    return !this.crops.some(o => o !== c && Math.hypot(o.x - c.x, o.z - c.z) < ((o.type === 'palm' && c.type === 'palm') ? PALM_SPACING - 0.05 : 1.5));
+    return !this.crops.some(o => o !== c && Math.hypot(o.x - c.x, o.z - c.z) < spacing(o.type, c.type));
   }
   /** إنهاء النقل: يرجع لون التراب الطبيعي */
   finishMove(c: Crop) { (c.group.children[0] as THREE.Mesh).material = mat.soil; this.pipesDirty = true; }
@@ -284,7 +307,7 @@ export class FarmSystems {
   }
 
   private refresh(c: Crop, force: boolean) {
-    const s = c.type === 'palm' ? 0.25 + 0.75 * c.growth : 0.3 + 0.7 * c.growth;
+    const s = isPalm(c.type) ? 0.25 + 0.75 * c.growth : 0.3 + 0.7 * c.growth;
     if (force || Math.abs(s - c.lastScale) > 0.004) { c.body.scale.setScalar(s); c.lastScale = s; }
     c.fruits.visible = c.fruit >= 1;
     if (c.pool) {
@@ -294,7 +317,7 @@ export class FarmSystems {
     const dry = c.water < 0.12;
     if (force || dry !== c.dry) {
       c.dry = dry;
-      for (const l of c.leaves) l.material = dry ? mat.dry : (c.type === 'palm' ? mat.palmLeaf : mat.leaf);
+      for (const l of c.leaves) l.material = dry ? mat.dry : (isPalm(c.type) ? mat.palmLeaf : mat.leaf);
     }
   }
 

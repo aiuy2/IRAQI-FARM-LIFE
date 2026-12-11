@@ -102,3 +102,4 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #263b2a; fon
 .store-item.picked { border-color: #ffd54a; background: rgba(255,213,74,.18); }
 .store-custom { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 14px 4px; padding: 10px 12px; border-radius: 14px; font-size: 13px; background: rgba(255,255,255,.06); }
 .store-custom input { width: 56px; height: 40px; border: 0; padding: 0; background: none; }
+.store-item .store-price { font-size: 11px; color: #8fe38f; font-weight: 700; margin-top: -2px; }
