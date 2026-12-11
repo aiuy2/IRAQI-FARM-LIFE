@@ -148,7 +148,8 @@ const TOOLS: [string, string, string, string][] = [
 /** صف منتج بقسم المضخة والماي */
 export interface ShopRow {
   id: string; name: string; emoji: string; bg: string; desc: string; price: number;
-  status: 'current' | 'owned' | 'available';
+  status: 'current' | 'owned' | 'available' | 'locked';
+  label?: string;
 }
 export interface TankStyle { color: number | null }
 export interface WaterShop {
@@ -164,7 +165,7 @@ const TANK_COLORS: [string, number][] = [
   ['كحلي', 0x14284b], ['بنفسجي', 0x6a1b9a], ['لافندر', 0xb39ddb], ['بني', 0x6d4c41], ['بيج', 0xd7c4a3], ['خوخي', 0xffab91],
   ['أبيض', 0xf2f2f2], ['فضي', 0xb0b7bd], ['رمادي', 0x757575], ['أسود', 0x1c1c1c]
 ];
-export function initStore(onPick: (name: string) => void = () => {}, shop?: WaterShop, getSelected: () => string = () => '') {
+export function initStore(onPick: (name: string) => void = () => {}, shop?: WaterShop, getSelected: () => string = () => '', houses?: Pick<WaterShop, 'money' | 'rows' | 'buy'>) {
   const panel = document.querySelector<HTMLElement>('#store')!;
   const $p = (s: string) => panel.querySelector<HTMLElement>(s)!;
   const home = $p('.store-home'), plantView = $p('.store-plant'), toolsView = $p('.store-tools'), waterView = $p('.store-water'), paintView = $p('.store-paint');
@@ -175,8 +176,11 @@ export function initStore(onPick: (name: string) => void = () => {}, shop?: Wate
   const tabs = $p('.store-tabs'), body = $p('.store-body'), title = $p('.store-title'), back = $p('.store-back');
   let current = CATEGORIES[0].id;
 
+  let houseView = false;
   const show = (v: 'home' | 'plant' | 'tools' | 'water' | 'paint') => {
     view = v;
+    houseView = false;
+    panel.querySelector('.store-paintbtn')!.classList.remove('hidden');
     if (v !== 'plant') override = null;
     home.classList.toggle('hidden', v !== 'home');
     plantView.classList.toggle('hidden', v !== 'plant');
@@ -224,13 +228,13 @@ export function initStore(onPick: (name: string) => void = () => {}, shop?: Wate
   };
 
   const fmt = (n: number) => Math.round(n).toLocaleString('en-US');
-  const renderWater = () => {
-    if (!shop) return;
-    $p('.store-money').textContent = `💰 رصيدك: ${fmt(shop.money())} د.ع`;
+  const renderWater = (src: Pick<WaterShop, 'money' | 'rows' | 'buy'> | undefined = shop) => {
+    if (!src) return;
+    $p('.store-money').textContent = `💰 رصيدك: ${fmt(src.money())} د.ع`;
     const list = $p('.store-waterlist');
     const top = list.scrollTop;
     list.replaceChildren();
-    shop.rows().forEach(r => {
+    src.rows().forEach(r => {
       const row = document.createElement('div');
       row.className = 'store-tool' + (r.status === 'current' ? ' current' : '');
       const th = document.createElement('span');
@@ -248,9 +252,9 @@ export function initStore(onPick: (name: string) => void = () => {}, shop?: Wate
       btn.className = 'store-buy';
       if (r.status === 'available') {
         btn.textContent = 'شراء';
-        btn.addEventListener('click', () => { shop.buy(r.id); renderWater(); });
+        btn.addEventListener('click', () => { src.buy(r.id); renderWater(src); });
       } else {
-        btn.textContent = r.status === 'current' ? '✅ الحالي' : 'مملوك';
+        btn.textContent = r.label ?? (r.status === 'current' ? '✅ الحالي' : r.status === 'locked' ? '🔒' : 'مملوك');
         btn.disabled = true;
       }
       row.append(th, tx, btn);
@@ -299,6 +303,12 @@ export function initStore(onPick: (name: string) => void = () => {}, shop?: Wate
   $p('[data-store="plant"]').addEventListener('click', () => { show('plant'); renderPlant(); });
   $p('[data-store="tools"]').addEventListener('click', () => { show('tools'); renderTools(); });
   $p('[data-store="water"]').addEventListener('click', () => { show('water'); renderWater(); });
+  const openHouse = () => {
+    show('water'); houseView = true; title.textContent = '🏠 تطوير البيت';
+    $p('.store-paintbtn').classList.add('hidden'); renderWater(houses);
+  };
+  $p('[data-store="house"]').addEventListener('click', openHouse);
+  setInterval(() => { if (houseView && view === 'water' && !panel.classList.contains('hidden')) renderWater(houses); }, 1000);
   $p('.store-paintbtn').addEventListener('click', () => { show('paint'); renderPaint(); });
   back.addEventListener('click', () => { if (view === 'paint') { show('water'); renderWater(); } else show('home'); });
   document.querySelector('#storeBtn')!.addEventListener('click', () => { panel.classList.remove('hidden'); show('home'); });

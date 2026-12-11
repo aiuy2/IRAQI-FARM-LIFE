@@ -384,7 +384,7 @@ export function createWorld(scene: THREE.Scene) {
   // المستوى 3: كرجة (مظلة بأعمدة) + سياج حوش + خزان سطح
   for (const cx of [-3, -1, 1, 3]) L3.add(cyl(0.14, 0.14, 3, 0x6b4a2b, cx, 1.5, 4.8, 8));
   L3.add(box(7.4, 0.2, 2.2, roof, 0, 3.05, 4.4));
-  L3.add(cyl(0.7, 0.7, 1.2, 0x254d72, -2, 4.3, 0, 12));
+  const roofTank = cyl(0.7, 0.7, 1.2, 0x254d72, -2, 4.3, 0, 12); L3.add(roofTank);
   L3.add(box(6, 1.3, 0.3, 0xb59a6b, -4.5 + 0, 0.65, 9)); // سياج أمامي (يسار)
   L3.add(box(7.8, 1.3, 0.3, 0xb59a6b, 8.4, 0.65, 9));    // سياج أمامي (يمين) والفتحة بالوسط = بوابة
   L3.add(box(0.3, 1.3, 9, 0xb59a6b, -7.5, 0.65, 4.5));
@@ -403,9 +403,10 @@ export function createWorld(scene: THREE.Scene) {
   block('house', -7.5, 4.5, 0.3, 4.5, () => houseLevel >= 3, 1.3);
   block('house', 12.0, 4.5, 0.3, 4.5, () => houseLevel >= 3, 1.3);
   function setHouseLevel(n: number) {
-    houseLevel = Math.max(0, Math.min(3, n));
+    houseLevel = Math.max(0, Math.min(10, Math.floor(n) || 0));
     L1.visible = houseLevel >= 1; L2.visible = houseLevel >= 2; L3.visible = houseLevel >= 3;
     house.visible = houseLevel >= 1;
+    roofTank.visible = houseLevel < 4;
     refreshGrass();
   }
   setHouseLevel(0);
@@ -478,8 +479,9 @@ export function createWorld(scene: THREE.Scene) {
     get houseLevel() { return houseLevel; },
     get houseBuilt() { return houseLevel >= 1; },
     setHouseLevel,
+    houseGroup: house,
     /** يرقّي البيت مستوى واحداً ويعيد التكلفة (0 إذا وصل للحد الأقصى) */
-    nextHouseCost() { return houseLevel >= 3 ? 0 : HOUSE_COSTS[houseLevel]; },
+    nextHouseCost() { return houseLevel >= 10 ? 0 : HOUSE_COSTS[houseLevel]; },
     buildHouse() { setHouseLevel(houseLevel + 1); },
     setTankFraction(f: number) { tankFrac = Math.max(0, Math.min(1, f)); fill.scale.y = Math.max(0.001, tankFrac); },
     get tankLevel() { return tankLevel; },

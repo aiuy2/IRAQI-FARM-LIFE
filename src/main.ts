@@ -4,12 +4,13 @@ import { createWorld, PUMP_POS, MARKET_POS, HOUSE_POS, type PlaceKind } from './
 import { createPlayer } from './player';
 import { loadGame, saveGame, type SaveData } from './systems/save';
 import { FarmSystems, type Crop } from './systems/farm';
+import { HouseUpgrade } from './systems/houseUpgrade';
 import { Lamps } from './systems/lamps';
 import { initStore, type ShopRow } from './store';
 import { Atmosphere, QUALITY_NAMES, QUALITY_ORDER, getQuality, setQuality } from './systems/weather';
 import {
   CROPS, CROP_ORDER, CROP_BY_NAME, REFUND_RATE, type CropType, START_MONEY, TANK_TIERS, PUMP_TIERS,
-  PUMP_COST_PER_LITRE, DAY_SECONDS, HOUSE_NAMES, DRIP_COST, DRIP_TANK_FACTOR
+  PUMP_COST_PER_LITRE, DAY_SECONDS, HOUSE_NAMES, HOUSE_COSTS, HOUSE_HOURS, DRIP_COST, DRIP_TANK_FACTOR
 } from './config';
 
 // ---------- المشهد ----------
@@ -56,9 +57,12 @@ const state = {
   selected: 'tomato' as CropType,
   inventory: { ...Object.fromEntries(CROP_ORDER.map(t => [t, 0])), ...Object.fromEntries(Object.entries(saved.inventory ?? {}).filter(([k, v]) => CROPS[k] && Number.isFinite(v))) } as Record<CropType, number>
 };
+let buildEndsAt = Number(saved.buildEndsAt) || 0;
 const tankCap = () => TANK_TIERS[state.tankLevel].cap;
 world.setHouseLevel(saved.houseLevel ?? (saved.houseBuilt ? 1 : 0));
 world.setPlaces(saved.places);
+const upgrade = new HouseUpgrade(scene);
+upgrade.setLevel(world.houseLevel, world.houseGroup);
 farm.restore(saved.crops);
 if (saved.player) player.position.set(saved.player[0], 0, saved.player[2]);
 world.setTankStyle(state.tankColor);
@@ -85,10 +89,10 @@ function updateHud() {
   const sumKind = (...ks: string[]) => CROP_ORDER.reduce((n, t) => n + (ks.includes(CROPS[t].kind) ? state.inventory[t] : 0), 0);
   const otherVeg = CROP_ORDER.reduce((n, t) => n + (CROPS[t].kind === 'veg' && !['tomato', 'cucumber', 'eggplant'].includes(t) ? state.inventory[t] : 0), 0);
   $('#inv').textContent = `🍅${state.inventory.tomato}  🥒${state.inventory.cucumber}  🍆${state.inventory.eggplant}  🥬${otherVeg}  🌴${sumKind('palm')}  🍊${sumKind('citrus')}  🌹${sumKind('rose')}  🌼${sumKind('flower', 'herb')}`.replace(/\s+🌹0/, '').replace(/\s+🌼0/, '');
-  $('#house').textContent = `🏠 ${HOUSE_NAMES[world.houseLevel]}`;
+  $('#house').textContent = buildEndsAt ? `🔨 مستوى ${world.houseLevel + 1} · باقي ${timeLeft()}` : `🏠 ${HOUSE_NAMES[world.houseLevel]}`;
   const buildBtn = document.querySelector<HTMLButtonElement>('[data-action="build"]')!;
   const cost = world.nextHouseCost();
-  buildBtn.textContent = cost ? `🏠 ${world.houseLevel ? 'تطوير' : 'بناء'} (${fmt(cost)})` : '🏠 البيت مكتمل';
+  buildBtn.textContent = buildEndsAt ? `🔨 باقي ${timeLeft()}` : cost ? `🏠 ${world.houseLevel ? 'تطوير' : 'بناء'} (${fmt(cost)})` : '🏠 البيت مكتمل';
   const pumpBtn = document.querySelector<HTMLButtonElement>('[data-action="water"]')!;
   pumpBtn.textContent = state.pumpOn ? '⏹ إيقاف المضخة' : '💧 تشغيل المضخة';
   document.querySelector<HTMLButtonElement>('[data-action="drip"]')!.textContent = !state.dripOwned ? `💦 شراء منظومة التنقيط (${fmt(DRIP_COST)})` : state.dripOn ? '💦 التنقيط التلقائي: شغّال ✅' : '💦 التنقيط التلقائي: متوقف ⏸';
@@ -144,6 +148,44 @@ const waterShop = {
     message(`تم شراء ${p.name} ✅ (${fmt(p.lps)} لتر بالثانية).`);
   }
 };
+// ---------- تطوير البيت (وقت حقيقي، يستمر حتى لو اللعبة مسدودة) ----------
+function duration(h: number) { return h >= 48 ? `${h / 24} يوم` : `${h} ساعة`; }
+function timeLeft() {
+  const s = Math.max(0, Math.ceil((buildEndsAt - Date.now()) / 1000));
+  const d = Math.floor(s / 86400), hh = Math.floor(s % 86400 / 3600), mm = Math.floor(s % 3600 / 60);
+  return d ? `${d} يوم ${hh} س` : `${hh}:${String(mm).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+}
+function startUpgrade() {
+  if (buildEndsAt) return message(`العمال يشتغلون 👷 باقي ${timeLeft()}.`);
+  const cost = world.nextHouseCost();
+  if (!cost) return message('بيتك واصل آخر مستوى 👑');
+  if (state.money < cost) return message(`تحتاج ${fmt(cost)} د.ع للتطوير.`);
+  state.money -= cost; buildEndsAt = Date.now() + HOUSE_HOURS[world.houseLevel] * 3600000;
+  upgrade.setBuilding(world.houseLevel + 1); save(false);
+  message(`بدأ العمال بالبناء 👷 المدة ${duration(HOUSE_HOURS[world.houseLevel])}.`);
+}
+function checkBuild() {
+  if (!buildEndsAt || Date.now() < buildEndsAt) return;
+  buildEndsAt = 0; world.buildHouse(); upgrade.setBuilding(0);
+  upgrade.setLevel(world.houseLevel, world.houseGroup); atm.scan(); save(false);
+  message(`مبروك 🎉 اكتمل البناء: ${HOUSE_NAMES[world.houseLevel]}`);
+}
+const houseShop = {
+  money: () => state.money,
+  rows: (): ShopRow[] => HOUSE_COSTS.map((price, i) => {
+    const lv = i + 1, cur = world.houseLevel;
+    const status = lv === cur ? 'current' : lv < cur ? 'owned' : lv === cur + 1 && !buildEndsAt ? 'available' : 'locked';
+    return {
+      id: String(lv), name: `${lv}. ${HOUSE_NAMES[lv]}`, emoji: lv >= 9 ? '🏰' : lv >= 4 ? '🏘️' : '🏠',
+      bg: lv >= 9 ? '#b8962e' : '#7a6a3a', price, status,
+      desc: `مدة البناء: ${duration(HOUSE_HOURS[i])}`,
+      label: buildEndsAt && lv === cur + 1 ? `👷 ${timeLeft()}` : undefined
+    };
+  }),
+  buy: () => startUpgrade()
+};
+if (buildEndsAt) upgrade.setBuilding(world.houseLevel + 1);
+
 const plantStore = initStore(name => {
   const id = CROP_BY_NAME[name];
   if (!id) return message(`المتجر: ${name}`);
@@ -151,7 +193,7 @@ const plantStore = initStore(name => {
   if (CROPS[id].decor) { plantCrop(id); return updateHud(); }   // الورد والزهور: تشتريها وتظهر قدامك مباشرة
   message(`اخترت ${CROPS[id].name} — سعر الشتلة ${fmt(CROPS[id].seedCost)} د.ع. وقف بالمكان اللي تريده واضغط «زراعة».`);
   updateHud();
-}, waterShop, () => state.selected);
+}, waterShop, () => state.selected, houseShop);
 $('#menuToggle').addEventListener('click', () => $('#side').classList.toggle('hidden'));
 
 // ---------- الحفظ ----------
@@ -159,7 +201,7 @@ function collect(): SaveData {
   return {
     money: state.money, waterLitres: Math.round(state.tank),
     player: [player.position.x, player.position.y, player.position.z],
-    houseBuilt: world.houseBuilt, houseLevel: world.houseLevel, places: world.getPlaces(),
+    houseBuilt: world.houseBuilt, houseLevel: world.houseLevel, buildEndsAt, places: world.getPlaces(),
     crops: farm.serialize(), inventory: state.inventory, pumpOn: state.pumpOn,
     tankLevel: state.tankLevel, pumpLevel: state.pumpLevel, tankColor: state.tankColor,
     dripOwned: state.dripOwned, dripOn: state.dripOn, weather: atm.serialize(),
@@ -327,13 +369,7 @@ const actions: Record<string, () => void> = {
     if (!total) return message('لا توجد محاصيل للبيع. احصد أولاً.');
     state.money += total; message(`تم بيع المحاصيل بمبلغ ${fmt(total)} د.ع.`);
   },
-  build() {
-    const cost = world.nextHouseCost();
-    if (!cost) return message('بيتك مكتمل التطوير.');
-    if (state.money < cost) return message(`تحتاج ${fmt(cost)} دينار ${world.houseLevel ? 'لتطوير البيت' : 'لمواد البناء'}.`);
-    state.money -= cost; world.buildHouse();
-    message(world.houseLevel === 1 ? 'تم بناء بيت المزارع.' : `تم تطوير البيت: ${HOUSE_NAMES[world.houseLevel]}.`);
-  },
+  build: startUpgrade,
   move() {
     if (mv || pm) return message('أنت تنقل شيئاً الآن: ثبّته أو ألغِ.');
     if (player.sleeping) return message('قم من النوم أولاً.');
@@ -559,7 +595,8 @@ function animate() {
   const clearDist = (pt: number) => {
     const hxv = Math.sin(cameraAngle) * Math.cos(pt), hzv = Math.cos(cameraAngle) * Math.cos(pt), vy = Math.sin(pt);
     for (let t = 0.5; t <= Rwant; t += 0.2)
-      if (world.camBlocked(player.position.x + hxv * t, tgtY + vy * t, player.position.z + hzv * t, 0.25))
+      if (world.camBlocked(player.position.x + hxv * t, tgtY + vy * t, player.position.z + hzv * t, 0.25) ||
+          upgrade.camBlocked(player.position.x + hxv * t, tgtY + vy * t, player.position.z + hzv * t, 0.25))
         return Math.max(t - 0.45, 1.0);
     return Rwant;
   };
@@ -592,6 +629,8 @@ function animate() {
     if (lastSeason) message(atm.season.isWinter ? 'دخل فصل الشتاء ❄️ — الأجواء أبرد والنهار أقصر شوية.' : 'دخل فصل الصيف ☀️ — حر ونهار طويل.');
     lastSeason = atm.season.name;
   }
+  checkBuild();
+  upgrade.update(dt, buildEndsAt ? 1 - (buildEndsAt - Date.now()) / (HOUSE_HOURS[world.houseLevel] * 3600000) : 0, inHouse);
   lamps.update(dt, player.position, atm.lampK);
 
   updateMove();
