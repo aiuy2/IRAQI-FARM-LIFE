@@ -165,22 +165,27 @@ export class FarmSystems {
         seg(prev, p, r); prev = p;
       }
     };
-    // ربط كل النباتات بالتسلسل: نبدأ من الأقرب للخزان وكل مرة نضيف أقرب نبتة غير مربوطة
-    const tank = new THREE.Vector3(TANK_POS.x, 0.05, TANK_POS.z);
-    const done = new Set<number>();
-    let first = 0, bd = Infinity;
-    pts.forEach((p, i) => { const d = Math.abs(p.x - tank.x) + Math.abs(p.z - tank.z); if (d < bd) { bd = d; first = i; } });
-    const corner = new THREE.Vector3(pts[first].x, 0.05, tank.z);
-    seg(tank, corner, 0.05); seg(corner, pts[first], 0.05);   // الأنبوب الرئيسي (L)
-    done.add(first);
-    while (done.size < pts.length) {
-      let bi = -1, bj = -1, best = Infinity;
-      for (const i of done) for (let j = 0; j < pts.length; j++) {
-        if (done.has(j)) continue;
-        const d = pts[i].distanceTo(pts[j]);
-        if (d < best) { best = d; bi = i; bj = j; }
+    // الممر الترابي بالنص (|x| < 2.5): الصوندا ما تعبره أبداً، كل جهة (يسار/يمين) إلها خرطوم لحالها
+    // الجهة اللي بيها الخزان تنربط منه، والجهة الثانية تنربط من حافة الممر (الأنبوب يعبر تحت الممر)
+    const PATH_EDGE = 2.9;
+    for (const side of [-1, 1]) {
+      const idx = pts.map((_, i) => i).filter(i => (pts[i].x < 0 ? -1 : 1) === side);
+      if (!idx.length) continue;
+      const src = Math.sign(TANK_POS.x || -1) === side ? new THREE.Vector3(TANK_POS.x, 0.05, TANK_POS.z) : new THREE.Vector3(side * PATH_EDGE, 0.05, TANK_POS.z);
+      let first = idx[0], bd = Infinity;
+      for (const i of idx) { const d = Math.abs(pts[i].x - src.x) + Math.abs(pts[i].z - src.z); if (d < bd) { bd = d; first = i; } }
+      const corner = new THREE.Vector3(pts[first].x, 0.05, src.z);
+      seg(src, corner, 0.05); seg(corner, pts[first], 0.05);   // الأنبوب الرئيسي (L)
+      const done = new Set<number>([first]);
+      while (done.size < idx.length) {
+        let bi = -1, bj = -1, best = Infinity;
+        for (const i of done) for (const j of idx) {
+          if (done.has(j)) continue;
+          const d = pts[i].distanceTo(pts[j]);
+          if (d < best) { best = d; bi = i; bj = j; }
+        }
+        hose(pts[bi], pts[bj], 0.032); done.add(bj);
       }
-      hose(pts[bi], pts[bj], 0.032); done.add(bj);
     }
     // قطّارة + قطرات عند كل نبتة
     pts.forEach((p, i) => {
