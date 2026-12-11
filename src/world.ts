@@ -485,15 +485,20 @@ export function createWorld(scene: THREE.Scene) {
   }
   block('market', 0, 0, 2.7, 0.9, undefined, 3.1);
   const marketX = new THREE.Group(); market.add(marketX);
+  let marketName = 'سوق المزارع', marketLv = 0;
   const signTex = () => {
     const c = document.createElement('canvas'); c.width = 512; c.height = 96;
     const g = c.getContext('2d')!;
     g.fillStyle = '#2f5a3a'; g.fillRect(0, 0, 512, 96); g.strokeStyle = '#d4af37'; g.lineWidth = 6; g.strokeRect(4, 4, 504, 88);
-    g.fillStyle = '#ffe9a0'; g.font = 'bold 56px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.direction = 'rtl';
-    g.fillText('سوق المزارع', 256, 52);
+    g.fillStyle = '#ffe9a0'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.direction = 'rtl';
+    let px = 56;   // نصغّر الخط للأسماء الطويلة حتى تنحشر باللوحة
+    g.font = `bold ${px}px sans-serif`;
+    while (px > 20 && g.measureText(marketName).width > 470) { px -= 2; g.font = `bold ${px}px sans-serif`; }
+    g.fillText(marketName, 256, 52);
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
   };
   const setMarket = (lv: number) => {
+    marketLv = lv;
     clearG(marketX);
     const gold = 0xd4af37;
     if (lv >= 1) {   // لوحة معلقة بمقدمة المظلة
@@ -583,6 +588,9 @@ export function createWorld(scene: THREE.Scene) {
       const v = Math.max(0, Math.min(3, Math.floor(lv) || 0));
       if (kind === 'market') setMarket(v); else if (kind === 'gate') setGate(v); else setWall(v);
     },
+    /** اسم السوق على اللوحة */
+    get marketName() { return marketName; },
+    setMarketName(n: string) { marketName = n.trim().slice(0, 24) || 'سوق المزارع'; setMarket(marketLv); },
     /** يرقّي البيت مستوى واحداً ويعيد التكلفة (0 إذا وصل للحد الأقصى) */
     nextHouseCost() { return houseLevel >= 10 ? 0 : HOUSE_COSTS[houseLevel]; },
     buildHouse() { setHouseLevel(houseLevel + 1); },

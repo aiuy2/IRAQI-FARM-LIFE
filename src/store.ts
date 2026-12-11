@@ -170,7 +170,7 @@ const TANK_COLORS: [string, number][] = [
   ['أبيض', 0xf2f2f2], ['فضي', 0xb0b7bd], ['رمادي', 0x757575], ['أسود', 0x1c1c1c]
 ];
 export function initStore(onPick: (name: string) => void = () => {}, shop?: WaterShop, getSelected: () => string = () => '', houses?: Pick<WaterShop, 'money' | 'rows' | 'buy'>, pavers?: PaverShop,
-  estate?: Record<string, { icon: string; name: string; shop: Pick<WaterShop, 'money' | 'rows' | 'buy'> }>) {
+  estate?: Record<string, { icon: string; name: string; shop: Pick<WaterShop, 'money' | 'rows' | 'buy'>; rename?: { get(): string; set(n: string): void } }>) {
   const panel = document.querySelector<HTMLElement>('#store')!;
   const $p = (s: string) => panel.querySelector<HTMLElement>(s)!;
   const home = $p('.store-home'), plantView = $p('.store-plant'), toolsView = $p('.store-tools'), waterView = $p('.store-water'), paintView = $p('.store-paint'), paversView = $p('.store-pavers');
@@ -190,6 +190,7 @@ export function initStore(onPick: (name: string) => void = () => {}, shop?: Wate
     houseView = false; estateKind = null;
     panel.querySelectorAll('.store-estate-strip.in-water').forEach(e => e.classList.add('hidden'));
     panel.querySelector('.store-paintbtn')!.classList.remove('hidden');
+    panel.querySelector('.store-rename')!.classList.add('hidden');
     if (v !== 'plant') override = null;
     home.classList.toggle('hidden', v !== 'home');
     plantView.classList.toggle('hidden', v !== 'plant');
@@ -338,6 +339,13 @@ export function initStore(onPick: (name: string) => void = () => {}, shop?: Wate
     show('water'); estateKind = kind; fromHouse = true;
     title.textContent = `${e.icon} ${e.name}`;
     $p('.store-paintbtn').classList.add('hidden'); renderWater(e.shop);
+    if (e.rename) {
+      const box = $p('.store-rename'), inp = box.querySelector<HTMLInputElement>('input')!;
+      inp.value = e.rename.get(); box.classList.remove('hidden');
+      const doSave = () => { e.rename!.set(inp.value); inp.value = e.rename!.get(); };
+      box.querySelector('button')!.onclick = doSave;
+      inp.onkeydown = ev => { if (ev.key === 'Enter') doSave(); };
+    }
   };
   const openHouseSub = (kind: 'pavers' | 'water') => {
     show(kind); fromHouse = true;

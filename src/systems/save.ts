@@ -23,6 +23,7 @@ export type SaveData = {
   time?: number;           // 0..1 من اليوم
   day?: number;
   estate?: { market?: number; gate?: number; wall?: number; lights?: number };   // مستويات تطوير المزرعة
+  marketName?: string;     // اسم السوق على اللوحة
   places?: Partial<Record<'house' | 'well' | 'market', [number, number]>>; // أماكن البيت والبئر والسوق
 };
 

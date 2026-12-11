@@ -69,6 +69,7 @@ let buildEndsAt = Number(saved.buildEndsAt) || 0;
 const tankCap = () => TANK_TIERS[state.tankLevel].cap;
 world.setHouseLevel(saved.houseLevel ?? (saved.houseBuilt ? 1 : 0));
 world.setPlaces(saved.places);
+if (saved.marketName) world.setMarketName(saved.marketName);
 const upgrade = new HouseUpgrade(scene);
 upgrade.setLevel(world.houseLevel, world.houseGroup);
 farm.restore(saved.crops);
@@ -317,7 +318,10 @@ const plantStore = initStore(name => {
   message(`اخترت ${CROPS[id].name} — سعر الشتلة ${fmt(CROPS[id].seedCost)} د.ع. وقف بالمكان اللي تريده واضغط «زراعة».`);
   updateHud();
 }, waterShop, () => state.selected, houseShop, paverShop,
-  Object.fromEntries(ESTATE_KINDS.map(k => [k, { icon: ESTATE[k].icon, name: ESTATE[k].name, shop: estateShop(k) }])) as Record<EstateKind, { icon: string; name: string; shop: ReturnType<typeof estateShop> }>);
+  Object.fromEntries(ESTATE_KINDS.map(k => [k, {
+    icon: ESTATE[k].icon, name: ESTATE[k].name, shop: estateShop(k),
+    rename: k === 'market' ? { get: () => world.marketName, set: (n: string) => { world.setMarketName(n); save(false); message(`تم تغيير اسم السوق إلى «${world.marketName}» ✅`); } } : undefined
+  }])) as Record<EstateKind, { icon: string; name: string; shop: ReturnType<typeof estateShop>; rename?: { get(): string; set(n: string): void } }>);
 $('#menuToggle').addEventListener('click', () => $('#side').classList.toggle('hidden'));
 
 // ---------- الحفظ ----------
@@ -329,7 +333,7 @@ function collect(): SaveData {
     crops: farm.serialize(), pavers: pavers.serialize(), inventory: state.inventory, pumpOn: state.pumpOn,
     tankLevel: state.tankLevel, pumpLevel: state.pumpLevel, tankColor: state.tankColor,
     dripOwned: state.dripOwned, dripOn: state.dripOn, weather: atm.serialize(),
-    time: state.time, day: state.day, estate: state.estate
+    time: state.time, day: state.day, estate: state.estate, marketName: world.marketName
   };
 }
 function save(manual: boolean) {
@@ -345,7 +349,7 @@ addEventListener('pagehide', () => save(false));
 // ---------- الإدخال ----------
 const keys = new Set<string>();
 let cameraAngle = 0, cameraPitch = 0.55;
-addEventListener('keydown', e => keys.add(e.key.toLowerCase()));
+addEventListener('keydown', e => { if ((e.target as HTMLElement)?.tagName === 'INPUT') return; keys.add(e.key.toLowerCase()); });   // لا تتحرك اللاعب أثناء كتابة اسم السوق
 addEventListener('keyup', e => keys.delete(e.key.toLowerCase()));
 // ---------- عصا التحكم الدائرية ----------
 const zone = document.querySelector<HTMLElement>('#joyZone')!;
