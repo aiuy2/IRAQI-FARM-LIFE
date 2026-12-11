@@ -53,6 +53,8 @@ export class Lamps {
   private level: number[] = [];    // سطوع الضوء 0..1 (انتقال ناعم)
   private t = 0;
   on = 0;                          // 0 مطفي .. 1 مشتغل
+  private lv = 0;                  // مستوى تطوير الإضاءة 0..3
+  private baseK = 3;               // عدد الأضواء الحقيقية الأساسي حسب الجودة
 
   constructor(scene: THREE.Scene, quality: Quality) {
     const n = this.lamps.length;
@@ -102,19 +104,24 @@ export class Lamps {
 
     // أضواء حقيقية: تنتقل لأقرب أعمدة للاعب (عددها ثابت حتى ما يثقل)
     const K = quality === 'high' ? 6 : quality === 'medium' ? 4 : 3;
-    for (let i = 0; i < K; i++) {
+    this.baseK = K;
+    for (let i = 0; i < K + 2; i++) {   // +2 احتياط للمستويات المطوّرة
       const L = new THREE.PointLight(0xffe0b0, 0, 24, 2);
-      L.position.set(0, -50, 0); scene.add(L);
+      L.position.set(0, -50, 0); L.visible = i < K; scene.add(L);
       this.lights.push(L); this.cur.push(-1); this.want.push(-1); this.level.push(0);
     }
   }
+
+  /** تطوير الإضاءة من المتجر (0..3): ضوء أقوى وبقع أوسع، ومن المستوى 2 أضواء حقيقية أكثر */
+  setLevel(lv: number) { this.lv = Math.max(0, Math.min(3, Math.floor(lv) || 0)); }
 
   update(dt: number, player: THREE.Vector3, on: number) {
     this.on += (on - this.on) * Math.min(1, dt * 2.5);
     const k = this.on;
     this.bulbMat.color.setRGB(0.25 + 1.2 * k, 0.24 + 1.05 * k, 0.22 + 0.7 * k);
-    this.poolMat.opacity = POOL_OPACITY * k;
-    this.haloMat.opacity = 0.95 * k;
+    const lv = this.lv, act = this.baseK + (lv >= 3 ? 2 : lv >= 2 ? 1 : 0);
+    this.poolMat.opacity = Math.min(1, POOL_OPACITY * (1 + lv * 0.45)) * k;
+    this.haloMat.opacity = 0.95 * k; this.haloMat.size = 5.5 * (1 + lv * 0.18);
     this.poolMat.visible = this.haloMat.visible = k > 0.01;
 
     // اختيار أقرب أعمدة (كل نص ثانية)
@@ -122,13 +129,15 @@ export class Lamps {
     if (this.t > 0.4) {
       this.t = 0;
       const order = this.lamps.map((l, i) => [Math.hypot(l.x + l.dx * ARM - player.x, l.z + l.dz * ARM - player.z), i] as [number, number]).sort((a, b) => a[0] - b[0]);
-      const top = order.slice(0, this.lights.length).map(o => o[1]);
+      const top = order.slice(0, act).map(o => o[1]);
       const free: number[] = [];
-      for (let i = 0; i < this.lights.length; i++) { if (top.includes(this.cur[i])) { top.splice(top.indexOf(this.cur[i]), 1); this.want[i] = this.cur[i]; } else free.push(i); }
+      for (let i = 0; i < act; i++) { if (top.includes(this.cur[i])) { top.splice(top.indexOf(this.cur[i]), 1); this.want[i] = this.cur[i]; } else free.push(i); }
       free.forEach((li, j) => { this.want[li] = top[j] ?? -1; });
     }
     for (let i = 0; i < this.lights.length; i++) {
       const L = this.lights[i];
+      if (i >= act) { L.visible = false; L.intensity = 0; this.level[i] = 0; this.cur[i] = -1; this.want[i] = -1; continue; }
+      L.visible = true; L.distance = 24 + lv * 4;
       if (this.cur[i] !== this.want[i]) {
         this.level[i] -= dt * 4;
         if (this.level[i] <= 0) {
@@ -137,7 +146,7 @@ export class Lamps {
           if (l) L.position.set(l.x + l.dx * ARM, POLE_H - 0.5, l.z + l.dz * ARM);
         }
       } else if (this.cur[i] >= 0) this.level[i] = Math.min(1, this.level[i] + dt * 4);
-      L.intensity = LIGHT_INTENSITY * k * this.level[i];
+      L.intensity = LIGHT_INTENSITY * (1 + lv * 0.4) * k * this.level[i];
     }
   }
 }

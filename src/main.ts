@@ -11,7 +11,7 @@ import { Pavers, PAVERS, PAVER_BY_ID, PAVER_REFUND, paverThumb, PAVER_LIMIT, typ
 import { Atmosphere, QUALITY_NAMES, QUALITY_ORDER, getQuality, setQuality } from './systems/weather';
 import {
   CROPS, CROP_ORDER, CROP_BY_NAME, REFUND_RATE, type CropType, START_MONEY, TANK_TIERS, PUMP_TIERS,
-  PUMP_COST_PER_LITRE, DAY_SECONDS, HOUSE_NAMES, HOUSE_COSTS, HOUSE_HOURS, DRIP_COST, DRIP_TANK_FACTOR
+  PUMP_COST_PER_LITRE, DAY_SECONDS, HOUSE_NAMES, HOUSE_COSTS, HOUSE_HOURS, DRIP_COST, DRIP_TANK_FACTOR, ESTATE, ESTATE_KINDS, MARKET_BONUS, type EstateKind
 } from './config';
 
 // ---------- المشهد ----------
@@ -61,6 +61,7 @@ const state = {
   time: saved.time ?? 0.3,
   day: saved.day ?? 1,
   selected: 'tomato' as CropType,
+  estate: Object.fromEntries(ESTATE_KINDS.map(k => [k, clampLv(saved.estate?.[k], 3)])) as Record<EstateKind, number>,   // تطوير السوق/البوابة/الحائط/الإضاءة
   paverSel: null as string | null,   // آخر رصيف اشتراه اللاعب (زر «قطعة ثانية»)
   inventory: { ...Object.fromEntries(CROP_ORDER.map(t => [t, 0])), ...Object.fromEntries(Object.entries(saved.inventory ?? {}).filter(([k, v]) => CROPS[k] && Number.isFinite(v))) } as Record<CropType, number>
 };
@@ -81,6 +82,8 @@ farm.setDrip(state.dripOn);
 const atm = new Atmosphere(scene, camera, renderer, hemi, sun, quality);
 atm.restore(saved.weather);
 const lamps = new Lamps(scene, quality);
+const applyEstate = (k: EstateKind) => { if (k === 'lights') lamps.setLevel(state.estate.lights); else world.setEstate(k, state.estate[k]); };
+ESTATE_KINDS.forEach(applyEstate);
 atm.scan();
 
 // ---------- واجهة ----------
@@ -197,6 +200,25 @@ const houseShop = {
 };
 if (buildEndsAt) upgrade.setBuilding(world.houseLevel + 1);
 
+// ---------- تطوير المزرعة: السوق · باب المزرعة · الحائط · إضاءة الكهرباء ----------
+const estateShop = (kind: EstateKind) => ({
+  money: () => state.money,
+  rows: (): ShopRow[] => ESTATE[kind].tiers.map((t, lv) => {
+    const cur = state.estate[kind];
+    return {
+      id: `${kind}:${lv}`, name: `${lv}. ${t.name}`, emoji: ESTATE[kind].icon, bg: ESTATE[kind].bg, price: t.cost, desc: t.desc,
+      status: lv === cur ? 'current' : lv < cur ? 'owned' : lv === cur + 1 ? 'available' : 'locked'
+    } as ShopRow;
+  }),
+  buy(id: string) {
+    const lv = Number(id.split(':')[1]), t = ESTATE[kind].tiers[lv];
+    if (!t || lv !== state.estate[kind] + 1) return message('اشترِ المستويات بالترتيب.');
+    if (state.money < t.cost) return message(`${t.name} سعره ${fmt(t.cost)} د.ع، رصيدك ما يكفي.`);
+    state.money -= t.cost; state.estate[kind] = lv; applyEstate(kind); save(false); updateHud();
+    message(`تم شراء ${t.name} ✅`);
+  }
+});
+
 // ---------- الأرصفة: شراء قطعة 1م×1م وتنوضع قدام اللاعب مباشرة ----------
 function buyPaver(id: string) {
   const d = PAVER_BY_ID[id]; if (!d) return;
@@ -294,7 +316,8 @@ const plantStore = initStore(name => {
   if (CROPS[id].decor) { plantCrop(id); return updateHud(); }   // الورد والزهور: تشتريها وتظهر قدامك مباشرة
   message(`اخترت ${CROPS[id].name} — سعر الشتلة ${fmt(CROPS[id].seedCost)} د.ع. وقف بالمكان اللي تريده واضغط «زراعة».`);
   updateHud();
-}, waterShop, () => state.selected, houseShop, paverShop);
+}, waterShop, () => state.selected, houseShop, paverShop,
+  Object.fromEntries(ESTATE_KINDS.map(k => [k, { icon: ESTATE[k].icon, name: ESTATE[k].name, shop: estateShop(k) }])) as Record<EstateKind, { icon: string; name: string; shop: ReturnType<typeof estateShop> }>);
 $('#menuToggle').addEventListener('click', () => $('#side').classList.toggle('hidden'));
 
 // ---------- الحفظ ----------
@@ -306,7 +329,7 @@ function collect(): SaveData {
     crops: farm.serialize(), pavers: pavers.serialize(), inventory: state.inventory, pumpOn: state.pumpOn,
     tankLevel: state.tankLevel, pumpLevel: state.pumpLevel, tankColor: state.tankColor,
     dripOwned: state.dripOwned, dripOn: state.dripOn, weather: atm.serialize(),
-    time: state.time, day: state.day
+    time: state.time, day: state.day, estate: state.estate
   };
 }
 function save(manual: boolean) {
@@ -468,7 +491,8 @@ const actions: Record<string, () => void> = {
     let total = 0;
     for (const t of CROP_ORDER) { total += state.inventory[t] * CROPS[t].unitPrice; state.inventory[t] = 0; }
     if (!total) return message('لا توجد محاصيل للبيع. احصد أولاً.');
-    state.money += total; message(`تم بيع المحاصيل بمبلغ ${fmt(total)} د.ع.`);
+    const bonus = MARKET_BONUS[state.estate.market] ?? 0; total = Math.round(total * (1 + bonus));
+    state.money += total; message(`تم بيع المحاصيل بمبلغ ${fmt(total)} د.ع.${bonus ? ` (زيادة السوق +${Math.round(bonus * 100)}%)` : ''}`);
   },
   build: startUpgrade,
   move() {

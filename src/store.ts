@@ -169,7 +169,8 @@ const TANK_COLORS: [string, number][] = [
   ['كحلي', 0x14284b], ['بنفسجي', 0x6a1b9a], ['لافندر', 0xb39ddb], ['بني', 0x6d4c41], ['بيج', 0xd7c4a3], ['خوخي', 0xffab91],
   ['أبيض', 0xf2f2f2], ['فضي', 0xb0b7bd], ['رمادي', 0x757575], ['أسود', 0x1c1c1c]
 ];
-export function initStore(onPick: (name: string) => void = () => {}, shop?: WaterShop, getSelected: () => string = () => '', houses?: Pick<WaterShop, 'money' | 'rows' | 'buy'>, pavers?: PaverShop) {
+export function initStore(onPick: (name: string) => void = () => {}, shop?: WaterShop, getSelected: () => string = () => '', houses?: Pick<WaterShop, 'money' | 'rows' | 'buy'>, pavers?: PaverShop,
+  estate?: Record<string, { icon: string; name: string; shop: Pick<WaterShop, 'money' | 'rows' | 'buy'> }>) {
   const panel = document.querySelector<HTMLElement>('#store')!;
   const $p = (s: string) => panel.querySelector<HTMLElement>(s)!;
   const home = $p('.store-home'), plantView = $p('.store-plant'), toolsView = $p('.store-tools'), waterView = $p('.store-water'), paintView = $p('.store-paint'), paversView = $p('.store-pavers');
@@ -182,9 +183,11 @@ export function initStore(onPick: (name: string) => void = () => {}, shop?: Wate
   let current = CATEGORIES[0].id;
 
   let houseView = false;
+  let estateKind: string | null = null, estateFrom: 'home' | 'house' = 'home';
   const show = (v: View) => {
     view = v;
-    houseView = false;
+    houseView = false; estateKind = null;
+    panel.querySelectorAll('.store-estate-strip.in-water').forEach(e => e.classList.add('hidden'));
     panel.querySelector('.store-paintbtn')!.classList.remove('hidden');
     if (v !== 'plant') override = null;
     home.classList.toggle('hidden', v !== 'home');
@@ -330,14 +333,45 @@ export function initStore(onPick: (name: string) => void = () => {}, shop?: Wate
   $p('[data-store="tools"]').addEventListener('click', () => { show('tools'); renderTools(); });
   $p('[data-store="water"]').addEventListener('click', () => { show('water'); renderWater(); });
   $p('[data-store="pavers"]').addEventListener('click', () => { show('pavers'); renderPavers(); });
+  // ---------- تطوير المزرعة: أزرار أيقونات (السوق · باب المزرعة · الحائط · إضاءة الكهرباء) ----------
+  const openEstate = (kind: string, from: 'home' | 'house') => {
+    const e = estate?.[kind]; if (!e) return;
+    show('water'); estateKind = kind; estateFrom = from;
+    title.textContent = `${e.icon} ${e.name}`;
+    $p('.store-paintbtn').classList.add('hidden'); renderWater(e.shop);
+  };
+  const makeStrip = (from: 'home' | 'house') => {
+    const strip = document.createElement('div');
+    strip.className = 'store-estate-strip' + (from === 'house' ? ' in-water hidden' : '');
+    for (const [kind, e] of Object.entries(estate ?? {})) {
+      const b = document.createElement('button');
+      b.className = 'store-estate-btn'; b.dataset.estate = kind;
+      const ic = document.createElement('span'); ic.textContent = e.icon;
+      const tx = document.createElement('small'); tx.textContent = e.name.replace('تطوير ', '');
+      b.append(ic, tx);
+      b.addEventListener('click', () => openEstate(kind, from));
+      strip.appendChild(b);
+    }
+    return strip;
+  };
+  if (estate) {
+    const head = document.createElement('div'); head.className = 'store-estate-head'; head.textContent = '🏡 تطوير المزرعة';
+    home.append(head, makeStrip('home'));
+    $p('.store-money').after(makeStrip('house'));
+  }
   const openHouse = () => {
     show('water'); houseView = true; title.textContent = '🏠 تطوير البيت';
     $p('.store-paintbtn').classList.add('hidden'); renderWater(houses);
+    panel.querySelectorAll('.store-estate-strip.in-water').forEach(e => e.classList.remove('hidden'));
   };
   $p('[data-store="house"]').addEventListener('click', openHouse);
   setInterval(() => { if (houseView && view === 'water' && !panel.classList.contains('hidden')) renderWater(houses); }, 1000);
   $p('.store-paintbtn').addEventListener('click', () => { show('paint'); renderPaint(); });
-  back.addEventListener('click', () => { if (view === 'paint') { show('water'); renderWater(); } else show('home'); });
+  back.addEventListener('click', () => {
+    if (view === 'paint') { show('water'); renderWater(); }
+    else if (estateKind && estateFrom === 'house') openHouse();
+    else show('home');
+  });
   document.querySelector('#storeBtn')!.addEventListener('click', () => { panel.classList.remove('hidden'); show('home'); });
   $p('.store-close').addEventListener('click', () => { override = null; panel.classList.add('hidden'); });
   /** فتح قائمة الزراعة مباشرة (زر البذور) على قسم الصنف المختار حالياً */

@@ -123,14 +123,6 @@ export function createWorld(scene: THREE.Scene) {
     grass.instanceMatrix.needsUpdate = true;
   }
 
-  // سياج من الطين (لبن) حول الحقل
-  const wallH = 1.2;
-  scene.add(box(90, wallH, 0.5, 0xb59a6b, 0, wallH / 2, -45));
-  scene.add(box(42, wallH, 0.5, 0xb59a6b, -24, wallH / 2, 45));   // الجدار الجنوبي (يسار البوابة)
-  scene.add(box(42, wallH, 0.5, 0xb59a6b, 24, wallH / 2, 45));    // الجدار الجنوبي (يمين البوابة)
-  scene.add(box(0.5, wallH, 90, 0xb59a6b, -45, wallH / 2, 0));
-  scene.add(box(0.5, wallH, 90, 0xb59a6b, 45, wallH / 2, 0));
-
   // خطوط الري والممر الترابي
   for (let z = -35; z <= 35; z += 10) scene.add(box(78, 0.025, 0.12, 0x6e6844, 0, 0.01, z));
   const track = new THREE.Mesh(new THREE.PlaneGeometry(5, 90), material(0xb9a27a));
@@ -161,6 +153,71 @@ export function createWorld(scene: THREE.Scene) {
   }
   scene.add(box(2 * GATE_HALF, 0.02, 19, 0xb9a27a, 0, 0.03, GATE_Z + 9.5));         // امتداد الممر حتى الرصيف
   let gateOpen = 0;                                                                  // 0 مغلق .. 1 مفتوح
+
+  const clearG = (g: THREE.Object3D) => { for (const c of [...g.children]) { g.remove(c); c.traverse(o => (o as THREE.Mesh).geometry?.dispose()); } };
+
+  // ---------- سياج/جدار المزرعة (يتطور بالمتجر: 0..3) ----------
+  const wallG = new THREE.Group(); scene.add(wallG);
+  const setWall = (lv: number) => {
+    clearG(wallG);
+    const h = [1.2, 1.4, 1.7, 2.0][lv], col = [0xb59a6b, 0xb59a6b, 0xb5643c, 0xeee6d2][lv];
+    const cap = [0, 0x7a6a50, 0x6b4a3a, 0xc9a640][lv];
+    // [الطول بـ x, الطول بـ z, x, z]
+    const W: [number, number, number, number][] = [[90, .5, 0, -45], [42, .5, -24, 45], [42, .5, 24, 45], [.5, 90, -45, 0], [.5, 90, 45, 0]];
+    for (const [w, d, x, z] of W) {
+      wallG.add(box(w, h, d, col, x, h / 2, z));
+      if (lv >= 1) wallG.add(box(w > d ? w : w + .3, .15, w > d ? d + .3 : d, cap, x, h + .07, z));
+    }
+    if (lv >= 2) {
+      const P = [-45, -30, -15, 0, 15, 30, 45];
+      const post = (x: number, z: number) => {
+        wallG.add(box(.9, h + .5, .9, lv >= 3 ? 0xf4ecd8 : 0x9c5232, x, (h + .5) / 2, z));
+        wallG.add(box(1.1, .18, 1.1, lv >= 3 ? 0xc9a640 : 0x6b4a3a, x, h + .59, z));
+        if (lv >= 3) { const ball = new THREE.Mesh(new THREE.SphereGeometry(.28, 12, 8), material(0xd4af37)); ball.position.set(x, h + 1, z); wallG.add(ball); }
+      };
+      for (const v of P) {
+        post(v, -45); post(-45, v); post(45, v);
+        if (Math.abs(v) > GATE_HALF + 2) post(v, 45);
+      }
+    }
+  };
+  setWall(0);
+
+  // ---------- زخارف بوابة المزرعة (0..3) ----------
+  const gateG = new THREE.Group(); scene.add(gateG);
+  const leafX = [new THREE.Group(), new THREE.Group()]; leaves.forEach((l, i) => l.add(leafX[i]));
+  const setGate = (lv: number) => {
+    clearG(gateG); leafX.forEach(clearG);
+    const gold = 0xd4af37, px = GATE_HALF + .55;
+    if (lv >= 1) for (const s of [-1, 1]) {
+      gateG.add(box(1.2, .14, 1.4, gold, s * px, 2.4, GATE_Z));              // حزام ذهبي
+      gateG.add(cyl(.05, .05, .5, 0x24262a, s * px, 5.2, GATE_Z, 8));       // حامل الفانوس
+      gateG.add(cyl(.22, .22, .5, 0xffe9a0, s * px, 5.5, GATE_Z, 10));       // الفانوس
+      gateG.add(cyl(.28, .06, .18, gold, s * px, 5.84, GATE_Z, 10));
+    }
+    if (lv >= 2) for (let i = 0; i < leafX.length; i++) {
+      const s = i ? 1 : -1, w = GATE_HALF - .05;
+      for (let k = 0; k <= 6; k++) {
+        const x = -s * w * k / 6;
+        leafX[i].add(cyl(0, .07, .32, 0x24262a, x, 3.76, 0, 6));            // رماح حديد
+        leafX[i].add(box(.06, 3.6, .22, 0x24262a, x, 1.8, 0));              // قضبان حديد
+      }
+      for (const y of [.9, 2.4]) for (let k = 1; k < 4; k++) { const st = cyl(.09, .09, .22, gold, -s * w * k / 4, y, .1, 8); st.rotation.x = Math.PI / 2; leafX[i].add(st); }
+    }
+    if (lv >= 3) {
+      for (const s of [-1, 1]) {
+        const d = new THREE.Mesh(new THREE.SphereGeometry(.7, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2), material(gold)); d.position.set(s * px, 4.95, GATE_Z); gateG.add(d);
+        gateG.add(cyl(.04, .04, .6, gold, s * px, 6.0, GATE_Z, 6));
+        for (const dz of [-1, 1]) { const pot = cyl(.45, .35, .6, 0x8a5a3a, s * (px + 1.4), .3, GATE_Z + dz * 1.8, 10); gateG.add(pot);   // أحواض نخيل
+          gateG.add(cyl(.07, .09, 1.5, 0x6b4a2b, s * (px + 1.4), 1.3, GATE_Z + dz * 1.8, 6));
+          for (let a = 0; a < 5; a++) { const f = new THREE.Group(); f.position.set(s * (px + 1.4), 2.05, GATE_Z + dz * 1.8); f.rotation.y = a * 1.26; f.add(box(.9, .05, .2, 0x3f7a32, .45, -.05, 0)); (f.children[0] as THREE.Mesh).rotation.z = -.4; gateG.add(f); } }
+      }
+      gateG.add(box(2 * GATE_HALF + 2.4, .22, 1.3, gold, 0, 3.95, GATE_Z));  // عتبة ذهبية
+      gateG.add(box(3.9, 1.05, .1, 0x1f3a28, 0, 5.3, GATE_Z + .1));          // لوحة أكبر
+      gateG.add(box(4.2, .1, .14, gold, 0, 5.85, GATE_Z + .1), box(4.2, .1, .14, gold, 0, 4.75, GATE_Z + .1));
+    }
+  };
+  setGate(0);
 
   // ---------- الشارع الطويل (ذهاب وإياب) ----------
   const ROAD_Z = 70, ROAD_W = 12, ROAD_LEN = 400;
@@ -427,6 +484,42 @@ export function createWorld(scene: THREE.Scene) {
     const f = new THREE.Mesh(new THREE.SphereGeometry(0.3, 8, 6), material(c)); f.position.set(x, 1.45, 0); f.scale.y = 0.6; market.add(f);
   }
   block('market', 0, 0, 2.7, 0.9, undefined, 3.1);
+  const marketX = new THREE.Group(); market.add(marketX);
+  const signTex = () => {
+    const c = document.createElement('canvas'); c.width = 512; c.height = 96;
+    const g = c.getContext('2d')!;
+    g.fillStyle = '#2f5a3a'; g.fillRect(0, 0, 512, 96); g.strokeStyle = '#d4af37'; g.lineWidth = 6; g.strokeRect(4, 4, 504, 88);
+    g.fillStyle = '#ffe9a0'; g.font = 'bold 56px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.direction = 'rtl';
+    g.fillText('سوق المزارع', 256, 52);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+  };
+  const setMarket = (lv: number) => {
+    clearG(marketX);
+    const gold = 0xd4af37;
+    if (lv >= 1) {   // لوحة معلقة بمقدمة المظلة
+      const sg = new THREE.Mesh(new THREE.PlaneGeometry(3.4, .64), new THREE.MeshBasicMaterial({ map: signTex() }));
+      sg.position.set(0, 2.62, 1.06); marketX.add(sg);
+      marketX.add(box(3.5, .74, .06, 0x1f3a28, 0, 2.62, 1.02));
+      for (const x of [-1.5, 1.5]) marketX.add(cyl(.02, .02, .4, 0x24262a, x, 2.95, 1.03, 5));
+    }
+    if (lv >= 2) {   // براميل + رف إضافي
+      for (const x of [-2.2, 2.2]) { marketX.add(cyl(.32, .32, .75, 0x6b4a2b, x, .38, .95, 12)); marketX.add(cyl(.33, .33, .06, 0x24262a, x, .55, .95, 12)); }
+      marketX.add(box(4.4, .12, .5, 0x7a5a37, 0, 1.95, -.95));
+      for (const [c, x] of [[0xf5a623, -1.4], [0x8bc34a, -.45], [0xd62828, .5], [0xf9d648, 1.4]] as [number, number][]) {
+        const f = new THREE.Mesh(new THREE.SphereGeometry(.24, 8, 6), material(c)); f.position.set(x, 2.22, -.95); marketX.add(f);
+      }
+    }
+    if (lv >= 3) {   // سجادة + فوانيس + حواف ذهبية
+      marketX.add(box(4.6, .03, .85, 0x8b1e2d, 0, .02, .95));
+      marketX.add(box(5.4, .1, .1, gold, 0, 2.97, 1.02));
+      marketX.add(box(5.4, .1, .1, gold, 0, 3.12, -1.22));
+      for (const x of [-2.4, 2.4]) {
+        marketX.add(cyl(.02, .02, .35, 0x24262a, x, 2.8, .98, 5));
+        const L = new THREE.Mesh(new THREE.SphereGeometry(.17, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffe9a0 })); L.position.set(x, 2.55, .98); marketX.add(L);
+      }
+    }
+  };
+  setMarket(0);
 
   let playerInside = false;
   const inside = (x: number, z: number) => houseLevel >= 1 && moving !== 'house' &&
@@ -485,6 +578,11 @@ export function createWorld(scene: THREE.Scene) {
     get houseBuilt() { return houseLevel >= 1; },
     setHouseLevel,
     houseGroup: house,
+    /** تطوير السوق / البوابة / الحائط (0..3) */
+    setEstate(kind: 'market' | 'gate' | 'wall', lv: number) {
+      const v = Math.max(0, Math.min(3, Math.floor(lv) || 0));
+      if (kind === 'market') setMarket(v); else if (kind === 'gate') setGate(v); else setWall(v);
+    },
     /** يرقّي البيت مستوى واحداً ويعيد التكلفة (0 إذا وصل للحد الأقصى) */
     nextHouseCost() { return houseLevel >= 10 ? 0 : HOUSE_COSTS[houseLevel]; },
     buildHouse() { setHouseLevel(houseLevel + 1); },

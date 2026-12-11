@@ -154,3 +154,12 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #263b2a; fon
 #padCancel { background: rgba(140, 40, 40, .95); }
 #padDel { background: rgba(150, 40, 40, .95); }
 #padDel.armed { background: #d32f2f; outline: 2px solid #ffd54a; }
+
+/* ---------- أزرار تطوير المزرعة (السوق · الباب · الحائط · الإضاءة) ---------- */
+.store-estate-head { flex-shrink: 0; margin-top: 4px; font-size: 15px; font-weight: 700; color: #ffd54a; }
+.store-estate-strip { flex-shrink: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 4px 0 10px; }
+.store-estate-strip.hidden { display: none !important; }
+.store-estate-btn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 10px 2px; border: 2px solid rgba(255,213,74,.55); border-radius: 14px; color: #fff; background: rgba(70, 55, 30, .94); }
+.store-estate-btn span { font-size: 28px; line-height: 1; }
+.store-estate-btn small { font-size: 11px; font-weight: 700; text-align: center; line-height: 1.2; }
+.store-estate-btn:active { background: rgba(120, 95, 45, .95); }
