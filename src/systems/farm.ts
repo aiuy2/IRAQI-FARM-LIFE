@@ -10,6 +10,7 @@ const DRIP_LPS = 2.5;    // لتر/ثانية لكل نخلة بالتنقيط
 const LIMIT = 43.6;   // حتى الحائط (وجهه الداخلي عند 44.75)
 
 const isPalm = (t: CropType) => CROPS[t].kind === 'palm';
+const isBloom = (t: CropType) => { const k = CROPS[t].kind; return k === 'rose' || k === 'flower' || k === 'herb'; };
 const colorMats = new Map<number, THREE.MeshStandardMaterial>();
 const colorMat = (c: number) => { let m = colorMats.get(c); if (!m) { m = new THREE.MeshStandardMaterial({ color: c, roughness: 0.8 }); colorMats.set(c, m); } return m; };
 // المسافة المطلوبة بين نبتتين
@@ -114,6 +115,7 @@ export class FarmSystems {
   private crops: Crop[] = [];
   private pipes = new THREE.Group();
   private pipesDirty = true;
+  private bloomDrops: { m: THREE.Mesh; x: number; z: number; ph: number }[] = [];
   private t = 0;
   private dripOn = false;
   private tankKey = '';
@@ -135,10 +137,67 @@ export class FarmSystems {
     return used;
   }
 
+
+  /** صوندا تنقيط الورد والزهور: خرطوم أسود يطلع من الخزان ويمر بكل الورود (أقرب نبتة للأقرب)،
+   *  وعند كل نبتة قطّارة خضراء وقطرات ماء تنزل وقت يشتغل التنقيط */
+  private buildBloomHose() {
+    this.bloomDrops = [];
+    const plants = this.crops.filter(c => isBloom(c.type));
+    if (!plants.length) return;
+    const OFF = 0.62;                                   // القطّارة قدّام النبتة
+    const pts = plants.map(c => new THREE.Vector3(c.x, 0.05, c.z + OFF));
+    const up = new THREE.Vector3(0, 1, 0);
+    const seg = (a: THREE.Vector3, b: THREE.Vector3, r: number) => {
+      const dir = b.clone().sub(a), len = dir.length(); if (len < 0.01) return;
+      const m = new THREE.Mesh(geo.unitCyl, mat.pipe);
+      m.position.copy(a).addScaledVector(dir, 0.5);
+      m.quaternion.setFromUnitVectors(up, dir.normalize());
+      m.scale.set(r, len, r); this.pipes.add(m);
+    };
+    // خرطوم يتعرّج شوي مثل الخرطوم الحقيقي
+    const hose = (a: THREE.Vector3, b: THREE.Vector3, r: number) => {
+      const d = b.clone().sub(a), len = d.length(), n = Math.max(2, Math.ceil(len / 0.8));
+      const side = new THREE.Vector3(-d.z, 0, d.x).normalize();
+      let prev = a.clone();
+      for (let i = 1; i <= n; i++) {
+        const p = a.clone().lerp(b, i / n);
+        if (i < n) p.addScaledVector(side, Math.sin(i * 1.7 + a.x) * 0.07);
+        seg(prev, p, r); prev = p;
+      }
+    };
+    // ربط كل النباتات بالتسلسل: نبدأ من الأقرب للخزان وكل مرة نضيف أقرب نبتة غير مربوطة
+    const tank = new THREE.Vector3(TANK_POS.x, 0.05, TANK_POS.z);
+    const done = new Set<number>();
+    let first = 0, bd = Infinity;
+    pts.forEach((p, i) => { const d = Math.abs(p.x - tank.x) + Math.abs(p.z - tank.z); if (d < bd) { bd = d; first = i; } });
+    const corner = new THREE.Vector3(pts[first].x, 0.05, tank.z);
+    seg(tank, corner, 0.05); seg(corner, pts[first], 0.05);   // الأنبوب الرئيسي (L)
+    done.add(first);
+    while (done.size < pts.length) {
+      let bi = -1, bj = -1, best = Infinity;
+      for (const i of done) for (let j = 0; j < pts.length; j++) {
+        if (done.has(j)) continue;
+        const d = pts[i].distanceTo(pts[j]);
+        if (d < best) { best = d; bi = i; bj = j; }
+      }
+      hose(pts[bi], pts[bj], 0.032); done.add(bj);
+    }
+    // قطّارة + قطرات عند كل نبتة
+    pts.forEach((p, i) => {
+      const stub = new THREE.Mesh(geo.stub, mat.pipe); stub.position.set(p.x, 0.2, p.z); this.pipes.add(stub);
+      const cap = new THREE.Mesh(geo.capS, mat.cap); cap.position.set(p.x, 0.36, p.z); this.pipes.add(cap);
+      for (let k = 0; k < 2; k++) {
+        const m = new THREE.Mesh(geo.drop, mat.drop); m.visible = false; this.pipes.add(m);
+        this.bloomDrops.push({ m, x: p.x, z: p.z, ph: (i * 0.37 + k * 0.5) % 1 });
+      }
+    });
+  }
+
   /** خط التنقيط: أنبوب رئيسي من الخزان + خط أسود بين النخيل + قطّارة داخل حوض كل نخلة */
   private rebuildPipes() {
     this.pipesDirty = false;
     for (const o of [...this.pipes.children]) this.pipes.remove(o);
+    this.buildBloomHose();
     const palms = this.crops.filter(c => isPalm(c.type));
     if (!palms.length) return;
     const TOL = 0.45, MAXD = 4.6;
@@ -285,6 +344,12 @@ export class FarmSystems {
     const key = `${TANK_POS.x},${TANK_POS.z}`;
     if (key !== this.tankKey) { this.tankKey = key; this.pipesDirty = true; }
     if (this.pipesDirty) this.rebuildPipes();
+    for (const d of this.bloomDrops) {   // قطرات صوندا الورد
+      d.m.visible = this.dripOn;
+      if (!this.dripOn) continue;
+      const p = (this.t * 1.4 + d.ph) % 1;
+      d.m.position.set(d.x, 0.33 - 0.28 * p * p, d.z); d.m.scale.setScalar(1 - 0.25 * p);
+    }
     for (const c of this.crops) {
       if (c.drops) {
         const active = this.dripOn && c.water < 0.985;
