@@ -640,16 +640,21 @@ FLORA_MAT.onBeforeCompile = sh => {
   sh.vertexShader = sh.vertexShader
     .replace('#include <common>', '#include <common>\nuniform float uTime;')
     .replace('#include <begin_vertex>', `#include <begin_vertex>
-    float ph = modelMatrix[3][0] * 0.35 + modelMatrix[3][2] * 0.27;
-    float wh = max(transformed.y - 0.12, 0.0);
-    float gust = 0.65 + 0.35 * sin(uTime * 0.45 + ph * 0.5);
-    float sw = sin(uTime * 1.7 + ph + transformed.y * 1.4) * 0.5 + sin(uTime * 2.9 + ph * 1.7) * 0.22;
-    float fl = sin(uTime * 8.0 + transformed.x * 40.0 + transformed.z * 33.0 + ph) * 0.014 * wh;
-    float bend = wh * wh * 0.15 * gust;
-    transformed.x += (sw + 0.6) * bend + fl;
-    transformed.z += sw * 0.35 * bend + fl * 0.7;`);
+    // موجة ريح تعبر الحقل: كل نبتة تتمايل بتوقيت يتبع مكانها فتبين الحركة متصلة وانسيابية
+    float wave = (modelMatrix[3][0] * 0.8 + modelMatrix[3][2] * 0.6) * 0.35;
+    float wh = max(transformed.y - 0.1, 0.0);
+    float rad = length(transformed.xz);
+    float gust = 0.6 + 0.4 * sin(uTime * 0.5 + wave * 0.6);
+    float mainW = sin(uTime * 1.4 - wave) + 0.45 * sin(uTime * 2.3 - wave * 1.7 + 1.3);
+    float bend = wh * wh * 0.33 * gust;
+    // حركة ثانوية: الأغصان الجانبية والأوراق والبتلات تتموج بتأخير عن الساق الرئيسية
+    float sx = sin(uTime * 2.1 + transformed.x * 9.0 + transformed.z * 7.0 + wave);
+    float sz = sin(uTime * 1.8 + transformed.z * 8.0 - transformed.x * 6.0 + wave * 1.2 + 1.7);
+    transformed.x += (mainW * 0.8 + 0.5) * bend + sx * 0.045 * (wh + rad);
+    transformed.z += mainW * 0.4 * bend + sz * 0.045 * (wh + rad);
+    transformed.y -= abs(mainW) * bend * 0.12;`);
 };
-FLORA_MAT.customProgramCacheKey = () => 'flora-wind-v1';
+FLORA_MAT.customProgramCacheKey = () => 'flora-wind-v2';
 /** يُستدعى كل فريم من FarmSystems.update */
 export function setWindTime(t: number) { windTime.value = t; }
 

@@ -297,7 +297,11 @@ export class FarmSystems {
         });
       }
       const def = CROPS[c.type];
-      if (def.decor) continue;   // الزينة ما تعطش ولا تنمو ولا تثمر
+      if (def.decor) {   // الزينة: ما تعطش ولا تنمو ولا تثمر، بس تتمايل بالنسيم (ميلان ناعم للنبتة كاملة)
+        c.body.rotation.z = Math.sin(this.t * 1.3 + c.x * 0.28 + c.z * 0.21) * 0.035;
+        c.body.rotation.x = Math.sin(this.t * 1.1 + c.z * 0.31 + 1.2) * 0.025;
+        continue;
+      }
       c.water = Math.max(0, c.water - def.thirst * dt);
       if (c.water > 0.02) {
         if (c.growth < 1) {
