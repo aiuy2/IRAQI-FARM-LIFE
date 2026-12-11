@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { HOUSE_COSTS } from './config';
+import { HOUSE_COSTS, TV_ALBUMS } from './config';
 
 export type PlaceKind = 'house' | 'well' | 'market';
 export const PLACE_KINDS: PlaceKind[] = ['house', 'well', 'market'];
@@ -471,45 +471,78 @@ export function createWorld(scene: THREE.Scene) {
   const tvScreen = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.46), tvScreenMat);
   tvScreen.position.set(0.78, 0.97, -2.065); L1.add(tvScreen);
 
-  // فيديو التلفزيون: يشتغل لما اللاعب يدخل الغرفة ويوقف لما يطلع (الملف: public/tv.mp4)
-  let tvVideo: HTMLVideoElement | null = null, tvOn = false, tvLive = false;
-  // المتصفح يمنع الصوت التلقائي إلا بعد لمسة (ضغطة) من اللاعب، والجويستك ما يحسب. فنظهر زر صغير يفعّل الصوت
-  let tvBtn: HTMLButtonElement | null = null;
-  const showSoundBtn = (show: boolean) => {
-    if (show && !tvBtn) {
-      const b = document.createElement('button');
-      b.textContent = '🔊 شغّل صوت التلفزيون';
-      b.style.cssText = 'position:fixed;left:50%;bottom:210px;transform:translateX(-50%);z-index:40;padding:10px 18px;border-radius:22px;border:1px solid rgba(255,255,255,.35);background:rgba(0,0,0,.72);color:#fff;font:700 15px system-ui,sans-serif;touch-action:manipulation;';
-      b.addEventListener('click', () => { if (tvVideo) { tvVideo.muted = false; tvVideo.volume = 0.7; } showSoundBtn(false); });
-      document.body.appendChild(b); tvBtn = b;
-    }
-    if (tvBtn) tvBtn.style.display = show ? 'block' : 'none';
+  // ---------- التلفزيون: يكون مطفي، وبقرب منه تطلع قائمة (تشغيل / إطفاء / اختيار ألبوم) ----------
+  // الألبومات تنضاف من config.ts (TV_ALBUMS) والفيديوات تنحط بمجلد public
+  let tvVideo: HTMLVideoElement | null = null, tvVid: THREE.VideoTexture | null = null;
+  let tvPower = false, tvLive = false, tvAlbum = 0, tvLoaded = -1, tvInside = false, tvPanelOn = false;
+  let tvPanel: HTMLDivElement | null = null;
+  const applyScreen = () => {
+    if (!tvPower) { tvScreenMat.map = null; tvScreenMat.color.set(0x070707); }
+    else { tvScreenMat.color.set(0xffffff); tvScreenMat.map = tvLive && tvVid ? tvVid : tvTex; }
+    tvScreenMat.needsUpdate = true;
   };
-  const tvPlay = () => {
+  applyScreen();
+  const tvEnsure = () => {
+    if (tvVideo) return tvVideo;
+    const v = document.createElement('video');
+    v.loop = true; v.playsInline = true; v.preload = 'auto'; v.volume = 0.7;
+    const vt = new THREE.VideoTexture(v);
+    vt.colorSpace = THREE.SRGBColorSpace; vt.minFilter = vt.magFilter = THREE.LinearFilter; vt.generateMipmaps = false;
+    v.addEventListener('loadedmetadata', () => {   // قص الأطراف حتى ما تتمدد الصورة
+      const sa = 0.62 / 0.46, va = v.videoWidth / v.videoHeight || sa;
+      if (va > sa) { vt.repeat.set(sa / va, 1); vt.offset.set((1 - sa / va) / 2, 0); }
+      else { vt.repeat.set(1, va / sa); vt.offset.set(0, (1 - va / sa) / 2); }
+    });
+    v.addEventListener('playing', () => { tvLive = true; applyScreen(); });
+    v.addEventListener('pause', () => { tvLive = false; applyScreen(); });
+    document.addEventListener('visibilitychange', () => {   // إذا طلعت من اللعبة يوقف، وإذا رجعت ويشتغل يكمل
+      if (document.hidden) v.pause(); else if (tvPower && tvInside) tvPlayNow();
+    });
+    tvVideo = v; tvVid = vt; return v;
+  };
+  const tvPlayNow = () => {
     const v = tvVideo; if (!v) return;
     const pr = v.play();
-    if (pr) pr.then(() => showSoundBtn(v.muted)).catch(() => {
-      v.muted = true;   // إذا المتصفح منع الصوت يشتغل بدون صوت ويظهر زر تفعيل الصوت
-      v.play().then(() => showSoundBtn(true)).catch(() => { /* ignore */ });
+    if (pr) pr.catch(() => { v.muted = true; v.play().catch(() => { /* ignore */ }); });   // إذا المتصفح منع الصوت يشتغل بدون صوت
+  };
+  const tvRefresh = () => {
+    if (!tvPanel) return;
+    tvPanel.querySelectorAll<HTMLButtonElement>('button[data-k]').forEach(b => {
+      const k = b.dataset.k!;
+      const on = k === 'on' ? tvPower : k === 'off' ? !tvPower : Number(k.slice(1)) === tvAlbum;
+      b.style.background = on ? '#2f7d4a' : 'rgba(255,255,255,.12)';
+      b.style.borderColor = on ? '#8be0a8' : 'rgba(255,255,255,.3)';
     });
   };
-  const setTv = (on: boolean) => {
-    if (on && !tvVideo) {
-      const v = document.createElement('video');
-      v.src = './tv.mp4'; v.loop = true; v.playsInline = true; v.preload = 'auto'; v.volume = 0.7;
-      const vt = new THREE.VideoTexture(v);
-      vt.colorSpace = THREE.SRGBColorSpace; vt.minFilter = vt.magFilter = THREE.LinearFilter; vt.generateMipmaps = false;
-      v.addEventListener('loadedmetadata', () => {   // قص الأطراف حتى ما تتمدد الصورة
-        const sa = 0.62 / 0.46, va = v.videoWidth / v.videoHeight || sa;
-        if (va > sa) { vt.repeat.set(sa / va, 1); vt.offset.set((1 - sa / va) / 2, 0); }
-        else { vt.repeat.set(1, va / sa); vt.offset.set(0, (1 - va / sa) / 2); }
-      });
-      v.addEventListener('playing', () => { tvLive = true; tvScreenMat.map = vt; tvScreenMat.needsUpdate = true; });
-      v.addEventListener('pause', () => { tvLive = false; });
-      tvVideo = v;
-    }
-    if (!tvVideo) return;
-    if (on) tvPlay(); else { tvVideo.pause(); showSoundBtn(false); }
+  const tvTurn = (on: boolean) => {
+    tvPower = on;
+    if (on) {
+      const v = tvEnsure();
+      if (tvLoaded !== tvAlbum) { tvLoaded = tvAlbum; tvLive = false; v.src = './' + TV_ALBUMS[tvAlbum].file; }
+      v.muted = false; tvPlayNow();
+    } else if (tvVideo) { tvVideo.pause(); tvLive = false; }
+    applyScreen(); tvRefresh();
+  };
+  const tvPick = (i: number) => { tvAlbum = i; tvTurn(true); };   // اختيار ألبوم يشغّل التلفزيون
+  const tvBuildPanel = () => {
+    const d = document.createElement('div');
+    d.style.cssText = 'position:fixed;left:50%;bottom:215px;transform:translateX(-50%);z-index:40;display:none;width:min(320px,calc(100vw - 20px));padding:10px;border-radius:16px;background:rgba(0,0,0,.72);border:1px solid rgba(255,255,255,.25);color:#fff;font:600 14px system-ui,sans-serif;direction:rtl;text-align:center;';
+    const btn = 'padding:8px 14px;border-radius:12px;border:1px solid rgba(255,255,255,.3);background:rgba(255,255,255,.12);color:#fff;font:700 14px system-ui,sans-serif;touch-action:manipulation;margin:3px;';
+    d.innerHTML = '<div style="margin-bottom:4px">📺 التلفزيون</div>' +
+      '<div><button data-k="on" style="' + btn + '">▶ تشغيل</button><button data-k="off" style="' + btn + '">⏻ إطفاء</button></div>' +
+      '<div style="margin:6px 0 2px;opacity:.8;font-size:13px">🎞️ اختر الألبوم</div>' +
+      '<div>' + TV_ALBUMS.map((al, i) => '<button data-k="a' + i + '" style="' + btn + '">' + al.name + '</button>').join('') + '</div>';
+    d.addEventListener('click', e => {
+      const k = (e.target as HTMLElement).closest('button')?.dataset.k; if (!k) return;
+      if (k === 'on') tvTurn(true); else if (k === 'off') tvTurn(false); else tvPick(Number(k.slice(1)));
+    });
+    document.body.appendChild(d); tvPanel = d; tvRefresh();
+  };
+  const tvShowPanel = (show: boolean) => {
+    if (show === tvPanelOn) return;
+    tvPanelOn = show;
+    if (show && !tvPanel) tvBuildPanel();
+    if (tvPanel) tvPanel.style.display = show ? 'block' : 'none';
   };
 
   // --- مدفأة حطب (صوبة حديد بمدخنة تطلع من السقف) + كومة حطب ---
@@ -677,10 +710,10 @@ export function createWorld(scene: THREE.Scene) {
       const inHouse = inside(x, z);
       playerInside = inHouse;
       roofMesh.visible = !inHouse;
-      const wantTv = inHouse && !document.hidden;   // الفيديو يشتغل داخل الغرفة فقط
-      if (wantTv !== tvOn) { tvOn = wantTv; setTv(wantTv); }
+      if (inHouse !== tvInside) { tvInside = inHouse; if (!inHouse) tvTurn(false); }   // يطلع اللاعب: التلفزيون ينطفي (ويدخل وهو مطفي)
+      tvShowPanel(inHouse && Math.hypot(x - (HOUSE_POS.x + 0.78), z - (HOUSE_POS.z - 2.065)) < 2.2);   // قائمة التلفزيون بس يوصل يمه
       if (inHouse) {   // شاشة التلفزيون ونار المدفأة تتحرك فقط لما اللاعب داخل الغرفة
-        if (!tvLive) { tvClock += dt; if (tvClock > 0.1) { tvClock = 0; drawTv(0.1); } }   // التشويش فقط إذا الفيديو مو شغال
+        if (tvPower && !tvLive) { tvClock += dt; if (tvClock > 0.1) { tvClock = 0; drawTv(0.1); } }   // التشويش فقط إذا الفيديو مو شغال
         fireClock += dt;
         const f = Math.max(0, Math.min(1, 0.5 + 0.35 * Math.sin(fireClock * 9) * Math.sin(fireClock * 5.3) + (Math.random() - 0.5) * 0.3));
         fireMat.color.setRGB(1, 0.35 + 0.35 * f, 0.05 + 0.1 * f);
