@@ -92,7 +92,7 @@ function buildCrop(type: CropType) {
       const a = i * 0.85, f = addFruit(geo.fruit, fruitMat!, Math.cos(a) * 0.72, 1.2 + (i % 3) * 0.3, Math.sin(a) * 0.72);
       f.scale.setScalar(def.fruitScale ?? 1);
     }
-  } else if (def.kind === 'rose') {
+  } else if (def.kind === 'rose' || def.kind === 'flower' || def.kind === 'herb') {
     // شجيرة ورد: ساق + شجيرة واطية + زهور بلون الصنف
     const stem = new THREE.Mesh(geo.stem, mat.stem); stem.position.y = 0.4; body.add(stem);
     addLeaf(geo.bush, mat.leaf, 0, 0.8, 0).scale.set(0.95, 0.7, 0.95);
@@ -100,6 +100,7 @@ function buildCrop(type: CropType) {
   } else {
     const stem = new THREE.Mesh(geo.stem, mat.stem); stem.position.y = 0.4; body.add(stem);
     addLeaf(geo.bush, mat.leaf, 0, 0.9, 0).scale.set(1, type === 'cucumber' ? 0.6 : 0.9, 1);
+    if (fruitMat && type !== 'tomato' && type !== 'cucumber' && type !== 'eggplant') for (let i = 0; i < 5; i++) { const a = i * 1.3; addFruit(geo.fruit, fruitMat, Math.cos(a) * 0.5, 0.7 + (i % 2) * 0.25, Math.sin(a) * 0.5); }
     if (type === 'tomato') for (let i = 0; i < 5; i++) { const a = i * 1.3; addFruit(geo.fruit, mat.tomato, Math.cos(a) * 0.5, 0.75 + (i % 2) * 0.25, Math.sin(a) * 0.5); }
     if (type === 'cucumber') for (let i = 0; i < 4; i++) { const a = i * 1.6; addFruit(geo.cuc, mat.cucumber, Math.cos(a) * 0.5, 0.55, Math.sin(a) * 0.5, 0, Math.PI / 2 * (i % 2)); }
     if (type === 'eggplant') for (let i = 0; i < 4; i++) { const a = i * 1.6; addFruit(geo.egg, mat.eggplant, Math.cos(a) * 0.45, 0.65, Math.sin(a) * 0.45); }

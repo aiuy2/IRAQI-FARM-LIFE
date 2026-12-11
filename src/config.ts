@@ -1,4 +1,4 @@
-export type CropKind = 'veg' | 'palm' | 'citrus' | 'rose';
+export type CropKind = 'veg' | 'palm' | 'citrus' | 'rose' | 'flower' | 'herb';
 export type CropType = string;   // معرّف الصنف (tomato / palm_barhi / citrus_orange / rose_red ...)
 
 export interface CropDef {
@@ -85,6 +85,120 @@ ROSES.forEach(([k, name, color], i) => {
     yieldAmount: 8, unitPrice: round10(cost * 0.15), fruitSeconds: 120, maxHarvests: 6, color };
   CROP_BY_NAME[name] = id;
 });
+
+// ---------- الخضروات والزهور والنباتات العطرية (كل قسم مرتب من الأرخص للأغلى) ----------
+// [اسم الصنف بالمتجر, الإيموجي, لون الثمرة/الزهرة]
+const VEGS: [string, string, number][] = [
+  ['الفجل', '🥕', 0xe91e63],
+  ['البقدونس', '🌿', 0x43a047],
+  ['الكزبرة', '🌿', 0x66bb6a],
+  ['الشبت', '🌿', 0x81c784],
+  ['الجرجير', '🥬', 0x558b2f],
+  ['النعناع', '🌿', 0x26a69a],
+  ['السلق', '🥬', 0x66a35a],
+  ['السبانخ', '🥬', 0x2e7d32],
+  ['الكراث', '🧅', 0x9ccc65],
+  ['الشلغم', '🧅', 0xe1bee7],
+  ['اللفت', '🧅', 0xd7b8e0],
+  ['الخس', '🥬', 0x8bc34a],
+  ['الملفوف', '🥬', 0xb5d99c],
+  ['البصل', '🧅', 0xe6c07b],
+  ['الخيار', '🥒', 0x6fbf4a],
+  ['الفقوس', '🥒', 0xc5e1a5],
+  ['الكوسة', '🥒', 0x9ccc65],
+  ['القرع', '🎃', 0xb6c94a],
+  ['اليقطين', '🎃', 0xef6c00],
+  ['الجزر', '🥕', 0xff9800],
+  ['البطاطا', '🥔', 0xc9a46a],
+  ['الطماطم', '🍅', 0xe74c3c],
+  ['الباذنجان', '🍆', 0x7d4a9e],
+  ['الذرة', '🌽', 0xf9d648],
+  ['الملوخية', '🌿', 0x33691e],
+  ['الباقلاء', '🌱', 0x689f38],
+  ['اللوبيا', '🌱', 0x9ccc65],
+  ['الفاصوليا', '🌱', 0x7cc576],
+  ['البازلاء', '🌱', 0xa5d66b],
+  ['البامية', '🥒', 0x7cb342],
+  ['الخيار المر', '🥒', 0x33691e],
+  ['الرقي الأصفر', '🍈', 0xf2c94c],
+  ['الشوندر', '🍠', 0x8e1b3a],
+  ['الفلفل الأخضر', '🫑', 0x4caf50],
+  ['الفلفل الحلو', '🫑', 0xf0b429],
+  ['الفلفل الأحمر', '🫑', 0xd32f2f],
+  ['الفلفل الحار', '🌶️', 0xc62828],
+  ['البطاطا الحلوة', '🍠', 0xd9822b],
+  ['الكرفس', '🌿', 0xaed581],
+  ['الثوم', '🧄', 0xefe6d2],
+  ['القرنابيط', '🥦', 0xe8e8d8],
+  ['البروكلي', '🥦', 0x388e3c],
+  ['الفطر', '🍄', 0xd7ccc8],
+  ['الخرشوف', '🌿', 0x6d8b4a],
+  ['الهليون', '🌱', 0x7cb342]
+];
+const FLOWERS: [string, string, number][] = [
+  ['القطيفة', '🌼', 0xff9800],
+  ['الأقحوان', '🌼', 0xffffff],
+  ['زهرة الآذريون', '🌼', 0xffa000],
+  ['الزينيا', '🌼', 0xff8a65],
+  ['زهرة القرنفل الهندي', '🌼', 0xe65100],
+  ['عباد الشمس', '🌻', 0xf9a825],
+  ['دوار الشمس', '🌻', 0xfbc02d],
+  ['البيتونيا', '🌸', 0xab47bc],
+  ['زهرة البتونيا المتدلية', '🌸', 0x7b1fa2],
+  ['زهرة الثالوث', '🌸', 0x8e24aa],
+  ['زهرة الدفلى', '🌸', 0xf06292],
+  ['زهرة الكركديه', '🌺', 0xb71c1c],
+  ['النرجس', '🌼', 0xfff59d],
+  ['الفل', '🌼', 0xfffde7],
+  ['الياسمين', '🌼', 0xf5f5f0],
+  ['القرنفل', '🌺', 0xec407a],
+  ['زهرة المنثور', '🌸', 0xf8bbd0],
+  ['الجربيرا', '🌼', 0xff7043],
+  ['الفريزيا', '🌼', 0xffd54f],
+  ['البنفسج', '🌷', 0x7e57c2],
+  ['الجوري الصغير', '🌹', 0xef9a9a],
+  ['الداليا', '🌺', 0xd81b60],
+  ['الخزامى', '🌷', 0x9575cd],
+  ['التوليب', '🌷', 0xe53935],
+  ['الكاميليا', '🌸', 0xf48fb1],
+  ['زهرة الجلاديولس', '🌺', 0xff5252],
+  ['الزنبق', '🌷', 0xce93d8],
+  ['الليليوم', '🌺', 0xfff3e0],
+  ['الغاردينيا', '🌸', 0xf5f5f5],
+  ['الأوركيد', '🌸', 0xba68c8]
+];
+const HERBS: [string, string, number][] = [
+  ['النعناع المزهر', '🌿', 0x26a69a],
+  ['الريحان', '🌿', 0x2e7d32],
+  ['المردقوش', '🌿', 0x7cb342],
+  ['الزعتر المزهر', '🌿', 0x6a994e],
+  ['ورد الساعة', '🌺', 0xf48fb1],
+  ['الميرمية', '🌿', 0x8fa98a],
+  ['إكليل الجبل', '🌿', 0x5d8a4a],
+  ['الفل العربي', '🌼', 0xfffde7],
+  ['مسك الليل', '🌸', 0xc5cae9],
+  ['اللافندر', '🌷', 0x9575cd]
+];
+const LEGACY_VEG: Record<string, CropType> = { 'الطماطم': 'tomato', 'الخيار': 'cucumber', 'الباذنجان': 'eggplant' };
+const vegPrices = ladder(VEGS.length, 500, 4000, 50);          // أرخص خضرة 500 ← أغلى خضرة 4,000
+VEGS.forEach(([name, icon, color], i) => {
+  const cost = vegPrices[i], legacy = LEGACY_VEG[name], id = legacy ?? `veg_${name}`;
+  const base = legacy ? CROPS[legacy] : { id, kind: 'veg' as CropKind, name, icon, product: name.replace(/^ال/, ''), seedCost: 0, growSeconds: 90, thirst: 1 / 150, litres: 20,
+    yieldAmount: 6, unitPrice: 0, fruitSeconds: 45, maxHarvests: 3, color };
+  CROPS[id] = { ...base, seedCost: cost, unitPrice: round10(cost * 0.53) };
+  CROP_BY_NAME[name] = id;
+});
+const addBlooms = (list: [string, string, number][], prefix: string, kind: CropKind, product: string, lo: number, hi: number) => {
+  const prices = ladder(list.length, lo, hi, 50);
+  list.forEach(([name, icon, color], i) => {
+    const id = `${prefix}_${name}`, cost = prices[i];
+    CROPS[id] = { id, kind, name, icon, product, seedCost: cost, growSeconds: 100, thirst: 1 / 200, litres: 25,
+      yieldAmount: 8, unitPrice: round10(cost * 0.15), fruitSeconds: 120, maxHarvests: 6, color };
+    CROP_BY_NAME[name] = id;
+  });
+};
+addBlooms(FLOWERS, 'flower', 'flower', 'زهرة', 800, 5000);    // أرخص زهرة 800 ← أغلى زهرة 5,000
+addBlooms(HERBS, 'herb', 'herb', 'أعشاب', 600, 3000);        // أرخص نبتة عطرية 600 ← أغلى 3,000
 export const CROP_ORDER: CropType[] = Object.keys(CROPS);
 
 export const START_MONEY = 250000;
