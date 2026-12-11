@@ -163,3 +163,11 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #263b2a; fon
 .store-estate-btn span { font-size: 28px; line-height: 1; }
 .store-estate-btn small { font-size: 11px; font-weight: 700; text-align: center; line-height: 1.2; }
 .store-estate-btn:active { background: rgba(120, 95, 45, .95); }
+
+/* ---------- أدوات الزراعة: مربعات بدل صفوف طويلة ---------- */
+.store-toollist { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; align-content: start; -webkit-overflow-scrolling: touch; }
+.store-toollist .store-tool { flex-direction: column; justify-content: center; gap: 8px; padding: 12px 4px 10px; aspect-ratio: 1; text-align: center; }
+.store-toollist .store-thumb { width: 64px; height: 64px; }
+.store-toollist .store-tooltext { flex: 0 0 auto; align-items: center; }
+.store-toollist .store-tooltext b { font-size: 13px; line-height: 1.2; }
+.store-toollist .store-tooltext small { display: none; }
