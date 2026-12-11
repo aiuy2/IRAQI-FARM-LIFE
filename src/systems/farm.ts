@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { CROPS, type CropType } from '../config';
 import { TANK_POS, type World } from '../world';
 import type { CropSave } from './save';
+import { buildBloomPlant } from './flowers';
 
 const PALM_SPACING = 4;   // المسافة بين نخلة ونخلة (متر) — تكفي لسعف النخلة وهي كبيرة
 const PLANT_REACH = 1.6;  // مسافة الزراعة أمام اللاعب
@@ -93,10 +94,8 @@ function buildCrop(type: CropType) {
       f.scale.setScalar(def.fruitScale ?? 1);
     }
   } else if (def.kind === 'rose' || def.kind === 'flower' || def.kind === 'herb') {
-    // شجيرة ورد: ساق + شجيرة واطية + زهور بلون الصنف
-    const stem = new THREE.Mesh(geo.stem, mat.stem); stem.position.y = 0.4; body.add(stem);
-    addLeaf(geo.bush, mat.leaf, 0, 0.8, 0).scale.set(0.95, 0.7, 0.95);
-    for (let i = 0; i < 6; i++) { const a = i * 1.05; addFruit(geo.bloom, fruitMat!, Math.cos(a) * 0.42, 0.85 + (i % 2) * 0.25, Math.sin(a) * 0.42); }
+    // ورد وزهور ونباتات عطرية: مجسمات نباتية واقعية (systems/flowers.ts) — مجسم واحد مشترك لكل صنف
+    body.add(buildBloomPlant(def));
   } else {
     const stem = new THREE.Mesh(geo.stem, mat.stem); stem.position.y = 0.4; body.add(stem);
     addLeaf(geo.bush, mat.leaf, 0, 0.9, 0).scale.set(1, type === 'cucumber' ? 0.6 : 0.9, 1);
