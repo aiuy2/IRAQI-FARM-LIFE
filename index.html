@@ -65,11 +65,21 @@
   </div>
   <div id="store" class="hidden" dir="rtl">
     <div class="store-head">
-      <b>🛒 المتجر</b>
+      <button class="store-back hidden" aria-label="رجوع">➜</button>
+      <b class="store-title">🛒 المتجر</b>
       <button class="store-close" aria-label="إغلاق">✕</button>
     </div>
-    <div class="store-tabs"></div>
-    <div class="store-body"></div>
+    <div class="store-home">
+      <button class="store-big" data-store="plant"><span>🌱</span>الزراعة<small>نخيل · حمضيات · خضروات · ورود وزهور</small></button>
+      <button class="store-big" data-store="tools"><span>🧰</span>أدوات الزراعة<small>مسحاة · فأس · منجل · مضخة وغيرها</small></button>
+    </div>
+    <div class="store-plant hidden">
+      <div class="store-tabs"></div>
+      <div class="store-body"></div>
+    </div>
+    <div class="store-tools hidden">
+      <div class="store-toollist"></div>
+    </div>
   </div>
   <script type="module" src="/src/main.ts"></script>
 </body>

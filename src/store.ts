@@ -118,13 +118,41 @@ function card(it: Item, onPick: (name: string) => void): HTMLElement {
   return el;
 }
 
+// ---------- أدوات الزراعة ----------
+// [الاسم, الإيموجي, لون الخلفية, وصف قصير]
+const TOOLS: [string, string, string, string][] = [
+  ['المسحاة', '⛏️', '#8d6e3f', 'لحفر وتقليب التربة'],
+  ['الفأس', '🪓', '#7b5b3a', 'لتكسير الأرض وقطع الجذور'],
+  ['المنجل', '🌾', '#c9a227', 'لحصاد الحشائش والمحاصيل'],
+  ['مقص التقليم', '✂️', '#b5651d', 'لتقليم الأشجار والورود'],
+  ['الدلو', '🪣', '#5c8fb8', 'لنقل الماء والسماد'],
+  ['خرطوم الماء', '💧', '#3b8ed0', 'للري اليدوي'],
+  ['الرشاش', '🚿', '#4aa3c7', 'لرش الماء على الزرع'],
+  ['منظومة التنقيط', '💦', '#2f7fa8', 'ري موفر للماء'],
+  ['المضخة', '🔌', '#5d6d7e', 'لسحب الماء من البئر'],
+  ['السماد', '🧪', '#7a9a3a', 'لتقوية التربة والنبات'],
+  ['القفازات', '🧤', '#a0522d', 'لحماية اليدين'],
+  ['سلة الحصاد', '🧺', '#c98b3a', 'لجمع المحصول'],
+  ['عربة نقل', '🛒', '#6d6d6d', 'لنقل الأغراض والمحصول'],
+  ['الجرار', '🚜', '#388e3c', 'لحراثة الأرض الكبيرة']
+];
+
 export function initStore(onPick: (name: string) => void = () => {}) {
   const panel = document.querySelector<HTMLElement>('#store')!;
-  const tabs = panel.querySelector<HTMLElement>('.store-tabs')!;
-  const body = panel.querySelector<HTMLElement>('.store-body')!;
+  const $p = (s: string) => panel.querySelector<HTMLElement>(s)!;
+  const home = $p('.store-home'), plantView = $p('.store-plant'), toolsView = $p('.store-tools');
+  const tabs = $p('.store-tabs'), body = $p('.store-body'), title = $p('.store-title'), back = $p('.store-back');
   let current = CATEGORIES[0].id;
 
-  const render = () => {
+  const show = (v: 'home' | 'plant' | 'tools') => {
+    home.classList.toggle('hidden', v !== 'home');
+    plantView.classList.toggle('hidden', v !== 'plant');
+    toolsView.classList.toggle('hidden', v !== 'tools');
+    back.classList.toggle('hidden', v === 'home');
+    title.textContent = v === 'plant' ? '🌱 الزراعة' : v === 'tools' ? '🧰 أدوات الزراعة' : '🛒 المتجر';
+  };
+
+  const renderPlant = () => {
     tabs.querySelectorAll<HTMLButtonElement>('button').forEach(b => b.classList.toggle('on', b.dataset.cat === current));
     body.replaceChildren();
     const cat = CATEGORIES.find(c => c.id === current)!;
@@ -138,16 +166,39 @@ export function initStore(onPick: (name: string) => void = () => {}) {
     body.scrollTop = 0;
   };
 
+  const renderTools = () => {
+    const list = $p('.store-toollist');
+    list.replaceChildren();
+    TOOLS.forEach(([name, emoji, bg, desc]) => {
+      const row = document.createElement('button');
+      row.className = 'store-tool';
+      const th = document.createElement('span');
+      th.className = 'store-thumb';
+      th.style.background = `radial-gradient(circle at 35% 30%, #ffffff55, ${bg})`;
+      const em = document.createElement('i'); em.textContent = emoji; th.appendChild(em);
+      const tx = document.createElement('span');
+      tx.className = 'store-tooltext';
+      const n = document.createElement('b'); n.textContent = name;
+      const d = document.createElement('small'); d.textContent = desc;
+      tx.append(n, d);
+      row.append(th, tx);
+      row.addEventListener('click', () => onPick(name));
+      list.appendChild(row);
+    });
+    list.scrollTop = 0;
+  };
+
   CATEGORIES.forEach(c => {
     const b = document.createElement('button');
     b.dataset.cat = c.id;
     b.textContent = `${c.icon} ${c.name}`;
-    b.addEventListener('click', () => { current = c.id; render(); });
+    b.addEventListener('click', () => { current = c.id; renderPlant(); });
     tabs.appendChild(b);
   });
 
-  const open = () => { panel.classList.remove('hidden'); render(); };
-  const close = () => panel.classList.add('hidden');
-  document.querySelector('#storeBtn')!.addEventListener('click', open);
-  panel.querySelector('.store-close')!.addEventListener('click', close);
+  $p('[data-store="plant"]').addEventListener('click', () => { show('plant'); renderPlant(); });
+  $p('[data-store="tools"]').addEventListener('click', () => { show('tools'); renderTools(); });
+  back.addEventListener('click', () => show('home'));
+  document.querySelector('#storeBtn')!.addEventListener('click', () => { panel.classList.remove('hidden'); show('home'); });
+  $p('.store-close').addEventListener('click', () => panel.classList.add('hidden'));
 }
