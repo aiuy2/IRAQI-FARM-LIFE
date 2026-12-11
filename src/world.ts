@@ -467,8 +467,35 @@ export function createWorld(scene: THREE.Scene) {
     tvCtx.putImageData(tvImg, 0, 0); tvTex.needsUpdate = true;
   };
   drawTv(0);
-  const tvScreen = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.46), new THREE.MeshBasicMaterial({ map: tvTex }));
+  const tvScreenMat = new THREE.MeshBasicMaterial({ map: tvTex });
+  const tvScreen = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.46), tvScreenMat);
   tvScreen.position.set(0.78, 0.97, -2.065); L1.add(tvScreen);
+
+  // فيديو التلفزيون: يشتغل لما اللاعب يدخل الغرفة ويوقف لما يطلع (الملف: public/tv.mp4)
+  let tvVideo: HTMLVideoElement | null = null, tvOn = false, tvLive = false;
+  const tvPlay = () => {
+    const v = tvVideo; if (!v) return;
+    const pr = v.play();
+    if (pr) pr.catch(() => { v.muted = true; v.play().catch(() => { /* ignore */ }); });   // إذا المتصفح منع الصوت يشتغل بدون صوت
+  };
+  const setTv = (on: boolean) => {
+    if (on && !tvVideo) {
+      const v = document.createElement('video');
+      v.src = './tv.mp4'; v.loop = true; v.playsInline = true; v.preload = 'auto'; v.volume = 0.7;
+      const vt = new THREE.VideoTexture(v);
+      vt.colorSpace = THREE.SRGBColorSpace; vt.minFilter = vt.magFilter = THREE.LinearFilter; vt.generateMipmaps = false;
+      v.addEventListener('loadedmetadata', () => {   // قص الأطراف حتى ما تتمدد الصورة
+        const sa = 0.62 / 0.46, va = v.videoWidth / v.videoHeight || sa;
+        if (va > sa) { vt.repeat.set(sa / va, 1); vt.offset.set((1 - sa / va) / 2, 0); }
+        else { vt.repeat.set(1, va / sa); vt.offset.set(0, (1 - va / sa) / 2); }
+      });
+      v.addEventListener('playing', () => { tvLive = true; tvScreenMat.map = vt; tvScreenMat.needsUpdate = true; });
+      v.addEventListener('pause', () => { tvLive = false; });
+      tvVideo = v;
+    }
+    if (!tvVideo) return;
+    if (on) tvPlay(); else tvVideo.pause();
+  };
 
   // --- مدفأة حطب (صوبة حديد بمدخنة تطلع من السقف) + كومة حطب ---
   L1.add(box(0.9, 0.03, 0.9, 0x3a3a3a, 3.0, 0.07, -1.95));            // صينية تحتها
@@ -635,8 +662,10 @@ export function createWorld(scene: THREE.Scene) {
       const inHouse = inside(x, z);
       playerInside = inHouse;
       roofMesh.visible = !inHouse;
+      const wantTv = inHouse && !document.hidden;   // الفيديو يشتغل داخل الغرفة فقط
+      if (wantTv !== tvOn) { tvOn = wantTv; setTv(wantTv); }
       if (inHouse) {   // شاشة التلفزيون ونار المدفأة تتحرك فقط لما اللاعب داخل الغرفة
-        tvClock += dt; if (tvClock > 0.1) { tvClock = 0; drawTv(0.1); }
+        if (!tvLive) { tvClock += dt; if (tvClock > 0.1) { tvClock = 0; drawTv(0.1); } }   // التشويش فقط إذا الفيديو مو شغال
         fireClock += dt;
         const f = Math.max(0, Math.min(1, 0.5 + 0.35 * Math.sin(fireClock * 9) * Math.sin(fireClock * 5.3) + (Math.random() - 0.5) * 0.3));
         fireMat.color.setRGB(1, 0.35 + 0.35 * f, 0.05 + 0.1 * f);
