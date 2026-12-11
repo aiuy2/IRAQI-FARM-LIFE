@@ -8,7 +8,7 @@ import { Lamps } from './systems/lamps';
 import { initStore, type ShopRow } from './store';
 import { Atmosphere, QUALITY_NAMES, QUALITY_ORDER, getQuality, setQuality } from './systems/weather';
 import {
-  CROPS, CROP_ORDER, CROP_BY_NAME, type CropType, START_MONEY, TANK_TIERS, PUMP_TIERS,
+  CROPS, CROP_ORDER, CROP_BY_NAME, REFUND_RATE, type CropType, START_MONEY, TANK_TIERS, PUMP_TIERS,
   PUMP_COST_PER_LITRE, DAY_SECONDS, HOUSE_NAMES, DRIP_COST, DRIP_TANK_FACTOR
 } from './config';
 
@@ -95,6 +95,8 @@ function updateHud() {
   document.querySelectorAll<HTMLButtonElement>('[data-crop]').forEach(b =>
     b.classList.toggle('selected', b.dataset.crop === state.selected));
   $('#seedBtn').textContent = CROPS[state.selected].icon;
+  const free = $('#plantMenu').classList.contains('hidden') && $('#moveBar').classList.contains('hidden') && $('#store').classList.contains('hidden') && !player.sleeping;
+  $('#editBtn').classList.toggle('hidden', !(free && farm.nearestCrop(player.position, 3.5)));
   const doorBtn = $('#doorBtn');
   doorBtn.classList.add('hidden'); // الباب أوتوماتيكي
   const n = farm.nearest(player.position, 3.5);
@@ -220,7 +222,8 @@ addEventListener('blur', () => { keys.clear(); resetStick(); autoOn = false; });
 let dragId = -1, lastX = 0, lastY = 0;
 const canvas = renderer.domElement;
 canvas.style.touchAction = 'none';
-canvas.addEventListener('pointerdown', e => { dragId = e.pointerId; lastX = e.clientX; lastY = e.clientY; canvas.setPointerCapture(e.pointerId); });
+let downX = 0, downY = 0, downT = 0;
+canvas.addEventListener('pointerdown', e => { dragId = e.pointerId; lastX = downX = e.clientX; lastY = downY = e.clientY; downT = performance.now(); canvas.setPointerCapture(e.pointerId); });
 canvas.addEventListener('pointermove', e => {
   if (e.pointerId !== dragId) return;
   cameraAngle -= (e.clientX - lastX) * 0.006;
@@ -228,7 +231,12 @@ canvas.addEventListener('pointermove', e => {
   lastX = e.clientX; lastY = e.clientY;
 });
 const endDrag = (e: PointerEvent) => { if (e.pointerId === dragId) dragId = -1; };
-canvas.addEventListener('pointerup', endDrag); canvas.addEventListener('pointercancel', endDrag);
+canvas.addEventListener('pointerup', e => {
+  const tap = e.pointerId === dragId && Math.hypot(e.clientX - downX, e.clientY - downY) < 8 && performance.now() - downT < 450;
+  endDrag(e);
+  if (tap) onCanvasTap(e.clientX, e.clientY);
+});
+canvas.addEventListener('pointercancel', endDrag);
 
 const dist = (v: THREE.Vector3) => Math.hypot(v.x - player.position.x, v.z - player.position.z);
 
@@ -330,14 +338,73 @@ const actions: Record<string, () => void> = {
   save() { save(true); }
 };
 
+// ---------- تعديل نبتة: ضغطة على النبتة أو زر «تعديل» ← نقل / تبديل / حذف ----------
+const ray = new THREE.Raycaster();
+let editing: Crop | null = null;
+const pmDelete = $('#pmDelete');
+const refundOf = (type: CropType) => Math.round(CROPS[type].seedCost * REFUND_RATE);
+function openPlantMenu(c: Crop) {
+  editing = c;
+  const def = CROPS[c.type];
+  $('#pmTitle').textContent = `${def.icon} ${def.name}`;
+  const st = c.growth < 1 ? `نمو ${Math.round(c.growth * 100)}%` : c.fruit >= 1 ? 'ناضج ✅' : `الثمر ${Math.round(c.fruit * 100)}%`;
+  $('#pmInfo').textContent = `${st} · ماء ${Math.round(c.water * 100)}%`;
+  pmDelete.classList.remove('armed'); pmDelete.textContent = '🗑️ حذف';
+  $('#plantMenu').classList.remove('hidden'); $('#editBtn').classList.add('hidden');
+}
+function closePlantMenu() { editing = null; $('#plantMenu').classList.add('hidden'); pmDelete.classList.remove('armed'); }
+function onCanvasTap(cx: number, cy: number) {
+  if (mv || pm || player.sleeping || !$('#store').classList.contains('hidden')) return;
+  const r = canvas.getBoundingClientRect();
+  ray.setFromCamera(new THREE.Vector2(((cx - r.left) / r.width) * 2 - 1, -((cy - r.top) / r.height) * 2 + 1), camera);
+  const c = farm.pick(ray);
+  if (!c) return closePlantMenu();
+  if (Math.hypot(c.x - player.position.x, c.z - player.position.z) > 6) return message('قرّب من النبتة (أقل من 6 أمتار) حتى تعدّلها.');
+  openPlantMenu(c); updateHud();
+}
+$('#editBtn').addEventListener('click', () => {
+  const c = farm.nearestCrop(player.position, 3.5);
+  if (c) openPlantMenu(c);
+});
+$('#plantMenu').querySelectorAll<HTMLButtonElement>('[data-pm]').forEach(b => b.addEventListener('click', () => {
+  const c = editing, act = b.dataset.pm;
+  if (act === 'close' || !c) return closePlantMenu();
+  const def = CROPS[c.type];
+  if (act === 'move') { closePlantMenu(); return startPlantMove(c); }
+  if (act === 'delete') {
+    if (!pmDelete.classList.contains('armed')) {   // أول ضغطة: تأكيد
+      pmDelete.classList.add('armed'); pmDelete.textContent = `⚠️ تأكيد الحذف (+${fmt(refundOf(c.type))})`;
+      return;
+    }
+    const back = refundOf(c.type);
+    farm.removeCrop(c); atm.scan(); state.money += back; save(false); closePlantMenu(); updateHud();
+    return message(`تم حذف ${def.name} ورجع لك ${fmt(back)} د.ع.`);
+  }
+  if (act === 'swap') {
+    closePlantMenu();
+    message(`اختر الصنف الجديد بدل ${def.name} (يرجع لك ${fmt(refundOf(c.type))} د.ع من القديم).`);
+    plantStore.openPlant(name => {
+      const id = CROP_BY_NAME[name];
+      if (!id) return message(`المتجر: ${name}`);
+      if (id === c.type) return message('هذا نفس الصنف، اختر صنف ثاني.');
+      const cost = CROPS[id].seedCost - refundOf(c.type);
+      if (state.money < cost) return message(`الرصيد لا يكفي: التبديل يكلّف ${fmt(cost)} د.ع.`);
+      if (!farm.canReplace(c, id)) return message('ما يكفي مكان للصنف الجديد: يحتاج مسافة أكبر عن النباتات القريبة.');
+      farm.replaceCrop(c, id); atm.scan(); state.money -= cost; save(false);
+      $('#store').classList.add('hidden'); updateHud();
+      message(`تم تبديل ${def.name} بـ ${CROPS[id].name} ${cost >= 0 ? `(دفعت ${fmt(cost)} د.ع)` : `(رجع لك ${fmt(-cost)} د.ع)`}.`);
+    }, c.type);
+  }
+}));
+
 // ---------- نقل البيت / البئر / السوق ----------
 const MOVE_NAMES: Record<PlaceKind, string> = { house: 'البيت', well: 'البئر والخزان', market: 'السوق' };
 const MOVE_DIST: Record<PlaceKind, number> = { house: 10, well: 7, market: 6 };
 let mv: { kind: PlaceKind; orig: [number, number]; x: number; z: number; ok: boolean } | null = null;
 // ---------- نقل نبتة (نخلة أو أي شتلة) ----------
 let pm: { crop: Crop; ox: number; oz: number; ok: boolean } | null = null;
-function startPlantMove() {
-  const c = farm.nearestCrop(player.position, 4.5);
+function startPlantMove(target?: Crop) {
+  const c = target ?? farm.nearestCrop(player.position, 4.5);
   if (!c) return message('قرّب من النبتة اللي تريد تنقلها (أقل من 4 أمتار) وجرب مرة ثانية.');
   pm = { crop: c, ox: c.x, oz: c.z, ok: true };
   $('#moveMenu').classList.add('hidden'); $('#moveBar').classList.remove('hidden');

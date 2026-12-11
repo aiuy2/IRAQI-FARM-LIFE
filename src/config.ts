@@ -201,6 +201,7 @@ addBlooms(FLOWERS, 'flower', 'flower', 'زهرة', 800, 5000);    // أرخص ز
 addBlooms(HERBS, 'herb', 'herb', 'أعشاب', 600, 3000);        // أرخص نبتة عطرية 600 ← أغلى 3,000
 export const CROP_ORDER: CropType[] = Object.keys(CROPS);
 
+export const REFUND_RATE = 0.5;       // نسبة المبلغ اللي يرجع لك لمن تحذف نبتة أو تبدّلها (50%)
 export const START_MONEY = 250000;
 // خزانات الماء: كل مستوى أعلى وأعرض من اللي قبله (الارتفاع والشكل بملف world.ts)
 export const TANK_TIERS = [

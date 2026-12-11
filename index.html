@@ -49,6 +49,16 @@
       <button id="moveOk">✅ تثبيت هنا</button>
       <button id="moveCancel">❌ إلغاء</button>
     </div>
+    <div class="plantmenu hidden" id="plantMenu" dir="rtl">
+      <div class="pm-head"><b id="pmTitle"></b><span id="pmInfo"></span></div>
+      <div class="pm-btns">
+        <button data-pm="move">↔️ نقل</button>
+        <button data-pm="swap">🔄 تبديل</button>
+        <button data-pm="delete" id="pmDelete">🗑️ حذف</button>
+      </div>
+      <button class="pm-close" data-pm="close">✕ إغلاق</button>
+    </div>
+    <button id="editBtn" class="hidden">✏️ تعديل النبتة</button>
     <button id="autoBtn" aria-label="مشي تلقائي"><b>🏃</b>مشي تلقائي</button>
     <button id="doorBtn" class="hidden" data-action="door">🚪 فتح الباب</button>
     <div class="actions">

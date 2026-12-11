@@ -357,6 +357,28 @@ export class FarmSystems {
     this.crops = this.crops.filter(o => o !== c); this.pipesDirty = true;
   }
 
+  // ---------- تعديل نبتة: اختيار بالضغط / حذف / تبديل ----------
+  /** أي نبتة ضربها الشعاع (لمسة اللاعب على الشاشة) */
+  pick(ray: THREE.Raycaster): Crop | null {
+    let best: Crop | null = null, bd = Infinity;
+    for (const c of this.crops) {
+      const h = ray.intersectObject(c.group, true);
+      if (h.length && h[0].distance < bd) { bd = h[0].distance; best = c; }
+    }
+    return best;
+  }
+  removeCrop(c: Crop) { this.remove(c); }
+  /** هل الصنف الجديد يكفيه المكان (المسافة عن النباتات المجاورة)؟ */
+  canReplace(c: Crop, type: CropType) {
+    return !this.crops.some(o => o !== c && Math.hypot(o.x - c.x, o.z - c.z) < spacing(o.type, type));
+  }
+  /** تبديل الصنف بنفس المكان (يبدأ من الصفر) */
+  replaceCrop(c: Crop, type: CropType) {
+    const { x, z } = c;
+    this.remove(c);
+    this.spawn(type, x, z, 0, 0.6, 0);
+  }
+
   /** معلومات أقرب نبات للمساعدة في الواجهة */
   nearest(pos: THREE.Vector3, radius: number) {
     let best: Crop | null = null, bd = radius;

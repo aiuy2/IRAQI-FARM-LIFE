@@ -169,11 +169,15 @@ export function initStore(onPick: (name: string) => void = () => {}, shop?: Wate
   const $p = (s: string) => panel.querySelector<HTMLElement>(s)!;
   const home = $p('.store-home'), plantView = $p('.store-plant'), toolsView = $p('.store-tools'), waterView = $p('.store-water'), paintView = $p('.store-paint');
   let view: 'home' | 'plant' | 'tools' | 'water' | 'paint' = 'home';
+  // وضع التبديل: الضغط على صنف ينفّذ هذي الدالة مرة وحدة بدل اختيار الصنف للزراعة
+  let override: ((name: string) => void) | null = null;
+  const pick = (name: string) => { const o = override; override = null; (o ?? onPick)(name); };
   const tabs = $p('.store-tabs'), body = $p('.store-body'), title = $p('.store-title'), back = $p('.store-back');
   let current = CATEGORIES[0].id;
 
   const show = (v: 'home' | 'plant' | 'tools' | 'water' | 'paint') => {
     view = v;
+    if (v !== 'plant') override = null;
     home.classList.toggle('hidden', v !== 'home');
     plantView.classList.toggle('hidden', v !== 'plant');
     toolsView.classList.toggle('hidden', v !== 'tools');
@@ -191,7 +195,7 @@ export function initStore(onPick: (name: string) => void = () => {}, shop?: Wate
       if (s.title) { const h = document.createElement('h3'); h.textContent = s.title; body.appendChild(h); }
       const grid = document.createElement('div');
       grid.className = 'store-grid';
-      byPrice(s.items).forEach(it => grid.appendChild(card(it, onPick, CROP_BY_NAME[it[0]] === getSelected())));
+      byPrice(s.items).forEach(it => grid.appendChild(card(it, pick, CROP_BY_NAME[it[0]] === getSelected())));
       body.appendChild(grid);
     }
     body.scrollTop = 0;
@@ -298,13 +302,15 @@ export function initStore(onPick: (name: string) => void = () => {}, shop?: Wate
   $p('.store-paintbtn').addEventListener('click', () => { show('paint'); renderPaint(); });
   back.addEventListener('click', () => { if (view === 'paint') { show('water'); renderWater(); } else show('home'); });
   document.querySelector('#storeBtn')!.addEventListener('click', () => { panel.classList.remove('hidden'); show('home'); });
-  $p('.store-close').addEventListener('click', () => panel.classList.add('hidden'));
+  $p('.store-close').addEventListener('click', () => { override = null; panel.classList.add('hidden'); });
   /** فتح قائمة الزراعة مباشرة (زر البذور) على قسم الصنف المختار حالياً */
-  const openPlant = () => {
-    const sel = getSelected();
+  const openPlant = (handler?: (name: string) => void, focusId?: string) => {
+    const sel = focusId ?? getSelected();
     const cat = CATEGORIES.find(c => c.sections.some(sec => sec.items.some(it => CROP_BY_NAME[it[0]] === sel)));
     if (cat) current = cat.id;
     panel.classList.remove('hidden'); show('plant'); renderPlant();
+    override = handler ?? null;
+    if (handler) title.textContent = '🔄 اختر الصنف الجديد';
   };
   return { openPlant };
 }

@@ -103,3 +103,16 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #263b2a; fon
 .store-custom { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 14px 4px; padding: 10px 12px; border-radius: 14px; font-size: 13px; background: rgba(255,255,255,.06); }
 .store-custom input { width: 56px; height: 40px; border: 0; padding: 0; background: none; }
 .store-item .store-price { font-size: 11px; color: #8fe38f; font-weight: 700; margin-top: -2px; }
+
+/* قائمة تعديل النبتة (نقل / تبديل / حذف) */
+.plantmenu { position: fixed; left: 8px; right: 8px; bottom: calc(max(28px, env(safe-area-inset-bottom)) + 170px); background: rgba(30, 24, 14, .96); border: 2px solid #ffd54a; border-radius: 16px; padding: 10px; display: flex; flex-direction: column; gap: 8px; z-index: 5; }
+.pm-head { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.pm-head b { font-size: 16px; color: #fff; }
+.pm-head span { font-size: 12px; color: #cfe8cf; }
+.pm-btns { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.plantmenu button { min-height: 44px; border: 0; border-radius: 12px; font-size: 14px; font-weight: 700; color: #fff; background: rgba(38, 80, 52, .95); }
+.plantmenu .pm-close { background: rgba(255, 255, 255, .12); min-height: 36px; font-size: 12px; }
+#pmDelete { background: rgba(150, 40, 40, .95); }
+#pmDelete.armed { background: #d32f2f; outline: 2px solid #ffd54a; }
+#editBtn { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(max(28px, env(safe-area-inset-bottom)) + 70px); border: 2px solid #ffd54a; border-radius: 14px; padding: 10px 16px; font-size: 14px; font-weight: 700; color: #fff; background: rgba(70, 55, 30, .95); z-index: 4; }
+#editBtn.hidden { display: none; }
