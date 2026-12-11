@@ -12,6 +12,8 @@ export type SaveData = {
   crops?: CropSave[];
   inventory?: Partial<Record<CropType, number>>;
   pumpOn?: boolean;
+  tankLevel?: number;      // مستوى خزان الماء (0..3)
+  pumpLevel?: number;      // مستوى المضخة (0..2)
   dripOwned?: boolean;     // اشترى منظومة التنقيط
   dripOn?: boolean;        // التنقيط التلقائي شغّال
   weather?: { mode: string; cur: string; snow: number };   // الطقس وتراكم الثلج

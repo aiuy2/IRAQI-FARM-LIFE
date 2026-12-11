@@ -137,19 +137,27 @@ const TOOLS: [string, string, string, string][] = [
   ['الجرار', '🚜', '#388e3c', 'لحراثة الأرض الكبيرة']
 ];
 
-export function initStore(onPick: (name: string) => void = () => {}) {
+/** صف منتج بقسم المضخة والماي */
+export interface ShopRow {
+  id: string; name: string; emoji: string; bg: string; desc: string; price: number;
+  status: 'current' | 'owned' | 'available';
+}
+export interface WaterShop { money(): number; rows(): ShopRow[]; buy(id: string): void }
+
+export function initStore(onPick: (name: string) => void = () => {}, shop?: WaterShop) {
   const panel = document.querySelector<HTMLElement>('#store')!;
   const $p = (s: string) => panel.querySelector<HTMLElement>(s)!;
-  const home = $p('.store-home'), plantView = $p('.store-plant'), toolsView = $p('.store-tools');
+  const home = $p('.store-home'), plantView = $p('.store-plant'), toolsView = $p('.store-tools'), waterView = $p('.store-water');
   const tabs = $p('.store-tabs'), body = $p('.store-body'), title = $p('.store-title'), back = $p('.store-back');
   let current = CATEGORIES[0].id;
 
-  const show = (v: 'home' | 'plant' | 'tools') => {
+  const show = (v: 'home' | 'plant' | 'tools' | 'water') => {
     home.classList.toggle('hidden', v !== 'home');
     plantView.classList.toggle('hidden', v !== 'plant');
     toolsView.classList.toggle('hidden', v !== 'tools');
+    waterView.classList.toggle('hidden', v !== 'water');
     back.classList.toggle('hidden', v === 'home');
-    title.textContent = v === 'plant' ? '🌱 الزراعة' : v === 'tools' ? '🧰 أدوات الزراعة' : '🛒 المتجر';
+    title.textContent = v === 'plant' ? '🌱 الزراعة' : v === 'tools' ? '🧰 أدوات الزراعة' : v === 'water' ? '🚰 المضخة والماي' : '🛒 المتجر';
   };
 
   const renderPlant = () => {
@@ -188,6 +196,42 @@ export function initStore(onPick: (name: string) => void = () => {}) {
     list.scrollTop = 0;
   };
 
+  const fmt = (n: number) => Math.round(n).toLocaleString('en-US');
+  const renderWater = () => {
+    if (!shop) return;
+    $p('.store-money').textContent = `💰 رصيدك: ${fmt(shop.money())} د.ع`;
+    const list = $p('.store-waterlist');
+    const top = list.scrollTop;
+    list.replaceChildren();
+    shop.rows().forEach(r => {
+      const row = document.createElement('div');
+      row.className = 'store-tool' + (r.status === 'current' ? ' current' : '');
+      const th = document.createElement('span');
+      th.className = 'store-thumb';
+      th.style.background = `radial-gradient(circle at 35% 30%, #ffffff55, ${r.bg})`;
+      const em = document.createElement('i'); em.textContent = r.emoji; th.appendChild(em);
+      const tx = document.createElement('span');
+      tx.className = 'store-tooltext';
+      const n = document.createElement('b'); n.textContent = r.name;
+      const d = document.createElement('small'); d.textContent = r.desc;
+      const pr = document.createElement('small'); pr.className = 'store-price';
+      pr.textContent = r.price ? `${fmt(r.price)} د.ع` : 'مجاني';
+      tx.append(n, d, pr);
+      const btn = document.createElement('button');
+      btn.className = 'store-buy';
+      if (r.status === 'available') {
+        btn.textContent = 'شراء';
+        btn.addEventListener('click', () => { shop.buy(r.id); renderWater(); });
+      } else {
+        btn.textContent = r.status === 'current' ? '✅ الحالي' : 'مملوك';
+        btn.disabled = true;
+      }
+      row.append(th, tx, btn);
+      list.appendChild(row);
+    });
+    list.scrollTop = top;
+  };
+
   CATEGORIES.forEach(c => {
     const b = document.createElement('button');
     b.dataset.cat = c.id;
@@ -198,6 +242,7 @@ export function initStore(onPick: (name: string) => void = () => {}) {
 
   $p('[data-store="plant"]').addEventListener('click', () => { show('plant'); renderPlant(); });
   $p('[data-store="tools"]').addEventListener('click', () => { show('tools'); renderTools(); });
+  $p('[data-store="water"]').addEventListener('click', () => { show('water'); renderWater(); });
   back.addEventListener('click', () => show('home'));
   document.querySelector('#storeBtn')!.addEventListener('click', () => { panel.classList.remove('hidden'); show('home'); });
   $p('.store-close').addEventListener('click', () => panel.classList.add('hidden'));

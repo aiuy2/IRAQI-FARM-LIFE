@@ -5,10 +5,10 @@ import { createPlayer } from './player';
 import { loadGame, saveGame, type SaveData } from './systems/save';
 import { FarmSystems, type Crop } from './systems/farm';
 import { Lamps } from './systems/lamps';
-import { initStore } from './store';
+import { initStore, type ShopRow } from './store';
 import { Atmosphere, QUALITY_NAMES, QUALITY_ORDER, getQuality, setQuality } from './systems/weather';
 import {
-  CROPS, CROP_ORDER, type CropType, START_MONEY, TANK_CAPACITY, PUMP_LITRES_PER_SEC,
+  CROPS, CROP_ORDER, type CropType, START_MONEY, TANK_TIERS, PUMP_TIERS,
   PUMP_COST_PER_LITRE, DAY_SECONDS, HOUSE_NAMES, DRIP_COST, DRIP_TANK_FACTOR
 } from './config';
 
@@ -40,9 +40,13 @@ const farm = new FarmSystems(scene, world);
 
 // ---------- الحالة والتحميل ----------
 const saved = loadGame();
+const clampLv = (v: unknown, max: number) => Math.max(0, Math.min(max, Math.floor(Number(v)) || 0));
+const tankLv0 = clampLv(saved.tankLevel, TANK_TIERS.length - 1);
 const state = {
   money: saved.money ?? START_MONEY,
-  tank: Math.min(TANK_CAPACITY, saved.waterLitres ?? 0),
+  tankLevel: tankLv0,
+  pumpLevel: clampLv(saved.pumpLevel, PUMP_TIERS.length - 1),
+  tank: Math.min(TANK_TIERS[tankLv0].cap, saved.waterLitres ?? 0),
   pumpOn: false,
   dripOwned: saved.dripOwned ?? false,
   dripOn: (saved.dripOwned ?? false) && (saved.dripOn ?? true),
@@ -51,11 +55,13 @@ const state = {
   selected: 'tomato' as CropType,
   inventory: { tomato: 0, cucumber: 0, eggplant: 0, palm: 0, ...(saved.inventory ?? {}) } as Record<CropType, number>
 };
+const tankCap = () => TANK_TIERS[state.tankLevel].cap;
 world.setHouseLevel(saved.houseLevel ?? (saved.houseBuilt ? 1 : 0));
 world.setPlaces(saved.places);
 farm.restore(saved.crops);
 if (saved.player) player.position.set(saved.player[0], 0, saved.player[2]);
-world.setTankFraction(state.tank / TANK_CAPACITY);
+world.setTankLevel(state.tankLevel);
+world.setTankFraction(state.tank / tankCap());
 world.setPumpOn(false);
 farm.setDrip(state.dripOn);
 const atm = new Atmosphere(scene, camera, renderer, hemi, sun, quality);
@@ -69,7 +75,7 @@ const fmt = (n: number) => Math.round(n).toLocaleString('en-US');
 function message(text: string) { $('#message').textContent = text; }
 function updateHud() {
   $('#money').textContent = `الرصيد: ${fmt(state.money)} د.ع`;
-  $('#water').textContent = `الماء: ${fmt(state.tank)} / ${fmt(TANK_CAPACITY)} لتر${state.pumpOn ? ' 🔌' : ''}`;
+  $('#water').textContent = `الماء: ${fmt(state.tank)} / ${fmt(tankCap())} لتر${state.pumpOn ? ' 🔌' : ''}`;
   const h = Math.floor(state.time * 24), m = Math.floor((state.time * 24 - h) * 60);
   $('#clock').textContent = `اليوم ${state.day} — ${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')} ${atm.icon} ${atm.tempC}°`;
   $('#season').textContent = `${atm.season.icon} ${atm.season.name}`;
@@ -92,7 +98,41 @@ function updateHud() {
     ? `${CROPS[n.type].icon} ${n.fruit >= 1 ? 'ناضج — اضغط حصاد' : n.growth < 1 ? `نمو ${Math.round(n.growth * 100)}%` : `الثمر ${Math.round(n.fruit * 100)}%`} · ماء ${Math.round(n.water * 100)}%${n.water < 0.12 ? ' ⚠ عطشان' : ''}`
     : '';
 }
-initStore(name => message(`المتجر: ${name}`));
+
+// ---------- متجر المضخة والماي (خزانات + مضخات) ----------
+const TANK_ICONS = ['🛢️', '🏗️', '🏗️', '🏭'];
+const waterShop = {
+  money: () => state.money,
+  rows(): ShopRow[] {
+    const rows: ShopRow[] = [];
+    TANK_TIERS.forEach((t, i) => rows.push({
+      id: `tank:${i}`, name: t.name, emoji: TANK_ICONS[i], bg: ['#5c8fb8', '#3b7bb8', '#2f64a8', '#244f8f'][i],
+      desc: i === 0 ? 'الخزان الأساسي' : `خزان أطول وأكبر — يشيل الخزان الحالي ويحط هذا مكانه`,
+      price: t.cost, status: i === state.tankLevel ? 'current' : i < state.tankLevel ? 'owned' : 'available'
+    }));
+    PUMP_TIERS.forEach((p, i) => rows.push({
+      id: `pump:${i}`, name: p.name, emoji: '🔌', bg: ['#5d6d7e', '#7a6a3a', '#a0522d'][i],
+      desc: `${fmt(p.lps)} لتر بالثانية`,
+      price: p.cost, status: i === state.pumpLevel ? 'current' : i < state.pumpLevel ? 'owned' : 'available'
+    }));
+    return rows;
+  },
+  buy(id: string) {
+    const [kind, idx] = id.split(':'); const lv = Number(idx);
+    if (kind === 'tank') {
+      const t = TANK_TIERS[lv]; if (!t || lv <= state.tankLevel) return message('عندك خزان بهذا الحجم أو أكبر.');
+      if (state.money < t.cost) return message(`${t.name} سعره ${fmt(t.cost)} د.ع، رصيدك ما يكفي.`);
+      state.money -= t.cost; state.tankLevel = lv;
+      world.setTankLevel(lv); world.setTankFraction(state.tank / tankCap());
+      save(false); return message(`تم شراء ${t.name} ✅ وانتصب مكان الخزان القديم.`);
+    }
+    const p = PUMP_TIERS[lv]; if (!p || lv <= state.pumpLevel) return message('عندك مضخة بهذه القوة أو أقوى.');
+    if (state.money < p.cost) return message(`${p.name} سعرها ${fmt(p.cost)} د.ع، رصيدك ما يكفي.`);
+    state.money -= p.cost; state.pumpLevel = lv; save(false);
+    message(`تم شراء ${p.name} ✅ (${fmt(p.lps)} لتر بالثانية).`);
+  }
+};
+initStore(name => message(`المتجر: ${name}`), waterShop);
 $('#menuToggle').addEventListener('click', () => $('#side').classList.toggle('hidden'));
 CROP_ORDER.forEach(t => {
   const b = document.querySelector<HTMLButtonElement>(`[data-crop="${t}"]`)!;
@@ -107,6 +147,7 @@ function collect(): SaveData {
     player: [player.position.x, player.position.y, player.position.z],
     houseBuilt: world.houseBuilt, houseLevel: world.houseLevel, places: world.getPlaces(),
     crops: farm.serialize(), inventory: state.inventory, pumpOn: state.pumpOn,
+    tankLevel: state.tankLevel, pumpLevel: state.pumpLevel,
     dripOwned: state.dripOwned, dripOn: state.dripOn, weather: atm.serialize(),
     time: state.time, day: state.day
   };
@@ -184,7 +225,7 @@ const dist = (v: THREE.Vector3) => Math.hypot(v.x - player.position.x, v.z - pla
 function togglePump() {
   if (state.pumpOn) { state.pumpOn = false; world.setPumpOn(false); return message('تم إيقاف المضخة.'); }
   if (dist(PUMP_POS) > 7) return message('اقترب من المضخة الكهربائية قرب البئر.');
-  if (state.tank >= TANK_CAPACITY) return message('الخزان ممتلئ.');
+  if (state.tank >= tankCap()) return message('الخزان ممتلئ.');
   if (state.money < 1) return message('لا يوجد رصيد لفاتورة الكهرباء.');
   state.pumpOn = true; world.setPumpOn(true);
   message('تشغيل المضخة: تسحب الماء من البئر إلى الخزان (كهرباء 250 د.ع لكل 1000 لتر).');
@@ -198,16 +239,16 @@ function runDrip(dt: number) {
     return;
   }
   const used = farm.drip(dt, state.tank / DRIP_TANK_FACTOR);   // لترات وصلت للنخيل
-  if (used > 0) { state.tank = Math.max(0, state.tank - used * DRIP_TANK_FACTOR); world.setTankFraction(state.tank / TANK_CAPACITY); }
+  if (used > 0) { state.tank = Math.max(0, state.tank - used * DRIP_TANK_FACTOR); world.setTankFraction(state.tank / tankCap()); }
 }
 let elecDebt = 0;
 function runPump(dt: number) {
   if (!state.pumpOn) return;
-  const litres = Math.min(PUMP_LITRES_PER_SEC * dt, TANK_CAPACITY - state.tank);
+  const litres = Math.min(PUMP_TIERS[state.pumpLevel].lps * dt, tankCap() - state.tank);
   state.tank += litres; elecDebt += litres * PUMP_COST_PER_LITRE;
   const pay = Math.floor(elecDebt); if (pay > 0) { state.money = Math.max(0, state.money - pay); elecDebt -= pay; }
-  world.setTankFraction(state.tank / TANK_CAPACITY);
-  if (state.tank >= TANK_CAPACITY) { state.pumpOn = false; world.setPumpOn(false); message('امتلأ الخزان (10,000 لتر) وتوقفت المضخة.'); }
+  world.setTankFraction(state.tank / tankCap());
+  if (state.tank >= tankCap()) { state.pumpOn = false; world.setPumpOn(false); message(`امتلأ الخزان (${fmt(tankCap())} لتر) وتوقفت المضخة.`); }
   else if (state.money <= 0) { state.pumpOn = false; world.setPumpOn(false); message('توقفت المضخة: نفد الرصيد.'); }
 }
 
@@ -245,7 +286,7 @@ const actions: Record<string, () => void> = {
     if (state.tank < 1) return message('الخزان فارغ. شغّل المضخة أولاً.');
     const r = farm.irrigate(player.position, 5, state.tank);
     if (!r.count) return message('لا توجد نباتات عطشانة قريبة منك.');
-    state.tank -= r.litres; world.setTankFraction(state.tank / TANK_CAPACITY);
+    state.tank -= r.litres; world.setTankFraction(state.tank / tankCap());
     message(`تم ري ${r.count} نبات باستخدام ${fmt(r.litres)} لتر.`);
   },
   harvest() {

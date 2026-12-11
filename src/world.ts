@@ -9,7 +9,7 @@ type Rect = { kind: PlaceKind; cx: number; cz: number; hw: number; hd: number; a
 // حدود كل مبنى (نسبة لمرساته) لفحص التداخل والحدود وعرض مربع التحديد
 const EXT: Record<PlaceKind, { minX: number; maxX: number; minZ: number; maxZ: number }> = {
   house:  { minX: -7.7, maxX: 12.2, minZ: -3.05, maxZ: 9.2 },   // يشمل الغرفة الإضافية والحوش
-  well:   { minX: -1.6, maxX: 5.8,  minZ: -2.0,  maxZ: 2.2 },   // البئر + المضخة + الخزان
+  well:   { minX: -1.6, maxX: 8.7,  minZ: -3.3,  maxZ: 3.3 },   // البئر + المضخة + الخزان
   market: { minX: -2.8, maxX: 2.8,  minZ: -1.4,  maxZ: 1.4 }
 };
 const FIELD_LIMIT = 44.9;
@@ -287,16 +287,58 @@ export function createWorld(scene: THREE.Scene) {
   wellG.add(box(2.3, 0.15, 0.15, 0x5b3d22, 0, 2.8, 0));
   block('well', 0, 0, 1.4, 1.4, undefined, 2.9);
 
-  wellG.add(cyl(1.5, 1.5, 2.7, 0x254d72, 4, 1.35, 0, 20));
-  wellG.add(cyl(1.5, 1.5, 0.12, 0x1b354f, 4, 2.73, 0, 20));
-  wellG.add(box(2.6, 0.2, 2.6, 0x7a7a74, 4, 0.0, 0)); // قاعدة
+  // ---------- خزان الماء: 4 مستويات، كل واحد أعرض وأطول (يتبدل فوراً عند الشراء) ----------
+  const TANK_LOOK = [
+    { r: 1.5, h: 2.7 },    // 10,000 لتر
+    { r: 1.9, h: 5.6 },    // 50,000 لتر
+    { r: 2.3, h: 8.4 },    // 100,000 لتر
+    { r: 2.8, h: 12.5 }    // 250,000 لتر
+  ];
+  const tankG = new THREE.Group(); tankG.position.set(4, 0, 0); wellG.add(tankG);
   block('well', 4, 0, 1.7, 1.7, undefined, 2.8);
-
-  // مقياس مستوى الماء على جانب الخزان
-  wellG.add(box(0.34, 2.3, 0.08, 0x111c26, 4, 1.4, 1.55));
-  const fillGeo = new THREE.BoxGeometry(0.22, 2.1, 0.06); fillGeo.translate(0, 1.05, 0);
-  const fill = new THREE.Mesh(fillGeo, new THREE.MeshStandardMaterial({ color: 0x4cc3ff, emissive: 0x0a3a5a, roughness: 0.6 }));
-  fill.position.set(4, 0.3, 1.6); fill.scale.y = 0.001; wellG.add(fill);
+  const tankObstacle = obstacles[obstacles.length - 1];
+  let tankLevel = 0, tankFrac = 0;
+  let fill: THREE.Mesh;
+  const fillMat = new THREE.MeshStandardMaterial({ color: 0x4cc3ff, emissive: 0x0a3a5a, roughness: 0.6 });
+  const buildTank = (lv: number) => {
+    for (const c of [...tankG.children]) { tankG.remove(c); (c as THREE.Mesh).geometry?.dispose(); }
+    const { r, h } = TANK_LOOK[lv];
+    const cx = 4 + (r - 1.5);   // الخزان الأكبر يتمدد للجهة البعيدة عن المضخة
+    tankG.position.x = cx;
+    const add = (m: THREE.Object3D) => { tankG.add(m); return m; };
+    // قاعدة خرسانية
+    add(box(2 * r + 0.5, 0.25, 2 * r + 0.5, 0x7a7a74, 0, 0.0, 0));
+    if (lv >= 1) add(cyl(r + 0.25, r + 0.3, 0.5, 0x8d8d86, 0, 0.45, 0, 24));
+    // جسم الخزان
+    add(cyl(r, r, h, 0x254d72, 0, h / 2 + 0.2, 0, 28));
+    // أحزمة تقوية حديدية
+    const bands = Math.max(1, Math.round(h / 2.4));
+    for (let i = 1; i <= bands; i++) add(cyl(r + 0.05, r + 0.05, 0.12, 0x1b354f, 0, 0.2 + (h * i) / (bands + 1), 0, 28));
+    // غطاء (قبة للخزانات الكبيرة) + فتحة تفتيش
+    if (lv === 0) add(cyl(r, r, 0.12, 0x1b354f, 0, h + 0.26, 0, 20));
+    else {
+      const dome = new THREE.Mesh(new THREE.SphereGeometry(r, 24, 10, 0, Math.PI * 2, 0, Math.PI / 2), material(0x1b354f));
+      dome.scale.y = 0.28; dome.position.set(0, h + 0.2, 0); add(dome);
+      add(cyl(0.35, 0.35, 0.25, 0x39414a, 0, h + 0.2 + r * 0.28 + 0.05, 0, 12));
+    }
+    // سلّم حديد على الجهة الخلفية
+    if (lv >= 1) {
+      const lz = -(r + 0.12), lh = h + 0.1;
+      add(box(0.06, lh, 0.06, 0x555b61, -0.25, lh / 2 + 0.2, lz));
+      add(box(0.06, lh, 0.06, 0x555b61, 0.25, lh / 2 + 0.2, lz));
+      for (let y = 0.7; y < lh; y += 0.45) add(box(0.5, 0.05, 0.05, 0x555b61, 0, y + 0.2, lz));
+    }
+    // مقياس مستوى الماء
+    const gh = h * 0.85;
+    add(box(0.34, gh + 0.2, 0.08, 0x111c26, 0, 0.2 + gh / 2 + 0.1, r + 0.05));
+    const fg = new THREE.BoxGeometry(0.22, gh, 0.06); fg.translate(0, gh / 2, 0);
+    fill = new THREE.Mesh(fg, fillMat);
+    fill.position.set(0, 0.3, r + 0.1); fill.scale.y = Math.max(0.001, tankFrac);
+    add(fill);
+    // العائق (تتغير أبعاده مع الحجم)
+    tankObstacle.cx = cx; tankObstacle.hw = tankObstacle.hd = r + 0.2; tankObstacle.h = h + 0.4;
+  };
+  buildTank(0);
 
   // المضخة الكهربائية + الأنبوب
   wellG.add(box(0.9, 0.8, 0.9, 0x39414a, 1.8, 0.4, 1.4));
@@ -394,7 +436,7 @@ export function createWorld(scene: THREE.Scene) {
   };
   const setPosition = (kind: PlaceKind, x: number, z: number) => {
     anchors[kind].set(x, 0, z); groups[kind].position.copy(anchors[kind]);
-    if (kind === 'well') { PUMP_POS.set(x + 1.8, 0, z + 1.4); TANK_POS.set(x + 4, 0, z); }
+    if (kind === 'well') { PUMP_POS.set(x + 1.8, 0, z + 1.4); TANK_POS.set(x + 4 + (TANK_LOOK[tankLevel].r - 1.5), 0, z); }
     refreshGrass();
   };
 
@@ -435,7 +477,10 @@ export function createWorld(scene: THREE.Scene) {
     /** يرقّي البيت مستوى واحداً ويعيد التكلفة (0 إذا وصل للحد الأقصى) */
     nextHouseCost() { return houseLevel >= 3 ? 0 : HOUSE_COSTS[houseLevel]; },
     buildHouse() { setHouseLevel(houseLevel + 1); },
-    setTankFraction(f: number) { fill.scale.y = Math.max(0.001, Math.min(1, f)); },
+    setTankFraction(f: number) { tankFrac = Math.max(0, Math.min(1, f)); fill.scale.y = Math.max(0.001, tankFrac); },
+    get tankLevel() { return tankLevel; },
+    /** يشيل الخزان القديم ويحط الأكبر مكانه (0..3) */
+    setTankLevel(lv: number) { tankLevel = Math.max(0, Math.min(TANK_LOOK.length - 1, Math.floor(lv) || 0)); buildTank(tankLevel); },
     setPumpOn(on: boolean) {
       pumpLightMat.color.set(on ? 0x22cc55 : 0xaa2222);
       pumpLightMat.emissive.set(on ? 0x0a5520 : 0x551111);

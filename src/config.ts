@@ -24,8 +24,20 @@ export const CROPS: Record<CropType, CropDef> = {
 export const CROP_ORDER: CropType[] = ['tomato', 'cucumber', 'eggplant', 'palm'];
 
 export const START_MONEY = 250000;
-export const TANK_CAPACITY = 10000;      // لتر
-export const PUMP_LITRES_PER_SEC = 150;  // سعة المضخة الكهربائية
+// خزانات الماء: كل مستوى أعلى وأعرض من اللي قبله (الارتفاع والشكل بملف world.ts)
+export const TANK_TIERS = [
+  { name: 'خزان 10,000 لتر', cap: 10000,  cost: 0 },
+  { name: 'خزان 50,000 لتر', cap: 50000,  cost: 150000 },
+  { name: 'خزان 100,000 لتر', cap: 100000, cost: 300000 },
+  { name: 'خزان 250,000 لتر', cap: 250000, cost: 700000 }
+];
+// المضخات: لتر بالثانية (كلما قويت المضخة ملّت الخزانات الكبيرة أسرع)
+export const PUMP_TIERS = [
+  { name: 'مضخة عادية', lps: 150,  cost: 0 },
+  { name: 'مضخة قوية', lps: 500,  cost: 120000 },
+  { name: 'مضخة صناعية', lps: 1500, cost: 350000 }
+];
+export const TANK_CAPACITY = TANK_TIERS[0].cap;   // السعة الأساسية (للتوافق)
 export const PUMP_COST_PER_LITRE = 0.25; // كهرباء: 250 د.ع لكل 1000 لتر
 export const DRIP_COST = 40000;          // سعر منظومة التنقيط (د.ع) — تشتريها مرة وحدة
 export const DRIP_TANK_FACTOR = 0.4;     // التنقيط يوفّر ماء: يسحب 40% بس من الخزان مقارنة بالري اليدوي (حط 1 إذا تريده مثل الري)
