@@ -394,12 +394,14 @@ interface BushO {
 }
 function bushy(x: Ctx, o: BushO) {
   const { b, rnd } = x;
+  const nStems = o.stems >= 4 ? Math.ceil(o.stems * 1.3) : o.stems;   // نباتات أكثف وأغنى
+  o = { ...o, nBasal: o.nBasal ? Math.ceil(o.nBasal * 1.25) : o.nBasal };
   for (let i = 0; i < (o.nBasal ?? 0); i++) {
     const az = (i / (o.nBasal ?? 1)) * TAU + rnd() * 0.4;
     b.at(xf(v3(Math.sin(az) * (o.basalR ?? 0.03), 0.14, Math.cos(az) * (o.basalR ?? 0.03)), az, (o.basalPitch ?? 0.9) + (rnd() - 0.5) * 0.3), () => o.basal!(x));
   }
-  for (let k = 0; k < o.stems; k++) {
-    const a = (k / o.stems) * TAU + rnd() * 0.6;
+  for (let k = 0; k < nStems; k++) {
+    const a = (k / nStems) * TAU + rnd() * 0.6;
     const sp = o.spread * (0.4 + 0.7 * rnd()), h = o.h * (1 - (o.hv ?? 0.25) * rnd());
     const base = v3(Math.cos(a) * 0.03, 0.14, Math.sin(a) * 0.03), top = v3(Math.cos(a) * sp, h, Math.sin(a) * sp);
     const curve = new THREE.CatmullRomCurve3([base, base.clone().lerp(top, 0.5).add(v3(Math.cos(a) * 0.04, 0, Math.sin(a) * 0.04)), top]);
@@ -628,6 +630,35 @@ FLOWERS['الخزامى'] = x => HERBS['اللافندر'](x);
 const FLORA_MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0, side: THREE.DoubleSide });
 const cache = new Map<string, THREE.BufferGeometry>();
 
+// ---------------------------------------------------------------------------
+//  الريح: تتحرك الأغصان والأوراق والبتلات بالشيدر (بدون تكلفة على المعالج)
+//  الانحناء يزيد مع الارتفاع (الأطراف تتمايل أكثر من القاعدة) + هبّات + رفرفة خفيفة بالأوراق
+// ---------------------------------------------------------------------------
+const windTime = { value: 0 };
+FLORA_MAT.onBeforeCompile = sh => {
+  sh.uniforms.uTime = windTime;
+  sh.vertexShader = sh.vertexShader
+    .replace('#include <common>', '#include <common>\nuniform float uTime;')
+    .replace('#include <begin_vertex>', `#include <begin_vertex>
+    float ph = modelMatrix[3][0] * 0.35 + modelMatrix[3][2] * 0.27;
+    float wh = max(transformed.y - 0.12, 0.0);
+    float gust = 0.65 + 0.35 * sin(uTime * 0.45 + ph * 0.5);
+    float sw = sin(uTime * 1.7 + ph + transformed.y * 1.4) * 0.5 + sin(uTime * 2.9 + ph * 1.7) * 0.22;
+    float fl = sin(uTime * 8.0 + transformed.x * 40.0 + transformed.z * 33.0 + ph) * 0.014 * wh;
+    float bend = wh * wh * 0.15 * gust;
+    transformed.x += (sw + 0.6) * bend + fl;
+    transformed.z += sw * 0.35 * bend + fl * 0.7;`);
+};
+FLORA_MAT.customProgramCacheKey = () => 'flora-wind-v1';
+/** يُستدعى كل فريم من FarmSystems.update */
+export function setWindTime(t: number) { windTime.value = t; }
+
+// أطوال خاصة للأصناف الطويلة
+const TALL: Record<string, number> = {
+  'عباد الشمس': 1.3, 'دوار الشمس': 1.2, 'زهرة الجلاديولس': 1.25, 'الليليوم': 1.2, 'زهرة الدفلى': 1.2, 'زهرة الكركديه': 1.15,
+  'اللافندر': 1.2, 'الخزامى': 1.2, 'مسك الليل': 1.2, 'الزينيا': 1.15, 'الداليا': 1.15, 'التوليب': 1.15, 'الزنبق': 1.2, 'إكليل الجبل': 1.15
+};
+
 function makeGeometry(def: CropDef): THREE.BufferGeometry {
   const b = new B(), rnd = rngOf(hash(def.id)), c = new THREE.Color(def.color ?? 0xff4080);
   const x: Ctx = { b, rnd, c };
@@ -661,6 +692,8 @@ export function buildBloomPlant(def: CropDef): THREE.Mesh {
     cache.set(def.id, g);
   }
   const m = new THREE.Mesh(g, FLORA_MAT);
+  const tall = def.kind === 'rose' ? 1.2 : (TALL[def.name] ?? 1.1);
+  m.scale.set(1.18, 1.18 * tall, 1.18);   // أكبر وأقوى حضوراً، والطويلة أطول
   m.castShadow = false;
   return m;
 }

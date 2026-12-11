@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { CROPS, type CropType } from '../config';
 import { TANK_POS, type World } from '../world';
 import type { CropSave } from './save';
-import { buildBloomPlant } from './flowers';
+import { buildBloomPlant, setWindTime } from './flowers';
 
 const PALM_SPACING = 4;   // المسافة بين نخلة ونخلة (متر) — تكفي لسعف النخلة وهي كبيرة
 const PLANT_REACH = 1.6;  // مسافة الزراعة أمام اللاعب
@@ -281,6 +281,7 @@ export class FarmSystems {
 
   update(dt: number) {
     this.t += dt;
+    setWindTime(this.t);
     const key = `${TANK_POS.x},${TANK_POS.z}`;
     if (key !== this.tankKey) { this.tankKey = key; this.pipesDirty = true; }
     if (this.pipesDirty) this.rebuildPipes();
