@@ -7,7 +7,7 @@ import { FarmSystems, type Crop } from './systems/farm';
 import { HouseUpgrade } from './systems/houseUpgrade';
 import { Lamps } from './systems/lamps';
 import { initStore, type ShopRow, type PaverShop } from './store';
-import { Pavers, PAVERS, PAVER_BY_ID, PAVER_REFUND, paverThumb, type PaverItem, type PaverResult } from './systems/pavers';
+import { Pavers, PAVERS, PAVER_BY_ID, PAVER_REFUND, paverThumb, PAVER_LIMIT, type PaverItem, type PaverResult } from './systems/pavers';
 import { Atmosphere, QUALITY_NAMES, QUALITY_ORDER, getQuality, setQuality } from './systems/weather';
 import {
   CROPS, CROP_ORDER, CROP_BY_NAME, REFUND_RATE, type CropType, START_MONEY, TANK_TIERS, PUMP_TIERS,
@@ -229,7 +229,8 @@ function startPaverEdit(kind: 'new' | 'move', t: string, item: PaverItem | null)
   const f = snap(player.facing.x, player.facing.z);
   if (item) { x = item.x; z = item.z; r = item.r; }
   else {
-    const c = pavers.cellAhead(player.position, player.facing); x = c.x; z = c.z;
+    const c = pavers.cellAhead(player.position, player.facing);
+    x = Math.max(-PAVER_LIMIT, Math.min(PAVER_LIMIT, c.x)); z = Math.max(-PAVER_LIMIT, Math.min(PAVER_LIMIT, c.z));
     r = PAVER_BY_ID[t].curb ? (f[0] !== 0 ? 0 : 1) : 0;
     pavers.beginGhost(t);
   }
@@ -249,7 +250,9 @@ function padNudge(dir: string) {
   const f = snap(-Math.sin(cameraAngle), -Math.cos(cameraAngle));      // للأمام (باتجاه نظر الكاميرا)
   const rt = snap(Math.cos(cameraAngle), -Math.sin(cameraAngle));      // لليمين
   const [dx, dz] = dir === 'up' ? f : dir === 'down' ? [-f[0], -f[1]] : dir === 'right' ? rt : [-rt[0], -rt[1]];
-  pe.x += dx; pe.z += dz; pe.dx = dx; pe.dz = dz; pe.armDel = false; paverRefresh();
+  const nx = pe.x + dx, nz = pe.z + dz;
+  if (Math.abs(nx) > PAVER_LIMIT || Math.abs(nz) > PAVER_LIMIT) return message('وصلت حدّ الأرض (الجدار).');
+  pe.x = nx; pe.z = nz; pe.dx = dx; pe.dz = dz; pe.armDel = false; paverRefresh();
 }
 document.querySelectorAll<HTMLButtonElement>('[data-pad]').forEach(b => b.addEventListener('click', () => padNudge(b.dataset.pad!)));
 $('#padRot').addEventListener('click', () => { if (pe) { pe.r = pe.r ? 0 : 1; paverRefresh(); } });
@@ -262,7 +265,10 @@ $('#padOk').addEventListener('click', () => {
   if (state.money < d.price) { endPaverEdit(true); return message(`رصيدك ما يكفي لقطعة ${d.name} (${fmt(d.price)} د.ع).`); }
   pavers.addItem(pe.t, pe.x, pe.z, pe.r);
   state.money -= d.price; state.paverSel = pe.t; save(false);
-  pe.x += pe.dx; pe.z += pe.dz;     // تنتقل للخلية اللي بعدها باتجاه آخر حركة حتى تكمل الصف
+  // تنتقل للخلية اللي بعدها باتجاه آخر حركة حتى تكمل الصف، وما تطلع برا الجدار
+  const ax = pe.x + pe.dx, az = pe.z + pe.dz;
+  if (Math.abs(ax) <= PAVER_LIMIT && Math.abs(az) <= PAVER_LIMIT) { pe.x = ax; pe.z = az; }
+  else message('وصلت الجدار، غيّر الاتجاه بالأسهم.');
   paverRefresh(); updateHud();
 });
 $('#padDel').addEventListener('click', () => {

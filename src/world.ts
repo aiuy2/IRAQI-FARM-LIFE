@@ -99,6 +99,11 @@ export function createWorld(scene: THREE.Scene) {
   scene.add(grass);
   const grassBase = (grass.instanceMatrix.array as Float32Array).slice();
   // إخفاء العشب تحت المباني (حتى لا يطلع من الأرضية بعد النقل)
+  // خلايا الأرصفة (1م×1م): العشب ما يطلع فوقها
+  let paverCells = new Set<string>();
+  const cellKey = (x: number, z: number) => Math.floor(x) + ',' + Math.floor(z);
+  const onPaver = (x: number, z: number) => paverCells.size > 0 &&
+    [[-0.3, -0.3], [0.3, -0.3], [-0.3, 0.3], [0.3, 0.3], [0, 0]].some(([a, b]) => paverCells.has(cellKey(x + a, z + b)));
   function refreshGrass() {
     const boxes = PLACE_KINDS.filter(k => k !== 'house' || houseLevel >= 1).map(k => {
       const a = anchors[k], e = k === 'house'
@@ -109,7 +114,7 @@ export function createWorld(scene: THREE.Scene) {
     const arr = grass.instanceMatrix.array as Float32Array;
     for (let i = 0; i < TUFTS; i++) {
       const [x, z] = tufts[i];
-      const hide = boxes.some(b => x > b[0] && x < b[1] && z > b[2] && z < b[3]);
+      const hide = boxes.some(b => x > b[0] && x < b[1] && z > b[2] && z < b[3]) || onPaver(x, z);
       for (let j = 0; j < BLADES; j++) {
         const idx = (i * BLADES + j) * 16;
         if (hide) arr.fill(0, idx, idx + 16); else arr.set(grassBase.subarray(idx, idx + 16), idx);
@@ -502,6 +507,11 @@ export function createWorld(scene: THREE.Scene) {
       // سقف البيت (يظهر فقط والاعب برّه)
       return houseLevel >= 1 && moving !== 'house' && !playerInside && y > 3.0 && y < 3.6 &&
         Math.abs(x - HOUSE_POS.x) < 4.3 + r && Math.abs(z - HOUSE_POS.z) < 3.3 + r;
+    },
+    /** تحديث خلايا الأرصفة حتى يختفي العشب من فوقها */
+    setPaverCells(cells: [number, number][]) {
+      paverCells = new Set(cells.map(([x, z]) => cellKey(x, z)));
+      refreshGrass();
     },
     isBlocked(x: number, z: number, r: number) {
       for (const o of obstacles) {

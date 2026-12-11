@@ -19,7 +19,8 @@ export type PaverItem = { t: string; x: number; z: number; r: number; mesh: THRE
 export type PaverResult = 'ok' | 'bounds' | 'blocked' | 'occupied' | 'crop';
 
 const TEX = 256;
-const LIMIT = 44.5;
+export const PAVER_LIMIT = 44.5;
+const LIMIT = PAVER_LIMIT;
 const REACH = 1.6;
 export const PAVER_REFUND = 0.5;
 
@@ -169,7 +170,13 @@ export class Pavers {
     const mesh = new THREE.Mesh(g, m); mesh.receiveShadow = true; mesh.castShadow = !!def.curb; return mesh;
   }
 
-  addItem(t: string, x: number, z: number, r: number) { this.add(t, x, z, r); }
+  private batch = false;
+  /** العشب يختفي تحت الأرصفة (عدا الحواجز لأنها رفيعة) */
+  syncGrass() {
+    if (this.batch) return;
+    this.world.setPaverCells(this.items.filter(i => !PAVER_BY_ID[i.t].curb).map(i => [i.x, i.z] as [number, number]));
+  }
+  addItem(t: string, x: number, z: number, r: number) { this.add(t, x, z, r); this.syncGrass(); }
   private add(t: string, x: number, z: number, r: number) {
     const def = PAVER_BY_ID[t]; if (!def) return;
     const mesh = this.mesh(def);
@@ -218,7 +225,7 @@ export class Pavers {
   setGhost(t: string, x: number, z: number, r: number) { if (this.ghost) this.put(this.ghost, PAVER_BY_ID[t], x, z, r); }
   endGhost() { if (this.ghost) { this.scene.remove(this.ghost); this.ghost = null; } this.hideMarker(); }
   moveItem(it: PaverItem, x: number, z: number, r: number) {
-    it.x = x; it.z = z; it.r = r; this.put(it.mesh, PAVER_BY_ID[it.t], x, z, r);
+    it.x = x; it.z = z; it.r = r; this.put(it.mesh, PAVER_BY_ID[it.t], x, z, r); this.syncGrass();
   }
 
   pick(ray: THREE.Raycaster): PaverItem | null {
@@ -229,10 +236,13 @@ export class Pavers {
     this.scene.remove(it.mesh);
     const k = this.items.indexOf(it); if (k >= 0) this.items.splice(k, 1);
     if (this.armed === it) this.armed = null;
+    this.syncGrass();
   }
   serialize(): PaverSave[] { return this.items.map(i => ({ t: i.t, x: i.x, z: i.z, r: i.r })); }
   restore(list: PaverSave[] | undefined) {
+    this.batch = true;
     for (const i of [...this.items]) this.remove(i);
     for (const s of list ?? []) if (PAVER_BY_ID[s.t] && Number.isFinite(s.x) && Number.isFinite(s.z)) this.add(s.t, s.x, s.z, s.r ? 1 : 0);
+    this.batch = false; this.syncGrass();
   }
 }
