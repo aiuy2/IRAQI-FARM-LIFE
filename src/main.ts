@@ -6,7 +6,8 @@ import { loadGame, saveGame, type SaveData } from './systems/save';
 import { FarmSystems, type Crop } from './systems/farm';
 import { HouseUpgrade } from './systems/houseUpgrade';
 import { Lamps } from './systems/lamps';
-import { initStore, type ShopRow } from './store';
+import { initStore, type ShopRow, type PaverShop } from './store';
+import { Pavers, PAVERS, PAVER_BY_ID, PAVER_REFUND, paverThumb } from './systems/pavers';
 import { Atmosphere, QUALITY_NAMES, QUALITY_ORDER, getQuality, setQuality } from './systems/weather';
 import {
   CROPS, CROP_ORDER, CROP_BY_NAME, REFUND_RATE, type CropType, START_MONEY, TANK_TIERS, PUMP_TIERS,
@@ -38,6 +39,7 @@ scene.add(hemi, sun);
 const world = createWorld(scene);
 const player = createPlayer(scene);
 const farm = new FarmSystems(scene, world);
+const pavers = new Pavers(scene, world);
 
 // ---------- الحالة والتحميل ----------
 const saved = loadGame();
@@ -55,6 +57,7 @@ const state = {
   time: saved.time ?? 0.3,
   day: saved.day ?? 1,
   selected: 'tomato' as CropType,
+  paverSel: null as string | null,   // آخر رصيف اشتراه اللاعب (زر «قطعة ثانية»)
   inventory: { ...Object.fromEntries(CROP_ORDER.map(t => [t, 0])), ...Object.fromEntries(Object.entries(saved.inventory ?? {}).filter(([k, v]) => CROPS[k] && Number.isFinite(v))) } as Record<CropType, number>
 };
 let buildEndsAt = Number(saved.buildEndsAt) || 0;
@@ -64,6 +67,7 @@ world.setPlaces(saved.places);
 const upgrade = new HouseUpgrade(scene);
 upgrade.setLevel(world.houseLevel, world.houseGroup);
 farm.restore(saved.crops);
+pavers.restore(saved.pavers);
 if (saved.player) player.position.set(saved.player[0], 0, saved.player[2]);
 world.setTankStyle(state.tankColor);
 world.setTankLevel(state.tankLevel);
@@ -101,6 +105,9 @@ function updateHud() {
   $('#seedBtn').textContent = CROPS[state.selected].icon;
   const free = $('#plantMenu').classList.contains('hidden') && $('#moveBar').classList.contains('hidden') && $('#store').classList.contains('hidden') && !player.sleeping;
   $('#editBtn').classList.toggle('hidden', !(free && farm.nearestCrop(player.position, 3.5)));
+  const pd = state.paverSel ? PAVER_BY_ID[state.paverSel] : null;
+  $('#paverBar').classList.toggle('hidden', !(pd && free));
+  if (pd) $('#paverMore').textContent = `🧱 قطعة ثانية: ${pd.name} (${fmt(pd.price)})`;
   const doorBtn = $('#doorBtn');
   doorBtn.classList.add('hidden'); // الباب أوتوماتيكي
   const n = farm.nearest(player.position, 3.5);
@@ -186,6 +193,27 @@ const houseShop = {
 };
 if (buildEndsAt) upgrade.setBuilding(world.houseLevel + 1);
 
+// ---------- الأرصفة: شراء قطعة 1م×1م وتنوضع قدام اللاعب مباشرة ----------
+function buyPaver(id: string) {
+  const d = PAVER_BY_ID[id]; if (!d) return;
+  $('#store').classList.add('hidden');
+  if (state.money < d.price) return message(`${d.name} سعره ${fmt(d.price)} د.ع للقطعة، رصيدك ما يكفي.`);
+  const r = pavers.place(id, player.position, player.facing, (a, b, c, e) => farm.anyIn(a, b, c, e));
+  if (r === 'ok') {
+    state.money -= d.price; state.paverSel = id; save(false);
+    return message(`تم وضع ${d.name} قدامك 🧱 (1م × 1م). امشِ واضغط «قطعة ثانية» تكمل الصف. اضغط على القطعة لحذفها.`);
+  }
+  message(r === 'occupied' ? 'هنا توجد قطعة بالفعل، تحرك خطوة وجرب.' :
+    r === 'crop' ? 'هنا نبتة، ابتعد عنها شوية.' : r === 'bounds' ? 'خارج حدود الأرض.' : 'لا يمكن الوضع هنا (عائق أو داخل البيت).');
+}
+const paverShop: PaverShop = {
+  money: () => state.money,
+  rows: () => PAVERS.map(p => ({ id: p.id, name: p.name, price: p.price, thumb: paverThumb(p.id) })),
+  buy: buyPaver
+};
+$('#paverMore').addEventListener('click', () => { if (state.paverSel) buyPaver(state.paverSel); updateHud(); });
+$('#paverOff').addEventListener('click', () => { state.paverSel = null; updateHud(); });
+
 const plantStore = initStore(name => {
   const id = CROP_BY_NAME[name];
   if (!id) return message(`المتجر: ${name}`);
@@ -193,7 +221,7 @@ const plantStore = initStore(name => {
   if (CROPS[id].decor) { plantCrop(id); return updateHud(); }   // الورد والزهور: تشتريها وتظهر قدامك مباشرة
   message(`اخترت ${CROPS[id].name} — سعر الشتلة ${fmt(CROPS[id].seedCost)} د.ع. وقف بالمكان اللي تريده واضغط «زراعة».`);
   updateHud();
-}, waterShop, () => state.selected, houseShop);
+}, waterShop, () => state.selected, houseShop, paverShop);
 $('#menuToggle').addEventListener('click', () => $('#side').classList.toggle('hidden'));
 
 // ---------- الحفظ ----------
@@ -202,7 +230,7 @@ function collect(): SaveData {
     money: state.money, waterLitres: Math.round(state.tank),
     player: [player.position.x, player.position.y, player.position.z],
     houseBuilt: world.houseBuilt, houseLevel: world.houseLevel, buildEndsAt, places: world.getPlaces(),
-    crops: farm.serialize(), inventory: state.inventory, pumpOn: state.pumpOn,
+    crops: farm.serialize(), pavers: pavers.serialize(), inventory: state.inventory, pumpOn: state.pumpOn,
     tankLevel: state.tankLevel, pumpLevel: state.pumpLevel, tankColor: state.tankColor,
     dripOwned: state.dripOwned, dripOn: state.dripOn, weather: atm.serialize(),
     time: state.time, day: state.day
@@ -400,7 +428,17 @@ function onCanvasTap(cx: number, cy: number) {
   const r = canvas.getBoundingClientRect();
   ray.setFromCamera(new THREE.Vector2(((cx - r.left) / r.width) * 2 - 1, -((cy - r.top) / r.height) * 2 + 1), camera);
   const c = farm.pick(ray);
-  if (!c) return closePlantMenu();
+  if (!c) {
+    closePlantMenu();
+    const pv = pavers.pick(ray);
+    if (!pv) { pavers.armed = null; return; }
+    if (Math.hypot(pv.x - player.position.x, pv.z - player.position.z) > 6) return message('قرّب من القطعة (أقل من 6 أمتار) حتى تحذفها.');
+    const def = PAVER_BY_ID[pv.t], back = Math.round(def.price * PAVER_REFUND);
+    if (pavers.armed !== pv) { pavers.armed = pv; return message(`${def.name}: اضغط عليها مرة ثانية للحذف (يرجع لك ${fmt(back)} د.ع).`); }
+    pavers.remove(pv); state.money += back; save(false);
+    return message(`تم حذف ${def.name} ورجع لك ${fmt(back)} د.ع.`);
+  }
+  pavers.armed = null;
   if (Math.hypot(c.x - player.position.x, c.z - player.position.z) > 6) return message('قرّب من النبتة (أقل من 6 أمتار) حتى تعدّلها.');
   openPlantMenu(c); updateHud();
 }

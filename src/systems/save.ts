@@ -11,6 +11,7 @@ export type SaveData = {
   houseLevel?: number;
   buildEndsAt?: number;    // وقت انتهاء بناء البيت (ms)، 0 = ماكو
   crops?: CropSave[];
+  pavers?: { t: string; x: number; z: number; r: number }[];   // الأرصفة
   inventory?: Partial<Record<CropType, number>>;
   pumpOn?: boolean;
   tankLevel?: number;      // مستوى خزان الماء (0..3)

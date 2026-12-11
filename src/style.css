@@ -120,3 +120,20 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #263b2a; fon
 .store-home { overflow-y: auto; min-height: 0; justify-content: flex-start !important; }
 .store-home .store-big { flex-shrink: 0; padding: 12px; }
 .store-paintbtn.hidden { display: none !important; }
+
+/* ---------- الأرصفة ---------- */
+.store-pavers { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.store-pavers.hidden { display: none !important; }
+.store-pmoney { padding: 8px 4px 2px; font-size: 14px; font-weight: 700; color: #ffd54a; }
+.store-pnote { padding: 0 4px 8px; font-size: 11px; opacity: .75; }
+.store-paverbody { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; padding-bottom: 16px; align-content: start; }
+.store-paver { display: flex; flex-direction: column; gap: 6px; padding: 0; border: 0; background: none; color: #fff; text-align: right; }
+.store-paver img { width: 100%; aspect-ratio: 1.25; object-fit: cover; border-radius: 22px; box-shadow: 0 2px 8px rgba(0,0,0,.5); }
+.store-paver:active img { filter: brightness(1.25); }
+.store-paver b { font-size: 15px; padding: 0 4px; }
+.store-paver small { font-size: 12px; padding: 0 4px; color: #8fe38f; font-weight: 700; margin-top: -3px; }
+.store-paver.poor small { color: #ff9a9a; }
+#paverBar { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(max(28px, env(safe-area-inset-bottom)) + 130px); display: flex; gap: 6px; z-index: 4; pointer-events: auto; }
+#paverBar.hidden { display: none; }
+#paverBar button { border: 2px solid #ffd54a; border-radius: 14px; padding: 10px 14px; font-size: 13px; font-weight: 700; color: #fff; background: rgba(70, 55, 30, .95); }
+#paverOff { background: rgba(140, 40, 40, .95) !important; border-color: #fff !important; }

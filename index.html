@@ -59,6 +59,7 @@
       <button class="pm-close" data-pm="close">✕ إغلاق</button>
     </div>
     <button id="editBtn" class="hidden">✏️ تعديل النبتة</button>
+    <div id="paverBar" class="hidden"><button id="paverMore"></button><button id="paverOff" aria-label="إنهاء">✕</button></div>
     <button id="autoBtn" aria-label="مشي تلقائي"><b>🏃</b>مشي تلقائي</button>
     <button id="doorBtn" class="hidden" data-action="door">🚪 فتح الباب</button>
     <div class="actions">
@@ -78,11 +79,17 @@
       <button class="store-big" data-store="house"><span>🏠</span>تطوير البيت<small>10 مستويات · من بيت ريفي إلى فيلا ملكية</small></button>
       <button class="store-big" data-store="plant"><span>🌱</span>الزراعة<small>نخيل · حمضيات · خضروات · ورود وزهور</small></button>
       <button class="store-big" data-store="tools"><span>🧰</span>أدوات الزراعة<small>مسحاة · فأس · منجل · مضخة وغيرها</small></button>
+      <button class="store-big" data-store="pavers"><span>🧱</span>الأرصفة<small>إنترلوك · بلاط · مقرنص · حجر · طابوق · غرانيت · مرمر · حواجز</small></button>
       <button class="store-big" data-store="water"><span>🚰</span>المضخة والماي<small>خزانات ماء 50 / 100 / 250 ألف لتر · مضخات</small></button>
     </div>
     <div class="store-plant hidden">
       <div class="store-tabs"></div>
       <div class="store-body"></div>
+    </div>
+    <div class="store-pavers hidden">
+      <div class="store-pmoney"></div>
+      <div class="store-pnote">كل قطعة 1 متر × 1 متر · مرتبة من الأرخص للأغلى · اضغط على النوع لشراء قطعة وتنوضع قدامك مباشرة</div>
+      <div class="store-paverbody"></div>
     </div>
     <div class="store-water hidden">
       <div class="store-money"></div>
