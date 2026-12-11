@@ -432,6 +432,62 @@ export function createWorld(scene: THREE.Scene) {
   L1.add(box(3.2, 0.03, 2.2, 0x8e2f2a, 0, 0.07, -0.4));  // سجادة
   L1.add(box(2.4, 0.35, 1.3, 0x3d6b52, -2.5, 0.22, -2.0)); // فراش (الجربايه)
   L1.add(box(0.7, 0.25, 0.95, 0xe8e2d0, -3.3, 0.52, -2.0)); // وسادة
+
+  // --- تلفزيون قديم أبيض وأسود (على طاولة خشب بالجدار الخلفي) ---
+  L1.add(box(1.3, 0.5, 0.7, 0x6b4a2b, 0.9, 0.3, -2.35));              // الطاولة
+  L1.add(box(1.0, 0.72, 0.62, 0x4e3320, 0.9, 0.91, -2.4));            // جسم التلفزيون الخشبي
+  L1.add(box(0.72, 0.54, 0.04, 0x0d0d0d, 0.78, 0.97, -2.09));         // إطار الشاشة
+  L1.add(box(0.2, 0.3, 0.03, 0x241810, 1.25, 0.8, -2.08));            // سماعة
+  for (const ky of [1.1, 0.99]) { const k = cyl(0.045, 0.045, 0.05, 0xd8d0b8, 1.25, ky, -2.08, 10); k.rotation.x = Math.PI / 2; L1.add(k); }
+  L1.add(box(0.18, 0.06, 0.14, 0x1a1a1a, 0.9, 1.3, -2.4));            // قاعدة الهوائي
+  for (const s of [-1, 1]) {                                          // هوائي بقرنين
+    const rod = cyl(0.012, 0.012, 0.7, 0x2b2b2b, 0.9 + s * 0.168, 1.607, -2.4, 5);
+    rod.rotation.z = -s * 0.5; L1.add(rod);
+  }
+  const TVW = 64, TVH = 48;
+  const tvCanvas = document.createElement('canvas'); tvCanvas.width = TVW; tvCanvas.height = TVH;
+  const tvCtx = tvCanvas.getContext('2d')!;
+  const tvImg = tvCtx.createImageData(TVW, TVH);
+  const tvTex = new THREE.CanvasTexture(tvCanvas);
+  tvTex.magFilter = THREE.NearestFilter; tvTex.minFilter = THREE.NearestFilter; tvTex.generateMipmaps = false;
+  tvTex.colorSpace = THREE.SRGBColorSpace;
+  let tvBand = 0, tvClock = 0;
+  const drawTv = (dt: number) => {   // تشويش أبيض وأسود + خطوط مسح + شريط يتحرك
+    tvBand = (tvBand + dt * 0.35) % 1;
+    const by = Math.floor(tvBand * TVH), d = tvImg.data;
+    for (let y = 0; y < TVH; y++) {
+      const dy = (y - by + TVH) % TVH, band = dy < 8 ? (1 - dy / 8) * 90 : 0, scan = y % 2 ? 0.8 : 1;
+      for (let x = 0; x < TVW; x++) {
+        const vx = x / TVW - 0.5, vy = y / TVH - 0.5;
+        let v = (60 + Math.random() * 140 + band) * scan * (1 - (vx * vx + vy * vy) * 1.2);
+        v = Math.max(0, Math.min(255, v));
+        const i = (y * TVW + x) * 4; d[i] = d[i + 1] = d[i + 2] = v; d[i + 3] = 255;
+      }
+    }
+    tvCtx.putImageData(tvImg, 0, 0); tvTex.needsUpdate = true;
+  };
+  drawTv(0);
+  const tvScreen = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.46), new THREE.MeshBasicMaterial({ map: tvTex }));
+  tvScreen.position.set(0.78, 0.97, -2.065); L1.add(tvScreen);
+
+  // --- مدفأة حطب (صوبة حديد بمدخنة تطلع من السقف) + كومة حطب ---
+  L1.add(box(0.9, 0.03, 0.9, 0x3a3a3a, 3.0, 0.07, -1.95));            // صينية تحتها
+  L1.add(cyl(0.38, 0.38, 0.8, 0x26272a, 3.0, 0.5, -1.95, 16));         // الجسم
+  L1.add(cyl(0.4, 0.4, 0.05, 0x151517, 3.0, 0.92, -1.95, 16));         // الغطاء
+  L1.add(cyl(0.09, 0.09, 2.95, 0x2a2b2e, 3.0, 2.425, -1.95, 10));      // المدخنة
+  L1.add(box(0.3, 0.26, 0.05, 0x111113, 3.0, 0.5, -1.56));            // باب النار
+  const fireMat = new THREE.MeshBasicMaterial({ color: 0xff8a20 });
+  const fireWin = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.14, 0.02), fireMat); fireWin.position.set(3.0, 0.5, -1.53); L1.add(fireWin);
+  const glowCanvas = document.createElement('canvas'); glowCanvas.width = glowCanvas.height = 64;
+  { const g = glowCanvas.getContext('2d')!, gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    gr.addColorStop(0, 'rgba(255,150,40,0.9)'); gr.addColorStop(1, 'rgba(255,100,20,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); }
+  const glowMat = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(glowCanvas), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.4 });
+  const fireGlow = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 1.6), glowMat);
+  fireGlow.rotation.x = -Math.PI / 2; fireGlow.position.set(2.9, 0.1, -1.35); L1.add(fireGlow);   // وهج على الأرض
+  for (const [lx, ly, lz] of [[2.2, 0.14, -2.58], [2.2, 0.14, -2.4], [2.2, 0.28, -2.49]]) {          // حطب
+    const log = cyl(0.09, 0.09, 0.5, 0x6b4423, lx, ly, lz, 8); log.rotation.z = Math.PI / 2; L1.add(log);
+  }
+  let fireClock = 0;
   const roofMesh = box(8.5, 0.35, 6.5, roof, 0, 3.25, 0); L1.add(roofMesh);
   const door = new THREE.Group(); door.position.set(-1.3, 0, 2.95); L1.add(door);
   door.add(box(2.6, 2.3, 0.1, dark, 1.3, 1.15, 0), box(0.12, 0.12, 0.2, 0xd4a83a, 2.25, 1.15, 0));
@@ -459,6 +515,8 @@ export function createWorld(scene: THREE.Scene) {
     block('house', s * 2.65, 2.88, 1.35, 0.12, built, 3.1);
   }
   block('house', 0, 2.95, 1.3, 0.08, () => built() && !doorOpen, 2.4);
+  block('house', 0.9, -2.35, 0.65, 0.35, built, 1.4);   // طاولة التلفزيون
+  block('house', 3.0, -1.95, 0.45, 0.45, built, 1.0);   // المدفأة
   block('house', 6.5, 0, 2.7, 3.2, () => houseLevel >= 2, 3.5);
   block('house', -4.5, 9, 3, 0.3, () => houseLevel >= 3, 1.3);
   block('house', 8.4, 9, 3.9, 0.3, () => houseLevel >= 3, 1.3);
@@ -577,6 +635,13 @@ export function createWorld(scene: THREE.Scene) {
       const inHouse = inside(x, z);
       playerInside = inHouse;
       roofMesh.visible = !inHouse;
+      if (inHouse) {   // شاشة التلفزيون ونار المدفأة تتحرك فقط لما اللاعب داخل الغرفة
+        tvClock += dt; if (tvClock > 0.1) { tvClock = 0; drawTv(0.1); }
+        fireClock += dt;
+        const f = Math.max(0, Math.min(1, 0.5 + 0.35 * Math.sin(fireClock * 9) * Math.sin(fireClock * 5.3) + (Math.random() - 0.5) * 0.3));
+        fireMat.color.setRGB(1, 0.35 + 0.35 * f, 0.05 + 0.1 * f);
+        glowMat.opacity = 0.3 + 0.25 * f;
+      }
       L2.visible = houseLevel >= 2; L3.visible = houseLevel >= 3 && !inHouse;
     },
     get houseLevel() { return houseLevel; },
