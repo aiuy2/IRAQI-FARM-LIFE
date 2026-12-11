@@ -148,7 +148,16 @@ export class Pavers {
   private mat = new Map<string, THREE.MeshStandardMaterial>();
   armed: PaverItem | null = null;   // أول ضغطة حذف: تأكيد
 
-  constructor(private scene: THREE.Scene, private world: World) {}
+  /** مربع أخضر/أحمر يبيّن إذا المكان صالح */
+  private marker: THREE.Mesh;
+  private ghost: THREE.Mesh | null = null;
+
+  constructor(private scene: THREE.Scene, private world: World) {
+    this.marker = new THREE.Mesh(
+      new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ color: 0x44ff66, transparent: true, opacity: 0.5, depthWrite: false }));
+    this.marker.visible = false; this.marker.renderOrder = 5; scene.add(this.marker);
+  }
 
   private mesh(def: PaverDef) {
     let m = this.mat.get(def.id), g = this.geo.get(def.id);
@@ -160,6 +169,7 @@ export class Pavers {
     const mesh = new THREE.Mesh(g, m); mesh.receiveShadow = true; mesh.castShadow = !!def.curb; return mesh;
   }
 
+  addItem(t: string, x: number, z: number, r: number) { this.add(t, x, z, r); }
   private add(t: string, x: number, z: number, r: number) {
     const def = PAVER_BY_ID[t]; if (!def) return;
     const mesh = this.mesh(def);
@@ -182,6 +192,33 @@ export class Pavers {
     if (this.items.some(i => !!PAVER_BY_ID[i.t].curb === !!def.curb && Math.abs(i.x - x) < 0.1 && Math.abs(i.z - z) < 0.1 && (!def.curb || i.r === r))) return 'occupied';
     this.add(t, x, z, r);
     return 'ok';
+  }
+
+  /** فحص خلية معيّنة (للتحكم الحر): ignore = القطعة اللي نحركها حتى ما تصدم نفسها */
+  check(t: string, x: number, z: number, r: number, ignore: PaverItem | null,
+    cropIn: (x0: number, x1: number, z0: number, z1: number) => boolean): PaverResult {
+    const def = PAVER_BY_ID[t]; if (!def) return 'blocked';
+    if (Math.abs(x) > LIMIT || Math.abs(z) > LIMIT) return 'bounds';
+    if (this.world.isBlocked(x, z, 0.3) || this.world.inside(x, z)) return 'blocked';
+    if (cropIn(x - 0.5, x + 0.5, z - 0.5, z + 0.5)) return 'crop';
+    if (this.items.some(i => i !== ignore && !!PAVER_BY_ID[i.t].curb === !!def.curb && Math.abs(i.x - x) < 0.1 && Math.abs(i.z - z) < 0.1 && (!def.curb || i.r === r))) return 'occupied';
+    return 'ok';
+  }
+  private put(mesh: THREE.Mesh, def: PaverDef, x: number, z: number, r: number) {
+    mesh.position.set(x, def.h / 2, z); mesh.rotation.y = r ? Math.PI / 2 : 0;
+  }
+  showMarker(t: string, x: number, z: number, r: number, ok: boolean) {
+    const def = PAVER_BY_ID[t];
+    this.marker.visible = true; this.marker.position.set(x, def.h + 0.03, z);
+    this.marker.scale.set(def.curb ? (r ? 0.3 : 1.05) : 1.04, 1, def.curb ? (r ? 1.05 : 0.3) : 1.04);
+    (this.marker.material as THREE.MeshBasicMaterial).color.set(ok ? 0x44ff66 : 0xff4444);
+  }
+  hideMarker() { this.marker.visible = false; }
+  beginGhost(t: string) { this.endGhost(); const m = this.mesh(PAVER_BY_ID[t]); m.castShadow = false; this.scene.add(m); this.ghost = m; }
+  setGhost(t: string, x: number, z: number, r: number) { if (this.ghost) this.put(this.ghost, PAVER_BY_ID[t], x, z, r); }
+  endGhost() { if (this.ghost) { this.scene.remove(this.ghost); this.ghost = null; } this.hideMarker(); }
+  moveItem(it: PaverItem, x: number, z: number, r: number) {
+    it.x = x; it.z = z; it.r = r; this.put(it.mesh, PAVER_BY_ID[it.t], x, z, r);
   }
 
   pick(ray: THREE.Raycaster): PaverItem | null {

@@ -60,6 +60,19 @@
     </div>
     <button id="editBtn" class="hidden">✏️ تعديل النبتة</button>
     <div id="paverBar" class="hidden"><button id="paverMore"></button><button id="paverOff" aria-label="إنهاء">✕</button></div>
+    <div id="paverPad" class="hidden" dir="ltr">
+      <div id="padInfo"></div>
+      <div class="pad-body">
+        <div class="pad-arrows">
+          <button data-pad="up" style="grid-area:u">▲</button><button data-pad="left" style="grid-area:l">◀</button>
+          <button data-pad="down" style="grid-area:d">▼</button><button data-pad="right" style="grid-area:r">▶</button>
+        </div>
+        <div class="pad-acts" dir="rtl">
+          <button id="padOk">✓ تثبيت</button><button id="padRot" class="hidden">🔄 تدوير</button>
+          <button id="padDel" class="hidden">🗑️</button><button id="padCancel">✕ إلغاء</button>
+        </div>
+      </div>
+    </div>
     <button id="autoBtn" aria-label="مشي تلقائي"><b>🏃</b>مشي تلقائي</button>
     <button id="doorBtn" class="hidden" data-action="door">🚪 فتح الباب</button>
     <div class="actions">

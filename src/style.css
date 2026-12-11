@@ -137,3 +137,20 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #263b2a; fon
 #paverBar.hidden { display: none; }
 #paverBar button { border: 2px solid #ffd54a; border-radius: 14px; padding: 10px 14px; font-size: 13px; font-weight: 700; color: #fff; background: rgba(70, 55, 30, .95); }
 #paverOff { background: rgba(140, 40, 40, .95) !important; border-color: #fff !important; }
+
+/* ---------- التحكم الحر بالأرصفة ---------- */
+#paverPad { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(max(28px, env(safe-area-inset-bottom)) + 215px); z-index: 6; pointer-events: auto;
+  background: rgba(30, 24, 14, .94); border: 2px solid #ffd54a; border-radius: 16px; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; align-items: center; }
+#paverPad.hidden { display: none; }
+#padInfo { font-size: 12px; font-weight: 700; color: #fff; white-space: nowrap; }
+.pad-body { display: flex; gap: 10px; align-items: center; }
+.pad-arrows { display: grid; grid-template-columns: repeat(3, 46px); grid-template-rows: repeat(2, 46px); gap: 4px;
+  grid-template-areas: ". u ." "l d r"; }
+.pad-arrows button { border: 0; border-radius: 12px; font-size: 20px; color: #fff; background: rgba(38, 80, 52, .95); touch-action: manipulation; }
+.pad-arrows button:active { background: #3f9a5c; }
+.pad-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+.pad-acts button { min-width: 64px; min-height: 46px; border: 0; border-radius: 12px; font-size: 12px; font-weight: 700; color: #fff; background: rgba(38, 80, 52, .95); touch-action: manipulation; }
+.pad-acts button.hidden { display: none; }
+#padCancel { background: rgba(140, 40, 40, .95); }
+#padDel { background: rgba(150, 40, 40, .95); }
+#padDel.armed { background: #d32f2f; outline: 2px solid #ffd54a; }

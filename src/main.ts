@@ -7,7 +7,7 @@ import { FarmSystems, type Crop } from './systems/farm';
 import { HouseUpgrade } from './systems/houseUpgrade';
 import { Lamps } from './systems/lamps';
 import { initStore, type ShopRow, type PaverShop } from './store';
-import { Pavers, PAVERS, PAVER_BY_ID, PAVER_REFUND, paverThumb } from './systems/pavers';
+import { Pavers, PAVERS, PAVER_BY_ID, PAVER_REFUND, paverThumb, type PaverItem, type PaverResult } from './systems/pavers';
 import { Atmosphere, QUALITY_NAMES, QUALITY_ORDER, getQuality, setQuality } from './systems/weather';
 import {
   CROPS, CROP_ORDER, CROP_BY_NAME, REFUND_RATE, type CropType, START_MONEY, TANK_TIERS, PUMP_TIERS,
@@ -40,6 +40,10 @@ const world = createWorld(scene);
 const player = createPlayer(scene);
 const farm = new FarmSystems(scene, world);
 const pavers = new Pavers(scene, world);
+// وضع التحكم الحر بالأرصفة (وضع جديدة أو نقل قطعة موجودة)
+type PaverEdit = { kind: 'new' | 'move'; t: string; item: PaverItem | null; x: number; z: number; r: number;
+  ox: number; oz: number; or: number; ok: boolean; dx: number; dz: number; armDel: boolean };
+let pe: PaverEdit | null = null;
 
 // ---------- الحالة والتحميل ----------
 const saved = loadGame();
@@ -103,7 +107,7 @@ function updateHud() {
   document.querySelectorAll<HTMLButtonElement>('[data-crop]').forEach(b =>
     b.classList.toggle('selected', b.dataset.crop === state.selected));
   $('#seedBtn').textContent = CROPS[state.selected].icon;
-  const free = $('#plantMenu').classList.contains('hidden') && $('#moveBar').classList.contains('hidden') && $('#store').classList.contains('hidden') && !player.sleeping;
+  const free = $('#plantMenu').classList.contains('hidden') && $('#moveBar').classList.contains('hidden') && $('#store').classList.contains('hidden') && !player.sleeping && !pe;
   $('#editBtn').classList.toggle('hidden', !(free && farm.nearestCrop(player.position, 3.5)));
   const pd = state.paverSel ? PAVER_BY_ID[state.paverSel] : null;
   $('#paverBar').classList.toggle('hidden', !(pd && free));
@@ -198,14 +202,77 @@ function buyPaver(id: string) {
   const d = PAVER_BY_ID[id]; if (!d) return;
   $('#store').classList.add('hidden');
   if (state.money < d.price) return message(`${d.name} سعره ${fmt(d.price)} د.ع للقطعة، رصيدك ما يكفي.`);
-  const r = pavers.place(id, player.position, player.facing, (a, b, c, e) => farm.anyIn(a, b, c, e));
-  if (r === 'ok') {
-    state.money -= d.price; state.paverSel = id; save(false);
-    return message(`تم وضع ${d.name} قدامك 🧱 (1م × 1م). امشِ واضغط «قطعة ثانية» تكمل الصف. اضغط على القطعة لحذفها.`);
-  }
-  message(r === 'occupied' ? 'هنا توجد قطعة بالفعل، تحرك خطوة وجرب.' :
-    r === 'crop' ? 'هنا نبتة، ابتعد عنها شوية.' : r === 'bounds' ? 'خارج حدود الأرض.' : 'لا يمكن الوضع هنا (عائق أو داخل البيت).');
+  state.paverSel = id;
+  startPaverEdit('new', id, null);
 }
+const PAVER_MSG: Record<PaverResult, string> = {
+  ok: '✅ مكان صالح', occupied: '⛔ هنا توجد قطعة', crop: '⛔ هنا نبتة', bounds: '⛔ خارج حدود الأرض', blocked: '⛔ عائق أو داخل البيت'
+};
+const snap = (a: number, b: number): [number, number] => Math.abs(a) >= Math.abs(b) ? [Math.sign(a) || 1, 0] : [0, Math.sign(b) || 1];
+function paverRefresh() {
+  if (!pe) return;
+  const res = pavers.check(pe.t, pe.x, pe.z, pe.r, pe.item, (a, b, c, e) => farm.anyIn(a, b, c, e));
+  pe.ok = res === 'ok';
+  if (pe.item) pavers.moveItem(pe.item, pe.x, pe.z, pe.r); else pavers.setGhost(pe.t, pe.x, pe.z, pe.r);
+  pavers.showMarker(pe.t, pe.x, pe.z, pe.r, pe.ok);
+  const d = PAVER_BY_ID[pe.t];
+  $('#padInfo').textContent = `${d.name}${pe.kind === 'new' ? ` (${fmt(d.price)})` : ''} · ${PAVER_MSG[res]}`;
+  $('#padOk').textContent = pe.kind === 'new' ? '✓ تثبيت + التالية' : '✓ تثبيت';
+  $('#padRot').classList.toggle('hidden', !d.curb);
+  $('#padDel').classList.toggle('hidden', pe.kind !== 'move');
+  $('#padDel').classList.toggle('armed', pe.armDel);
+  $('#padDel').textContent = pe.armDel ? '⚠️ تأكيد' : '🗑️';
+}
+function startPaverEdit(kind: 'new' | 'move', t: string, item: PaverItem | null) {
+  closePlantMenu();
+  let x: number, z: number, r = 0;
+  const f = snap(player.facing.x, player.facing.z);
+  if (item) { x = item.x; z = item.z; r = item.r; }
+  else {
+    const c = pavers.cellAhead(player.position, player.facing); x = c.x; z = c.z;
+    r = PAVER_BY_ID[t].curb ? (f[0] !== 0 ? 0 : 1) : 0;
+    pavers.beginGhost(t);
+  }
+  pe = { kind, t, item, x, z, r, ox: x, oz: z, or: r, ok: false, dx: f[0], dz: f[1], armDel: false };
+  $('#paverPad').classList.remove('hidden'); $('#paverBar').classList.add('hidden'); $('#editBtn').classList.add('hidden');
+  paverRefresh();
+  message(kind === 'new' ? 'حرّك المربع بالأسهم لين المكان اللي تريده، ثم «تثبيت». تگدر تمشي وتدوّر الكاميرا براحتك.' : 'حرّك القطعة بالأسهم، «تثبيت» للحفظ أو 🗑️ للحذف.');
+}
+function endPaverEdit(restore: boolean) {
+  if (!pe) return;
+  if (pe.kind === 'new') pavers.endGhost();
+  else { if (restore && pe.item) pavers.moveItem(pe.item, pe.ox, pe.oz, pe.or); pavers.hideMarker(); }
+  pe = null; $('#paverPad').classList.add('hidden'); updateHud();
+}
+function padNudge(dir: string) {
+  if (!pe) return;
+  const f = snap(-Math.sin(cameraAngle), -Math.cos(cameraAngle));      // للأمام (باتجاه نظر الكاميرا)
+  const rt = snap(Math.cos(cameraAngle), -Math.sin(cameraAngle));      // لليمين
+  const [dx, dz] = dir === 'up' ? f : dir === 'down' ? [-f[0], -f[1]] : dir === 'right' ? rt : [-rt[0], -rt[1]];
+  pe.x += dx; pe.z += dz; pe.dx = dx; pe.dz = dz; pe.armDel = false; paverRefresh();
+}
+document.querySelectorAll<HTMLButtonElement>('[data-pad]').forEach(b => b.addEventListener('click', () => padNudge(b.dataset.pad!)));
+$('#padRot').addEventListener('click', () => { if (pe) { pe.r = pe.r ? 0 : 1; paverRefresh(); } });
+$('#padCancel').addEventListener('click', () => { const nw = pe?.kind === 'new'; endPaverEdit(true); if (nw) state.paverSel = null; updateHud(); });
+$('#padOk').addEventListener('click', () => {
+  if (!pe) return;
+  if (!pe.ok) return message('المكان غير صالح (أحمر): حرّك المربع لمكان ثاني.');
+  const d = PAVER_BY_ID[pe.t];
+  if (pe.kind === 'move') { endPaverEdit(false); save(false); return message('تم تثبيت القطعة بمكانها الجديد.'); }
+  if (state.money < d.price) { endPaverEdit(true); return message(`رصيدك ما يكفي لقطعة ${d.name} (${fmt(d.price)} د.ع).`); }
+  pavers.addItem(pe.t, pe.x, pe.z, pe.r);
+  state.money -= d.price; state.paverSel = pe.t; save(false);
+  pe.x += pe.dx; pe.z += pe.dz;     // تنتقل للخلية اللي بعدها باتجاه آخر حركة حتى تكمل الصف
+  paverRefresh(); updateHud();
+});
+$('#padDel').addEventListener('click', () => {
+  if (!pe || !pe.item) return;
+  if (!pe.armDel) { pe.armDel = true; paverRefresh(); const bk = Math.round(PAVER_BY_ID[pe.t].price * PAVER_REFUND); return message(`اضغط تأكيد للحذف (يرجع لك ${fmt(bk)} د.ع).`); }
+  const it = pe.item, back = Math.round(PAVER_BY_ID[pe.t].price * PAVER_REFUND), nm = PAVER_BY_ID[pe.t].name;
+  pavers.hideMarker(); pe = null; $('#paverPad').classList.add('hidden');
+  pavers.remove(it); state.money += back; save(false); updateHud();
+  message(`تم حذف ${nm} ورجع لك ${fmt(back)} د.ع.`);
+});
 const paverShop: PaverShop = {
   money: () => state.money,
   rows: () => PAVERS.map(p => ({ id: p.id, name: p.name, price: p.price, thumb: paverThumb(p.id) })),
@@ -424,19 +491,16 @@ function openPlantMenu(c: Crop) {
 }
 function closePlantMenu() { editing = null; $('#plantMenu').classList.add('hidden'); pmDelete.classList.remove('armed'); }
 function onCanvasTap(cx: number, cy: number) {
-  if (mv || pm || player.sleeping || !$('#store').classList.contains('hidden')) return;
+  if (mv || pm || pe || player.sleeping || !$('#store').classList.contains('hidden')) return;
   const r = canvas.getBoundingClientRect();
   ray.setFromCamera(new THREE.Vector2(((cx - r.left) / r.width) * 2 - 1, -((cy - r.top) / r.height) * 2 + 1), camera);
   const c = farm.pick(ray);
   if (!c) {
     closePlantMenu();
     const pv = pavers.pick(ray);
-    if (!pv) { pavers.armed = null; return; }
-    if (Math.hypot(pv.x - player.position.x, pv.z - player.position.z) > 6) return message('قرّب من القطعة (أقل من 6 أمتار) حتى تحذفها.');
-    const def = PAVER_BY_ID[pv.t], back = Math.round(def.price * PAVER_REFUND);
-    if (pavers.armed !== pv) { pavers.armed = pv; return message(`${def.name}: اضغط عليها مرة ثانية للحذف (يرجع لك ${fmt(back)} د.ع).`); }
-    pavers.remove(pv); state.money += back; save(false);
-    return message(`تم حذف ${def.name} ورجع لك ${fmt(back)} د.ع.`);
+    if (!pv) return;
+    if (Math.hypot(pv.x - player.position.x, pv.z - player.position.z) > 8) return message('قرّب من القطعة (أقل من 8 أمتار) حتى تحرّكها.');
+    return startPaverEdit('move', pv.t, pv);
   }
   pavers.armed = null;
   if (Math.hypot(c.x - player.position.x, c.z - player.position.z) > 6) return message('قرّب من النبتة (أقل من 6 أمتار) حتى تعدّلها.');
