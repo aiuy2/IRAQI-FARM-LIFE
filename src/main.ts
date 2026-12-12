@@ -744,12 +744,12 @@ function animate() {
     player.position.x = THREE.MathUtils.clamp(px, -43, 43);
     player.position.z = THREE.MathUtils.clamp(pz, -43, inGate ? 63.2 : 43);
   }
-  player.position.y = 0;
+  if (!player.sleeping) player.position.y = 0;   // أثناء النوم يبقى على سطح الجربايه (كان ينزل داخل الفراش ويختفي)
   player.group.position.copy(player.position);
   player.animate(dt, auto ? 1 : moving ? (running ? 1 : power * 0.7) : 0);
 
   world.update(dt, player.position.x, player.position.z, player.sleeping);
-  const inHouse = world.inside(player.position.x, player.position.z);
+  const inHouse = player.sleeping || world.inside(player.position.x, player.position.z);   // النايم داخل البيت دائماً: الطوابق العلوية تختفي ويبقى ظاهر
   const basePitch = inHouse ? Math.max(cameraPitch, 1.05) : cameraPitch;
   const Rwant = inHouse ? 7 : 8.5;
   // الكاميرا ما تلطش بالحيطان: نفحص خط النظر من اللاعب للكاميرا. إذا الجدار/السقف
