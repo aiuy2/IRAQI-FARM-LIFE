@@ -430,7 +430,7 @@ export function createTraffic(o: TrafficOpts) {
           if (pk.t <= 0 && pk.released < pk.occ.length) {
             car.g.updateMatrixWorld(true); const q = pk.occ[pk.released++], inner = car.g.localToWorld(pk.innerL.clone()), out = car.g.localToWorld(pk.outL.clone());
             // الزبون يمشي على الرصيف لين قدام السوق (برّه الحائط) ويشتري من هناك
-            const mf = marketFront(), idx = pk.released - 1, wz = mf.z + .5 + idx * .4;
+            const mf = marketFront(), idx = pk.released - 1, wz = Math.max(mf.z + .5, 54.4) + idx * .4;   // يمشون بعد مقدمة السيارات الواقفة
             q.stand.set(mf.x + [0, .8, -.8][idx], 0, mf.z);
             q.path = [inner, out, V(out.x + (rnd() - .5) * .4, wz), V(q.stand.x, wz), q.stand.clone()]; q.i = 1; q.speed = 1.5 + rnd() * .3;
             q.p.g.position.copy(inner); q.yaw = Math.atan2(out.x - inner.x, out.z - inner.z); q.p.g.rotation.y = q.yaw; q.p.g.visible = true; q.st = 'toShop'; pk.t = 1.0;

@@ -35,8 +35,9 @@ export const WELL_POS = new THREE.Vector3(-21, 0, -40);
 export const PUMP_POS = new THREE.Vector3(-19.2, 0, -38.6);
 export const TANK_POS = new THREE.Vector3(-17, 0, -40);
 export const HOUSE_POS = new THREE.Vector3(-35, 0, -41.74);
-// السوق برّه الحائط: بين البوابة والكراج، وجهه للشارع حيث يوقف الزبائن
-export const MARKET_DEFAULT: [number, number] = [9.5, 55];
+// السوق برّه الحائط بصف الحائط الخارجي، وجهه للشارع حيث يوقف الزبائن
+export const MARKET_DEFAULT: [number, number] = [10, 48];   // ملاصق للحائط من برّه
+const MARKET_Z_GRAND = 50;                                    // السوق الكبير أعمق فيبعد شوي عن الحائط
 export const MARKET_POS = new THREE.Vector3(MARKET_DEFAULT[0], 0, MARKET_DEFAULT[1]);
 
 // ---------- بضاعة السوق: سلات بلاستيك واقعية + خضروات وحمضيات وتمر من المزرعة ----------
@@ -1141,7 +1142,7 @@ export function createWorld(scene: THREE.Scene) {
   // هل يصلح السوق هنا؟ لا يسد البوابة ولا الكراج (ولا يطلع داخل المزرعة)
   const marketSpotFree = (x: number, z: number) => {
     const e = EXT.market, x0 = x + e.minX, x1 = x + e.maxX, z0 = z + e.minZ, z1 = z + e.maxZ;
-    if (z0 < 46 || z1 > 63) return false;
+    if (z0 < 45.6 || z1 > 63) return false;
     if (x1 > -GATE_HALF - 1.6 && x0 < GATE_HALF + 1.6) return false;           // ممر البوابة
     if (x1 > LOT_X0 - 0.6 && x0 < LOT_X1 + 0.6) return false;                    // كراج السيارات
     return true;
@@ -1157,9 +1158,9 @@ export function createWorld(scene: THREE.Scene) {
     if (lv >= 4) buildGrandMarket();
     if (lv >= 1 && lv < 4) {   // لوحة معلقة بمقدمة المظلة
       const sg = new THREE.Mesh(new THREE.PlaneGeometry(3.4, .64), new THREE.MeshBasicMaterial({ map: signTex() }));
-      sg.position.set(0, 2.62, 1.06); marketX.add(sg);
-      marketX.add(box(3.5, .74, .06, 0x1f3a28, 0, 2.62, 1.02));
-      for (const x of [-1.5, 1.5]) marketX.add(cyl(.02, .02, .4, 0x24262a, x, 2.95, 1.03, 5));
+      sg.position.set(0, 3.8, 0.84); marketX.add(sg);   // اللوحة فوق المظلة
+      marketX.add(box(3.5, .74, .06, 0x1f3a28, 0, 3.8, 0.8));
+      for (const x of [-1.5, 1.5]) marketX.add(cyl(.04, .04, .4, 0x24262a, x, 3.3, 0.8, 6));
     }
     if (lv >= 2 && lv < 4) {   // براميل + رف إضافي (خلف العمال)
       for (const x of [-2.2, 2.2]) { marketX.add(cyl(.32, .32, .75, 0x6b4a2b, x, .38, .95, 12)); marketX.add(cyl(.33, .33, .06, 0x24262a, x, .55, .95, 12)); }
@@ -1179,7 +1180,7 @@ export function createWorld(scene: THREE.Scene) {
     }
     Object.assign(EXT.market, lv >= 4 ? { minX: -7.6, maxX: 7.6, minZ: -4.2, maxZ: 4.2 } : { minX: -2.8, maxX: 2.8, minZ: -2.2, maxZ: 1.4 });
     if (lv >= 4 && !marketSpotFree(anchors.market.x, anchors.market.z)) {   // السوق الكبير عريض: يلاقي له مكان فاضي غرب البوابة
-      for (const cx of [-13, -21, -29, -37, -45, -53, -61]) if (marketSpotFree(cx, MARKET_DEFAULT[1])) { setPosition('market', cx, MARKET_DEFAULT[1]); break; }
+      for (const cx of [-13, -21, -29, -37, -45, -53, -61]) if (marketSpotFree(cx, MARKET_Z_GRAND)) { setPosition('market', cx, MARKET_Z_GRAND); break; }
     }
     if (workersLv !== lv) buildWorkers(lv);
     refreshGrass();
@@ -1199,7 +1200,7 @@ export function createWorld(scene: THREE.Scene) {
     const e = EXT[kind];
     if (kind === 'market') return {   // السوق برّه الحائط (بين الحائط والرصيف)
       x: THREE.MathUtils.clamp(x, -100 - e.minX, 100 - e.maxX),
-      z: THREE.MathUtils.clamp(z, 46.2 - e.minZ, 62.8 - e.maxZ)
+      z: THREE.MathUtils.clamp(z, 45.8 - e.minZ, 62.8 - e.maxZ)
     };
     return {
       x: THREE.MathUtils.clamp(x, -FIELD_LIMIT - e.minX, FIELD_LIMIT - e.maxX),
@@ -1335,7 +1336,7 @@ export function createWorld(scene: THREE.Scene) {
       if (!p) return;
       for (const k of PLACE_KINDS) {
         const v = p[k];
-        if (k === 'market' && v && v[1] < 46) continue;   // حفظ قديم: السوق كان داخل المزرعة، نستعمل المكان الجديد برّه الحائط
+        if (k === 'market' && v && (v[1] < 46 || (v[0] === 9.5 && v[1] === 55))) continue;   // حفظ قديم: السوق كان داخل المزرعة، نستعمل المكان الجديد برّه الحائط
         if (v && Number.isFinite(v[0]) && Number.isFinite(v[1])) { const c = clampTarget(k, v[0], v[1]); setPosition(k, c.x, c.z); }
       }
     }
