@@ -539,7 +539,7 @@ export function createWorld(scene: THREE.Scene) {
 
   const LANE = LANE_OFF;
   // ---------- السيارات والفلكة والبقالة والناس (systems/traffic.ts) ----------
-  const traffic = createTraffic({ scene, ROAD_Z, ROAD_W, WRAP, LANE, LOT_X0, LOT_X1, LOT_Z1, BAYS, BAY_Z });
+  const traffic = createTraffic({ scene, ROAD_Z, ROAD_W, WRAP, LANE, LOT_X0, LOT_X1, LOT_Z1, BAYS, BAY_Z, GATE_Z, marketFront: () => new THREE.Vector3(MARKET_POS.x, 0, MARKET_POS.z + (marketLv >= 4 ? 5.4 : 2.6)) });
 
   // ---------- البئر والمضخة والخزان (مجموعة واحدة قابلة للنقل) ----------
   const wellG = new THREE.Group(); wellG.position.copy(WELL_POS); scene.add(wellG);
@@ -1208,7 +1208,7 @@ export function createWorld(scene: THREE.Scene) {
     update(dt: number, x: number, z: number, sleeping = false) {
       // البوابة: تنفتح لما يقترب اللاعب، وتنسد لما يبتعد
       const gd = Math.hypot(x, z - GATE_Z);
-      gateOpen += ((gd < 9 ? 1 : 0) - gateOpen) * Math.min(1, dt * 3);
+      gateOpen += (((gd < 9 || traffic.gatePed) ? 1 : 0) - gateOpen) * Math.min(1, dt * 3);
       leaves[0].rotation.y = -gateOpen * 1.7; leaves[1].rotation.y = gateOpen * 1.7;
       traffic.update(dt, x, z);
       tickWorkers(dt, x, z);

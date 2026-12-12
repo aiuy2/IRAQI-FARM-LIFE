@@ -7,6 +7,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 export interface TrafficOpts {
   scene: THREE.Scene; ROAD_Z: number; ROAD_W: number; WRAP: number; LANE: number;
   LOT_X0: number; LOT_X1: number; LOT_Z1: number; BAYS: number[]; BAY_Z: number;
+  GATE_Z: number; marketFront: () => THREE.Vector3;   // مكان وقوف الزبون قدام سوق اللاعب
 }
 type Kind = 'saipa' | 'sedan' | 'taxi' | 'tahoe' | 'suv' | 'pickup' | 'old' | 'coaster' | 'boxtruck';
 type Cond = 'new' | 'ok' | 'old';
@@ -254,7 +255,7 @@ interface Pers { p: Person; st: PSt; path: THREE.Vector3[]; i: number; t: number
 interface Parker { car: Car | null; agent: Agent | null; phase: 'idle' | 'in' | 'parked' | 'out'; stage: number; t: number; bay: number; occ: Pers[]; released: number; wantDoor: boolean; innerL: THREE.Vector3; outL: THREE.Vector3 }
 
 export function createTraffic(o: TrafficOpts) {
-  const { scene, ROAD_Z, ROAD_W, WRAP, LANE, LOT_X0, LOT_X1, LOT_Z1, BAYS, BAY_Z } = o;
+  const { scene, ROAD_Z, ROAD_W, WRAP, LANE, LOT_X0, LOT_X1, LOT_Z1, BAYS, BAY_Z, GATE_Z, marketFront } = o;
   const RB_X = 100, RR = 4.7, NORTH = ROAD_Z - LANE;
   const blocks: { x0: number; x1: number; z0: number; z1: number; h: number }[] = [];
   const V = (x: number, z: number) => new THREE.Vector3(x, 0, z);
@@ -286,32 +287,7 @@ export function createTraffic(o: TrafficOpts) {
   const curveE = mkCurve(thru(1)), curveW = mkCurve(thru(-1));
   const westIn = thru(-1).slice(0, -1);
 
-  // ---------- البقالة ----------
-  const SHOP = { x: 6.4, z: 53.5 };
-  const keeper = makePerson('thobe');
-  {
-    const sg = new THREE.Group(); sg.position.set(SHOP.x, 0, SHOP.z); scene.add(sg);
-    const P = new Parts();
-    P.box(3.8, .12, 5.4, 0x9a9a96, -.1, .06, 0);
-    P.box(.15, 3, 5.4, 0xd8c6a0, -1.9, 1.5, 0);
-    for (const s of [-1, 1]) P.box(3.7, 3, .15, 0xd8c6a0, -.1, 1.5, s * 2.65);
-    P.box(4.2, .18, 5.7, 0x7d6e5a, -.1, 3.05, 0);
-    P.box(.7, 1.0, 4.6, 0x7a5230, 1.15, .5, 0); P.box(.9, .06, 4.8, 0xb78a58, 1.15, 1.02, 0);
-    for (let r = 0; r < 3; r++) { P.box(.4, .05, 4.9, 0x6b4a2a, -1.65, .8 + r * .65, 0); for (let z = -2.3; z <= 2.3; z += .3) P.box(.2, .12 + rnd() * .22, .2, pick([0xc22222, 0x2f6fb0, 0xe8c21a, 0x2f8f4f, 0xf4f4f0, 0xe8741a, 0x7a3b8f]), -1.62, .9 + r * .65 + .1, z); }
-    for (let i = 0; i < 10; i++) P.box(1.9, .06, .54, i % 2 ? 0xf0ece0 : 0xb8322a, 2.5, 2.55, -2.5 + i * .55, 0, 0, -.22);
-    for (const s of [-1, 1]) P.box(.06, 2.5, .06, 0x44484d, 3.3, 1.25, s * 2.55);
-    P.box(.7, 1.9, .9, 0xdfe9ee, -1.3, .95, 1.9); P.box(.04, 1.6, .7, 0x2a4a6a, -.93, .95, 1.9);
-    for (const s of [-1, 1]) { P.box(.7, .3, .52, 0x8a6a3a, 1.9, .2, s * 2.1); for (let k = 0; k < 8; k++) P.add(new THREE.SphereGeometry(.08, 5, 4), s > 0 ? 0xe8741a : 0xc2301f, 1.9 + (rnd() - .5) * .5, .4, s * 2.1 + (rnd() - .5) * .35); }
-    P.box(.12, .8, 4.6, 0x1d5a3a, 1.75, 3.45, 0);
-    sg.add(new THREE.Mesh(P.merge(), matOk));
-    const c = document.createElement('canvas'); c.width = 1024; c.height = 160; const cx = c.getContext('2d')!;
-    cx.fillStyle = '#ffe9a0'; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.direction = 'rtl'; cx.font = 'bold 110px sans-serif'; cx.fillText('بقالة المزارع', 512, 84);
-    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
-    const pl = new THREE.Mesh(new THREE.PlaneGeometry(4.3, .67), new THREE.MeshBasicMaterial({ map: tex, transparent: true })); pl.position.set(1.82, 3.45, 0); pl.rotation.y = Math.PI / 2; sg.add(pl);
-    keeper.g.position.set(.2, 0, 0); keeper.g.rotation.y = Math.PI / 2; keeper.g.visible = true; sg.add(keeper.g);
-    blocks.push({ x0: SHOP.x - 2.1, x1: SHOP.x + 1.6, z0: SHOP.z - 2.7, z1: SHOP.z + 2.7, h: 3.2 });
-  }
-
+  const SHOP = { x: 0, z: 0 };   // (محذوفة) التسوق صار من سوق اللاعب نفسه
   // ---------- مجموعة السيارات والناس ----------
   const pool: Car[] = [];
   const KINDS: Kind[] = ['saipa', 'saipa', 'saipa', 'saipa', 'sedan', 'sedan', 'sedan', 'sedan', 'tahoe', 'tahoe', 'tahoe', 'suv', 'suv', 'suv', 'pickup', 'pickup', 'pickup', 'taxi', 'taxi', 'taxi', 'old', 'old', 'old', 'coaster', 'boxtruck', 'saipa'];
@@ -367,7 +343,7 @@ export function createTraffic(o: TrafficOpts) {
     pk.car = car; car.doorOpen = 0; pk.agent = newAgent(car, cv, seed ? 100 : 0, 9 + rnd() * 3); pk.agent.stopEnd = true;
     pk.phase = 'in'; pk.stage = 0; pk.released = 0; pk.wantDoor = false;
     const dx = car.doorX; pk.innerL.set(dx, 0, -car.W / 2 + .3); pk.outL.set(dx, 0, -car.W / 2 - .55);
-    pk.occ = ps.map((p, i) => ({ p, st: 'idle' as PSt, path: [], i: 0, t: 0, yaw: 0, moving: false, speed: 1.5, owner: pk, stand: V(SHOP.x + 2.3, SHOP.z + [0, 1.15, -1.15][i]), carry: false }));
+    pk.occ = ps.map((p, i) => ({ p, st: 'idle' as PSt, path: [], i: 0, t: 0, yaw: 0, moving: false, speed: 1.5, owner: pk, stand: V(0, 0), carry: false }));
   };
   spawnParker(parkers[0], true); parkers[0].t = 0;
 
@@ -424,11 +400,11 @@ export function createTraffic(o: TrafficOpts) {
     if (q.st === 'toShop' || q.st === 'back') {
       const tgt = q.path[q.i], dx = tgt.x - g.position.x, dz = tgt.z - g.position.z, d = Math.hypot(dx, dz), sp = q.speed * dt;
       q.moving = true;
-      if (d <= sp) { g.position.x = tgt.x; g.position.z = tgt.z; q.i++; if (q.i >= q.path.length) { if (q.st === 'toShop') { q.st = 'buying'; q.t = 2.5 + rnd() * 2.8; } else { q.st = 'enter'; q.t = .35; } } }
+      if (d <= sp) { g.position.x = tgt.x; g.position.z = tgt.z; q.i++; if (q.i >= q.path.length) { if (q.st === 'toShop') { q.st = 'buying'; q.t = 2.5 + rnd() * 2.8; q.yaw = Math.PI; } else { q.st = 'enter'; q.t = .35; } } }
       else { g.position.x += dx / d * sp; g.position.z += dz / d * sp; q.yaw = Math.atan2(dx, dz); }
     } else if (q.st === 'buying') {
-      q.moving = false; q.yaw = -Math.PI / 2; q.t -= dt;
-      if (q.t <= 0) { giveBags(q.p); q.carry = true; q.st = 'back'; q.path = [q.path[q.path.length - 2], q.path[q.path.length - 3], q.path[1]].map(v => v.clone()); q.i = 0; q.speed = 1.4; }
+      q.moving = false; q.yaw = Math.PI; q.t -= dt;
+      if (q.t <= 0) { giveBags(q.p); q.carry = true; q.st = 'back'; q.path = q.path.slice(1, -1).reverse().map(v => v.clone()); q.i = 0; q.speed = 1.8; }
     } else if (q.st === 'enter') {
       q.moving = false;
       const door = q.owner.car!.doorOpen;
@@ -453,8 +429,9 @@ export function createTraffic(o: TrafficOpts) {
           pk.t -= dt;
           if (pk.t <= 0 && pk.released < pk.occ.length) {
             car.g.updateMatrixWorld(true); const q = pk.occ[pk.released++], inner = car.g.localToWorld(pk.innerL.clone()), out = car.g.localToWorld(pk.outL.clone());
-            const wz = 53.9;
-            q.path = [inner, out, V(out.x + (rnd() - .5) * .4, wz), V(10.2, wz + (q.stand.z - SHOP.z)), q.stand.clone()]; q.i = 1; q.speed = 1.5 + rnd() * .3;
+            const mf = marketFront(), idx = pk.released - 1, rz = Math.min(mf.z, 42), sx = mf.x + [0, 1.2, -1.2][idx], wz = 54.0 + idx * .5;
+            q.stand.set(sx, 0, rz);
+            q.path = [inner, out, V(out.x + (rnd() - .5) * .4, wz), V(3.0 + idx, wz), V(idx * .8 - .8, 48.6), V(idx * .8 - .8, 44.0), V(idx * .8 - .8, rz), q.stand.clone()]; q.i = 1; q.speed = 1.9 + rnd() * .3;
             q.p.g.position.copy(inner); q.yaw = Math.atan2(out.x - inner.x, out.z - inner.z); q.p.g.rotation.y = q.yaw; q.p.g.visible = true; q.st = 'toShop'; pk.t = 1.0;
           }
           if (pk.released >= pk.occ.length) { pk.stage = 2; pk.t = 1.2; }
@@ -481,9 +458,9 @@ export function createTraffic(o: TrafficOpts) {
     }
   };
 
-  let keeperT = 0;
+  const out = { gatePed: false };
   return {
-    blocks,
+    blocks, get gatePed() { return out.gatePed; },
     update(dt: number, px: number, pz: number) {
       dt = Math.min(dt, .05);
       for (const sl of slots) {
@@ -493,9 +470,8 @@ export function createTraffic(o: TrafficOpts) {
       for (const pk of parkers) updateParker(pk, dt);
       const ped = peds();
       for (const a of agents.slice()) stepAgent(a, dt, px, pz, ped);
-      let shopping = false;
-      for (const pk of parkers) for (const q of pk.occ) { stepPers(q, dt); if (q.st === 'buying') shopping = true; }
-      keeperT += dt; keeper.arms[0].rotation.x = shopping ? -.9 + Math.sin(keeperT * 3) * .15 : Math.sin(keeperT) * .03; keeper.arms[1].rotation.x = shopping ? -.7 : 0;
+      out.gatePed = false;
+      for (const pk of parkers) for (const q of pk.occ) { stepPers(q, dt); if (q.st !== 'inside' && q.p.g.visible && Math.abs(q.p.g.position.x) < 8 && Math.abs(q.p.g.position.z - GATE_Z) < 7) out.gatePed = true; }
     }
   };
 }
