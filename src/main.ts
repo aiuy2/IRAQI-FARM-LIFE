@@ -349,8 +349,9 @@ const plantStore = initStore(name => {
 }, waterShop, () => state.selected, houseShop, paverShop,
   Object.fromEntries(ESTATE_KINDS.map(k => [k, {
     icon: ESTATE[k].icon, name: ESTATE[k].name, shop: estateShop(k),
+    extra: k === 'gate' ? { label: () => flagPole.isUnlocked ? '🚩 علم المزرعة' : '🔒 🚩 علم المزرعة — يفتح بشراء المستوى 3', run: () => actions.flag() } : undefined,
     rename: k === 'market' ? { get: () => world.marketName, set: (n: string) => { world.setMarketName(n); save(false); message(`تم تغيير اسم السوق إلى «${world.marketName}» ✅`); } } : undefined
-  }])) as Record<EstateKind, { icon: string; name: string; shop: ReturnType<typeof estateShop>; rename?: { get(): string; set(n: string): void } }>);
+  }])) as Record<EstateKind, { icon: string; name: string; shop: ReturnType<typeof estateShop>; rename?: { get(): string; set(n: string): void }; extra?: { label(): string; run(): void } }>);
 $('#menuToggle').addEventListener('click', () => $('#side').classList.toggle('hidden'));
 
 // ---------- الحفظ ----------

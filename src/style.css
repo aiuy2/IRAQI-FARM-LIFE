@@ -91,7 +91,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #263b2a; fon
 .store-big span { font-size: 44px; }
 .store-home { gap: 12px; }
 
-.store-paintbtn { margin: 4px 0 8px; border: 2px solid #ffd54a; border-radius: 14px; padding: 12px; font-size: 15px; font-weight: 700; color: #fff; background: rgba(70, 55, 30, .94); }
+.store-paintbtn, .store-flagbtn { margin: 4px 0 8px; border: 2px solid #ffd54a; border-radius: 14px; padding: 12px; font-size: 15px; font-weight: 700; color: #fff; background: rgba(70, 55, 30, .94); }
 .store-paint { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .store-paint.hidden { display: none !important; }
 .store-painttabs { display: flex; gap: 6px; padding: 4px 0 8px; }
@@ -119,7 +119,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #263b2a; fon
 
 .store-home { overflow-y: auto; min-height: 0; justify-content: flex-start !important; }
 .store-home .store-big { flex-shrink: 0; padding: 12px; }
-.store-paintbtn.hidden { display: none !important; }
+.store-paintbtn.hidden, .store-flagbtn.hidden { display: none !important; }
 
 /* ---------- الأرصفة ---------- */
 .store-pavers { flex: 1; min-height: 0; display: flex; flex-direction: column; }
@@ -180,7 +180,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #263b2a; fon
 .store-rename-row button { padding: 0 18px; border: 0; border-radius: 10px; font-weight: 700; font-size: 14px; color: #fff; background: #3f9a5c; }
 
 /* ---------- نافذة اختيار العلم ---------- */
-#flagPanel { position: fixed; inset: 0; z-index: 30; display: flex; flex-direction: column; background: rgba(12, 24, 16, .97); color: #fff; padding: max(10px, env(safe-area-inset-top)) 10px max(10px, env(safe-area-inset-bottom)); }
+#flagPanel { position: fixed; inset: 0; z-index: 90; display: flex; flex-direction: column; background: rgba(12, 24, 16, .97); color: #fff; padding: max(10px, env(safe-area-inset-top)) 10px max(10px, env(safe-area-inset-bottom)); }
 #flagPanel .fl-head { display: flex; align-items: center; justify-content: space-between; font-size: 18px; padding: 6px 4px 10px; }
 #flagPanel .fl-close { width: 44px; height: 40px; border: 0; border-radius: 12px; font-size: 18px; color: #fff; background: #8c2a2a; }
 #flagPanel .fl-body { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; user-select: none; }
