@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 // =====================================================================
-//  نظام السيارات الواقعي: أنواع عراقية، فلكة، بقالة، ناس تنزل وتتبضع وترجع
+//  نظام السيارات الواقعي: أنواع عراقية، بقالة، ناس تنزل وتتبضع وترجع
 // =====================================================================
 export interface TrafficOpts {
   scene: THREE.Scene; ROAD_Z: number; ROAD_W: number; WRAP: number; LANE: number;
@@ -188,38 +188,106 @@ function wheelGeo() {
 
 // ---------------------------------------------------------------- الناس
 type PKind = 'thobe' | 'shirt' | 'abaya';
-interface Person { g: THREE.Group; kind: PKind; arms: THREE.Group[]; hands: THREE.Group[]; legs: THREE.Object3D[]; ph: number; busy: boolean }
-const SKIN = [0xe0b48a, 0xc99a6e, 0xb8855a, 0xd8a67c];
+interface Person { g: THREE.Group; kind: PKind; arms: THREE.Group[]; fores: THREE.Group[]; hands: THREE.Group[]; legs: THREE.Group[]; knees: THREE.Group[]; torso: THREE.Group; head: THREE.Group; ph: number; busy: boolean }
+const SKIN = [0xe0b48a, 0xc99a6e, 0xb8855a, 0xd8a67c, 0xa97550];
+const HAIR = [0x16110d, 0x1d1510, 0x2a1d14, 0x0e0b09, 0x3a2a1c];
+/** شخص واقعي: رأس بوجه (عيون/حواجب/أنف/أذن/فم)، رقبة، أكتاف، أذرع بمرفق ويد، أرجل بركبة وحذاء */
 function makePerson(kind: PKind): Person {
-  const g = new THREE.Group(), skin = pick(SKIN);
-  const m = (geo: THREE.BufferGeometry, c: number, x: number, y: number, z: number, par: THREE.Object3D = g) => { const o = new THREE.Mesh(geo, std(c, .9)); o.position.set(x, y, z); par.add(o); return o; };
-  const legs: THREE.Object3D[] = [], arms: THREE.Group[] = [], hands: THREE.Group[] = [];
-  let sleeve: number;
-  if (kind === 'thobe') {
-    const rc = sleeve = pick([0xf2eee2, 0xf2eee2, 0xd9cdb4, 0x9a9b9e, 0x6e5b44, 0x3b4a63]);
-    m(new THREE.CylinderGeometry(.2, .3, 1.12, 10), rc, 0, .62, 0); m(new THREE.BoxGeometry(.5, .14, .26), rc, 0, 1.24, 0);
-    m(new THREE.SphereGeometry(.12, 10, 8), skin, 0, 1.5, 0);
-    const sh = pick([0xf5f5f2, 0xf5f5f2, 0xb8362e, 0xd9d6cc]);
-    m(new THREE.SphereGeometry(.15, 10, 8), sh, 0, 1.55, -.01).scale.set(1, .85, 1.05); m(new THREE.BoxGeometry(.32, .3, .05), sh, 0, 1.42, -.12);
-    m(new THREE.TorusGeometry(.135, .014, 5, 14), 0x111111, 0, 1.62, 0).rotation.x = Math.PI / 2;
-    for (const s of [-1, 1]) legs.push(m(new THREE.BoxGeometry(.09, .06, .2), 0x2a1d14, s * .09, .04, .03));
-  } else if (kind === 'shirt') {
-    const sc = sleeve = pick([0xf2f2f2, 0x8fb8d8, 0xb54a3a, 0x4a7a5a, 0xc9b36a, 0x333842]), jc = pick([0x2d3e5c, 0x3a3a3a, 0x6b5a3a]);
-    m(new THREE.BoxGeometry(.42, .58, .22), sc, 0, 1.12, 0); m(new THREE.SphereGeometry(.12, 10, 8), skin, 0, 1.5, 0); m(new THREE.BoxGeometry(.25, .08, .25), 0x15110d, 0, 1.6, -.01);
-    for (const s of [-1, 1]) { const l = new THREE.Group(); l.position.set(s * .09, .85, 0); g.add(l); m(new THREE.BoxGeometry(.14, .8, .16), jc, 0, -.4, 0, l); m(new THREE.BoxGeometry(.13, .06, .24), 0x222222, 0, -.8, .04, l); legs.push(l); }
-  } else {
-    sleeve = 0x141414;
-    m(new THREE.CylinderGeometry(.14, .34, 1.45, 10), 0x141414, 0, .75, 0); m(new THREE.BoxGeometry(.42, .12, .24), 0x141414, 0, 1.3, 0);
-    m(new THREE.SphereGeometry(.145, 10, 8), 0x141414, 0, 1.53, -.02); m(new THREE.SphereGeometry(.1, 8, 6), skin, 0, 1.5, .045);
-    for (const s of [-1, 1]) legs.push(m(new THREE.BoxGeometry(.08, .05, .16), 0x141414, s * .09, .03, .03));
-  }
-  if (kind !== 'abaya') for (const s of [-1, 1]) m(new THREE.BoxGeometry(.02, .02, .01), 0x111111, s * .045, 1.52, .115);
+  const g = new THREE.Group(), skin = pick(SKIN), hair = pick(HAIR);
+  const M = (par: THREE.Object3D, geo: THREE.BufferGeometry, c: number, x = 0, y = 0, z = 0, rough = .85) => { const o = new THREE.Mesh(geo, std(c, rough)); o.position.set(x, y, z); par.add(o); return o; };
+  const sph = (r: number) => new THREE.SphereGeometry(r, 16, 12);
+  const cap = (r: number, l: number) => new THREE.CapsuleGeometry(r, l, 4, 10);
+  const torso = new THREE.Group(); g.add(torso);
+  const head = new THREE.Group(); head.position.set(0, 1.53, 0); torso.add(head);
+  const legs: THREE.Group[] = [], knees: THREE.Group[] = [], arms: THREE.Group[] = [], fores: THREE.Group[] = [], hands: THREE.Group[] = [];
+
+  // ----- ألوان حسب النوع -----
+  let body: number, longSleeve = true, trouser = 0, shoe = 0x2a1d14, calf = skin;
+  if (kind === 'thobe') body = pick([0xf2eee2, 0xf2eee2, 0xe6dfcf, 0xd9cdb4, 0x9a9b9e, 0x6e5b44, 0x3b4a63]);
+  else if (kind === 'shirt') { body = pick([0xf2f2f2, 0x8fb8d8, 0xb54a3a, 0x4a7a5a, 0xc9b36a, 0x333842, 0x7a5a8a]); trouser = pick([0x2d3e5c, 0x3a3a3a, 0x6b5a3a, 0x1f2a3a, 0x8a7d62]); shoe = pick([0x222222, 0x222222, 0xe8e8e8, 0x5a3a22]); calf = trouser; longSleeve = rnd() < .4; }
+  else { body = 0x141414; shoe = 0x111111; calf = 0x141414; }
+
+  // ----- الوجه -----
+  const sk = M(head, sph(.105), skin, 0, 0, 0, .6); sk.scale.set(.92, 1.12, 1);
+  M(head, sph(.07), skin, 0, -.065, .025, .6).scale.set(1, .9, .95);
   for (const s of [-1, 1]) {
-    const a = new THREE.Group(); a.position.set(s * .27, 1.3, 0); g.add(a); m(new THREE.BoxGeometry(.09, .55, .09), sleeve, 0, -.27, 0, a);
-    const h = new THREE.Group(); h.position.set(0, -.58, 0); a.add(h); m(new THREE.SphereGeometry(.05, 6, 5), skin, 0, 0, 0, h); arms.push(a); hands.push(h);
+    M(head, sph(.022), skin, s * .098, 0, -.005, .6).scale.set(.5, 1, .8);                                  // أذن
+    M(head, sph(.014), 0xf4f1ea, s * .036, .022, .091, .4).scale.set(1, .8, .5);                              // بياض العين
+    M(head, sph(.008), 0x1a1210, s * .036, .022, .099, .3);                                                  // بؤبؤ
+    M(head, new THREE.BoxGeometry(.042, .008, .01), kind === 'abaya' ? 0x1a1210 : hair, s * .036, .047, .097);  // حاجب
   }
-  g.scale.setScalar(.94 + rnd() * .12); g.visible = false;
-  return { g, kind, arms, hands, legs, ph: rnd() * 6, busy: false };
+  M(head, new THREE.ConeGeometry(.017, .04, 6), skin, 0, -.012, .106, .6).rotation.x = Math.PI / 2;           // أنف
+  M(head, new THREE.BoxGeometry(.04, .006, .008), 0x8a4a3e, 0, -.05, .094, .6);                               // فم
+  M(torso, new THREE.CylinderGeometry(.04, .046, .1, 10), skin, 0, 1.4, 0, .6);                              // رقبة
+
+  // ----- غطاء الرأس / الشعر -----
+  if (kind === 'thobe' && rnd() < .65) {
+    const gc = pick([0xf5f5f2, 0xf5f5f2, 0xf5f5f2, 0xb8362e, 0xd9d6cc]);
+    M(head, new THREE.SphereGeometry(.125, 18, 12, 0, Math.PI * 2, 0, Math.PI * .42), gc, 0, .043, -.008).scale.set(1.04, .9, 1.08);
+    M(head, new THREE.BoxGeometry(.27, .2, .05), gc, 0, -.04, -.115).rotation.x = .1;
+    for (const s of [-1, 1]) M(head, new THREE.BoxGeometry(.045, .17, .15), gc, s * .112, -.02, -.035);
+    M(head, new THREE.TorusGeometry(.127, .013, 6, 18), 0x111111, 0, .068, -.006).rotation.x = Math.PI / 2;   // العگال
+  } else if (kind === 'abaya') {
+    const hj = M(head, sph(.128), 0x141414, 0, .015, -.05); hj.scale.set(1, 1.08, 1.02);
+    M(torso, new THREE.CylinderGeometry(.13, .21, .24, 14), 0x141414, 0, 1.33, -.01).scale.set(1, 1, .85);
+  } else {
+    M(head, new THREE.SphereGeometry(.112, 16, 12, 0, Math.PI * 2, 0, Math.PI * .4), hair, 0, .012, -.004, .95).scale.set(.97, 1.12, 1.04);
+    M(head, sph(.104), hair, 0, -.002, -.02, .95).scale.set(.95, 1, .9);
+    if (rnd() < .3) {   // لحية خفيفة
+      M(head, sph(.075), hair, 0, -.07, .03, .95).scale.set(1.05, .8, .95);
+      M(head, new THREE.BoxGeometry(.05, .01, .012), hair, 0, -.034, .099, .95);
+    }
+    if (kind === 'shirt' && rnd() < .25) {   // كاب
+      const cc = pick([0x1f2d4a, 0xf2f2f2, 0x333333, 0x6b2a2a]);
+      M(head, new THREE.SphereGeometry(.118, 16, 12, 0, Math.PI * 2, 0, Math.PI * .42), cc, 0, .02, -.004).scale.set(1, 1.05, 1.06);
+      M(head, new THREE.BoxGeometry(.13, .012, .09), cc, 0, .045, .118);
+    }
+  }
+
+  // ----- الجذع والملابس -----
+  const sh = M(torso, sph(.2), body, 0, 1.28, 0); sh.scale.set(1.15, .42, .62);                                   // أكتاف
+  M(torso, new THREE.CylinderGeometry(.215, .175, .52, 18), body, 0, 1.04, 0).scale.set(1, 1, .62);               // صدر
+  if (kind === 'thobe') {
+    M(g, new THREE.CylinderGeometry(.175, .31, .86, 20), body, 0, .52, 0).scale.set(1, 1, .8);                     // الدشداشة
+    M(torso, new THREE.CylinderGeometry(.056, .062, .04, 12), body, 0, 1.37, 0);                                    // ياقة
+    M(torso, new THREE.BoxGeometry(.022, .34, .01), tint(body, .88), 0, 1.1, .128);                                // الأزرار
+  } else if (kind === 'abaya') {
+    M(g, new THREE.CylinderGeometry(.175, .34, .9, 20), body, 0, .5, 0).scale.set(1, 1, .85);
+  } else {
+    M(torso, new THREE.CylinderGeometry(.178, .178, .04, 16), 0x1a1a1a, 0, .81, 0).scale.set(1, 1, .64);            // حزام
+    M(g, new THREE.CylinderGeometry(.18, .172, .17, 16), trouser, 0, .72, 0).scale.set(1, 1, .66);                  // الحوض
+    M(torso, new THREE.TorusGeometry(.058, .013, 6, 14), body, 0, 1.38, 0).rotation.x = Math.PI / 2;               // ياقة
+  }
+
+  // ----- الأذرع (كتف ← مرفق ← يد) -----
+  for (const s of [-1, 1]) {
+    const a = new THREE.Group(); a.position.set(s * .255, 1.29, 0); a.rotation.z = s * .07; torso.add(a);
+    M(a, sph(.048), body, 0, 0, 0);
+    M(a, cap(.042, .17), body, 0, -.13, 0);
+    const f = new THREE.Group(); f.position.set(0, -.26, 0); a.add(f);
+    M(f, sph(.04), longSleeve || kind !== 'shirt' ? body : skin, 0, 0, 0, longSleeve || kind !== 'shirt' ? .85 : .6);
+    M(f, cap(.036, .17), longSleeve || kind !== 'shirt' ? body : skin, 0, -.12, 0, longSleeve || kind !== 'shirt' ? .85 : .6);
+    const h = new THREE.Group(); h.position.set(0, -.27, 0); f.add(h);
+    M(h, sph(.042), skin, 0, -.025, 0, .6).scale.set(1, 1.3, .7);       // اليد (أول ابن، العلاگات تنضاف بعدها)
+    arms.push(a); fores.push(f); hands.push(h);
+  }
+
+  // ----- الأرجل (ورك ← ركبة ← قدم) -----
+  for (const s of [-1, 1]) {
+    const hip = new THREE.Group(); hip.position.set(s * .085, .84, 0); g.add(hip);
+    const thighC = kind === 'shirt' ? trouser : body;
+    M(hip, cap(.068, .3), thighC, 0, -.21, 0);
+    const k = new THREE.Group(); k.position.set(0, -.42, 0); hip.add(k);
+    M(k, sph(.058), thighC, 0, 0, 0);
+    M(k, cap(.052, .26), calf, 0, -.19, 0, kind === 'shirt' ? .85 : .6);
+    const foot = new THREE.Group(); foot.position.set(0, -.38, 0); k.add(foot);
+    M(foot, new THREE.BoxGeometry(.1, kind === 'shirt' ? .07 : .045, .25), shoe, 0, 0, .05, .8);
+    legs.push(hip); knees.push(k);
+  }
+
+  const hh = .94 + rnd() * .12, ww = .94 + rnd() * .14;
+  g.scale.set(hh * ww, hh, hh * ww); g.visible = false;
+  return { g, kind, arms, fores, hands, legs, knees, torso, head, ph: rnd() * 6, busy: false };
 }
 const BAGC = [0xf4f4f0, 0x2f6fb0, 0x1d1d1f, 0xc22222, 0xe8c21a, 0x2f8f4f, 0xe8741a, 0xe18ab0];
 function clearBags(p: Person) {
@@ -242,9 +310,17 @@ function giveBags(p: Person) {
 }
 function animP(p: Person, dt: number, moving: boolean, speed: number, carry: boolean) {
   if (moving) p.ph += dt * speed * 3.4;
-  const sw = moving ? Math.sin(p.ph) : 0;
-  p.legs.forEach((l, i) => { const t = (i ? -1 : 1) * sw; if (p.kind === 'shirt') l.rotation.x = t * .6; else l.position.z = .03 + t * .14; });
-  p.arms.forEach((a, i) => { a.rotation.x = (i ? 1 : -1) * sw * (carry ? .2 : .55); });
+  const robe = p.kind !== 'shirt', k = robe ? .38 : .62;
+  p.legs.forEach((l, i) => {
+    const f = p.ph + (i ? Math.PI : 0);
+    l.rotation.x = moving ? Math.sin(f) * k : 0;
+    p.knees[i].rotation.x = moving ? Math.max(0, -Math.cos(f)) * (robe ? .5 : .95) : 0;   // الركبة تنثني وقت رفع الرجل
+    const a = p.arms[i];
+    a.rotation.x = moving ? -Math.sin(f) * (carry ? .18 : .5) : 0;
+    p.fores[i].rotation.x = carry ? -.4 : -(.1 + Math.max(0, -a.rotation.x) * .8);         // المرفق ينثني
+  });
+  const tw = moving ? Math.sin(p.ph) * .09 : 0;
+  p.torso.rotation.y = tw; p.head.rotation.y = -tw * .6;
   p.g.position.y = moving ? Math.abs(Math.sin(p.ph)) * .025 : 0;
 }
 
@@ -256,33 +332,15 @@ interface Parker { car: Car | null; agent: Agent | null; phase: 'idle' | 'in' | 
 
 export function createTraffic(o: TrafficOpts) {
   const { scene, ROAD_Z, ROAD_W, WRAP, LANE, LOT_X0, LOT_X1, LOT_Z1, BAYS, BAY_Z, GATE_Z, marketFront } = o;
-  const RB_X = 100, RR = 4.7, NORTH = ROAD_Z - LANE;
+  const NORTH = ROAD_Z - LANE;
   const blocks: { x0: number; x1: number; z0: number; z1: number; h: number }[] = [];
   const V = (x: number, z: number) => new THREE.Vector3(x, 0, z);
   const mkCurve = (a: V2[]) => { const c = new THREE.CatmullRomCurve3(a.map(([x, z]) => V(x, z)), false, 'centripetal'); c.arcLengthDivisions = 800; return c; };
 
-  // ---------- الفلكة ----------
-  {
-    const rb = new THREE.Group(); rb.position.set(RB_X, 0, ROAD_Z); scene.add(rb);
-    const add = (geo: THREE.BufferGeometry, c: number, x: number, y: number, z: number, rough = .9) => { const mm = new THREE.Mesh(geo, std(c, rough)); mm.position.set(x, y, z); rb.add(mm); return mm; };
-    add(new THREE.CylinderGeometry(5.9, 5.9, .02, 40), 0x3b3e42, 0, .02, 0);
-    add(new THREE.CylinderGeometry(2.75, 2.75, .26, 28), 0xb8b2a4, 0, .13, 0);
-    add(new THREE.CylinderGeometry(2.5, 2.5, .3, 28), 0x4f7d3a, 0, .15, 0);
-    add(new THREE.CylinderGeometry(1.35, 1.45, .55, 20), 0xc9c2b0, 0, .4, 0);
-    add(new THREE.CylinderGeometry(1.15, 1.15, .52, 20), 0x3a8fc0, 0, .43, 0, .2);
-    add(new THREE.CylinderGeometry(.16, .22, 2.4, 10), 0xd8d2c0, 0, 1.6, 0);
-    add(new THREE.SphereGeometry(.32, 12, 10), 0xd9b13a, 0, 2.95, 0, .3);
-    for (let i = 0; i < 4; i++) {
-      const a = i * Math.PI / 2 + .6, px = Math.cos(a) * 1.9, pz = Math.sin(a) * 1.9;
-      add(new THREE.CylinderGeometry(.07, .1, 2.2, 6), 0x6b4a2a, px, 1.3, pz);
-      for (let k = 0; k < 6; k++) { const la = k * Math.PI / 3, lf = add(new THREE.BoxGeometry(1.3, .04, .2), 0x3f7a2e, px + Math.cos(la) * .6, 2.4, pz + Math.sin(la) * .6); lf.rotation.y = -la; }
-    }
-  }
+  // شارع مستقيم بدون فلكة
   const thru = (dir: 1 | -1): V2[] => {
-    const out: V2[] = [], zl = ROAD_Z + dir * LANE;
-    if (dir > 0) { out.push([-WRAP, zl], [RB_X - 18, zl]); for (let th = 2.75; th >= .39; th -= .33) out.push([RB_X + Math.cos(th) * RR, ROAD_Z + Math.sin(th) * RR]); out.push([RB_X + 18, zl], [WRAP, zl]); }
-    else { out.push([WRAP, zl], [RB_X + 18, zl]); for (let th = -.39; th >= -2.75; th -= .33) out.push([RB_X + Math.cos(th) * RR, ROAD_Z + Math.sin(th) * RR]); out.push([RB_X - 18, zl], [-WRAP, zl]); }
-    return out;
+    const zl = ROAD_Z + dir * LANE;
+    return dir > 0 ? [[-WRAP, zl], [0, zl], [WRAP, zl]] : [[WRAP, zl], [130, zl], [82, zl], [-WRAP, zl]];
   };
   const curveE = mkCurve(thru(1)), curveW = mkCurve(thru(-1));
   const westIn = thru(-1).slice(0, -1);
