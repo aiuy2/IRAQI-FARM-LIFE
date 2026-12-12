@@ -134,7 +134,6 @@ export interface ShopRow {
   status: 'current' | 'owned' | 'available' | 'locked';
   label?: string;
   btn?: string;   // زر فعّال حتى لو مملوك (مثل تشغيل/إيقاف التنقيط)
-  img?: string;   // صورة مجسم حقيقية (data URL) بدل الإيموجي
 }
 export interface ToolShop { money(): number; rows(): ShopRow[]; buy(id: string): void }
 export interface TankStyle { color: number | null }
@@ -185,7 +184,7 @@ export function initStore(onPick: (name: string) => void = () => {}, shop?: Wate
     paintView.classList.toggle('hidden', v !== 'paint');
     paversView.classList.toggle('hidden', v !== 'pavers');
     back.classList.toggle('hidden', v === 'home');
-    title.textContent = v === 'plant' ? '🌱 الزراعة' : v === 'tools' ? '🧰 أدوات الزراعة' : v === 'water' ? '🚰 المضخة والماي' : v === 'paint' ? '🎨 ألوان الخزان' : v === 'pavers' ? '🧱 الأرصفة' : '🛒 المتجر';
+    title.textContent = v === 'plant' ? '🌱 الزراعة' : v === 'tools' ? '🚜 الجرار' : v === 'water' ? '🚰 المضخة والماي' : v === 'paint' ? '🎨 ألوان الخزان' : v === 'pavers' ? '🧱 الأرصفة' : '🛒 المتجر';
   };
 
   const renderPlant = () => {
@@ -214,8 +213,7 @@ export function initStore(onPick: (name: string) => void = () => {}, shop?: Wate
       const th = document.createElement('span');
       th.className = 'store-thumb';
       th.style.background = `radial-gradient(circle at 35% 30%, #ffffff55, ${r.bg})`;
-      if (r.img) { const im = document.createElement('img'); im.src = r.img; im.alt = ''; th.appendChild(im); }
-      else { const em = document.createElement('i'); em.textContent = r.emoji; th.appendChild(em); }
+      const em = document.createElement('i'); em.textContent = r.emoji; th.appendChild(em);
       const tx = document.createElement('span');
       tx.className = 'store-tooltext';
       const n = document.createElement('b'); n.textContent = r.name;

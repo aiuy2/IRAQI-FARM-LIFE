@@ -8,8 +8,6 @@ import { HouseUpgrade } from './systems/houseUpgrade';
 import { Lamps } from './systems/lamps';
 import { Tractor, TRACTOR_SEAT_Y, IMPL_OFFSET, type Implement } from './systems/tractor';
 import { Soil } from './systems/soil';
-import { Tools } from './systems/tools';
-import { initToolbar } from './systems/toolbar';
 import { initStore, type ShopRow, type PaverShop, type ToolShop } from './store';
 import { Pavers, PAVERS, PAVER_BY_ID, PAVER_REFUND, paverThumb, PAVER_LIMIT, type PaverItem, type PaverResult } from './systems/pavers';
 import { Atmosphere, QUALITY_NAMES, QUALITY_ORDER, getQuality, setQuality } from './systems/weather';
@@ -94,25 +92,19 @@ farm.setDrip(state.dripOn);
 // ---------- تأثير أدوات الزراعة (كل أداة تشتغل بمجرد شرائها) ----------
 const hasTool = (id: string) => state.tools.has(id);
 const tool = {
-  irrigateRadius: () => 5 + (hasTool('bucket') ? 2 : 0) + (hasTool('hose') ? 3 : 0),
-  waterFactor: () => hasTool('sprinkler') ? 0.75 : 1,
-  harvestRadius: () => 4 + (hasTool('sickle') ? 2 : 0),
-  yieldMult: () => 1 + (hasTool('fertilizer') ? 0.15 : 0) + (hasTool('gloves') ? 0.1 : 0),
-  sellRange: () => hasTool('cart') ? 20 : 9,
-  sellBonus: () => hasTool('basket') ? 0.1 : 0,
-  refundRate: () => hasTool('axe') ? 0.75 : REFUND_RATE
+  irrigateRadius: () => 5,
+  waterFactor: () => 1,
+  harvestRadius: () => 4,
+  yieldMult: () => 1,
+  sellRange: () => 9,
+  sellBonus: () => 0,
+  refundRate: () => REFUND_RATE
 };
 function applyTools() {
-  farm.mods.growth = 1 + (hasTool('hoe') ? 0.1 : 0) + (hasTool('tractor') ? 0.2 : 0);
-  farm.mods.treeRegrow = hasTool('shears') ? 1.3 : 1;
+  farm.mods.growth = 1 + (hasTool('tractor') ? 0.2 : 0);
+  farm.mods.treeRegrow = 1;
 }
 applyTools();
-// ---------- مجسمات الأدوات بيد الشخصية + قائمة الأدوات ----------
-const tools3d = new Tools(scene, player);
-tools3d.loadFraction = () => Math.min(1, CROP_ORDER.reduce((a, t) => a + (state.inventory[t] ?? 0), 0) / 40);
-tools3d.setOwned(state.tools);
-tools3d.restore(saved.toolEquip);
-initToolbar(tools3d);
 // ---------- الجرار: يظهر بعد الشراء، تركبه وتسوق بسرعة أكبر ----------
 const tractor = new Tractor(scene);
 let riding = false;
@@ -241,11 +233,11 @@ const waterShop = {
 // ---------- متجر أدوات الزراعة ----------
 const toolShop: ToolShop = {
   money: () => state.money,
-  rows: (): ShopRow[] => TOOL_DEFS.map(t => ({ id: t.id, name: t.name, emoji: t.emoji, bg: t.bg, desc: t.desc, price: t.price, status: hasTool(t.id) ? 'owned' : 'available', img: tools3d.icons()[t.id] })),
+  rows: (): ShopRow[] => TOOL_DEFS.map(t => ({ id: t.id, name: t.name, emoji: t.emoji, bg: t.bg, desc: t.desc, price: t.price, status: hasTool(t.id) ? 'owned' : 'available' })),
   buy(id: string) {
     const t = TOOL_BY_ID[id]; if (!t || hasTool(id)) return;
     if (state.money < t.price) return message(`${t.name} سعرها ${fmt(t.price)} د.ع، رصيدك ما يكفي.`);
-    state.money -= t.price; state.tools.add(id); applyTools(); tools3d.setOwned(state.tools, true); if (id === 'tractor') syncTractor(true); save(false);
+    state.money -= t.price; state.tools.add(id); applyTools(); if (id === 'tractor') syncTractor(true); save(false);
     message(id === 'tractor' ? 'تم شراء الجرار ✅ واگف قدامك بالمزرعة، قرّب منه واضغط «اركب الجرار» 🚜 (سرعة أكبر + النمو أسرع 20%).' : `تم شراء ${t.name} ✅ ${t.desc}.`);
   }
 };
@@ -419,7 +411,7 @@ function collect(): SaveData {
     crops: farm.serialize(), pavers: pavers.serialize(), inventory: state.inventory, pumpOn: state.pumpOn,
     tankLevel: state.tankLevel, pumpLevel: state.pumpLevel, tankColor: state.tankColor,
     implement, soil: soil.serialize(),
-    dripOwned: state.dripOwned, dripOn: state.dripOn, tools: [...state.tools], toolEquip: tools3d.serialize(), tractor: hasTool('tractor') ? [tractor.x, tractor.z, tractor.yaw] : undefined, weather: atm.serialize(),
+    dripOwned: state.dripOwned, dripOn: state.dripOn, tools: [...state.tools], tractor: hasTool('tractor') ? [tractor.x, tractor.z, tractor.yaw] : undefined, weather: atm.serialize(),
     time: state.time, day: state.day, estate: state.estate, marketName: world.marketName
   };
 }
@@ -535,7 +527,7 @@ function plantCrop(id: CropType) {
   if (state.money < def.seedCost) return message(`الرصيد لا يكفي لشراء ${def.name} (${fmt(def.seedCost)} د.ع).`);
   const r = farm.plant(id, player.position, player.facing);
   if (r === 'ok') {
-    atm.scan(); state.money -= def.seedCost; tools3d.play('plant');
+    atm.scan(); state.money -= def.seedCost;
     if (def.decor) { save(false); message(`تم وضع ${def.name} قدامك 🌸 (للزينة فقط، ما تحتاج سگي ولا حصاد).`); }
     else message(`تمت زراعة ${def.name}. اسقها بالري وانتظر النضج.`);
   }
@@ -572,7 +564,6 @@ const actions: Record<string, () => void> = {
     if (!r.count) return message('لا توجد نباتات عطشانة قريبة منك.');
     const spent = Math.round(r.litres * wf);
     state.tank = Math.max(0, state.tank - spent); world.setTankFraction(state.tank / tankCap());
-    const wc = farm.nearestCrop(player.position, tool.irrigateRadius()); tools3d.play('irrigate', wc ? new THREE.Vector3(wc.x, 0, wc.z) : null);
     message(`تم ري ${r.count} نبات باستخدام ${fmt(spent)} لتر.`);
   },
   harvest() {
@@ -580,7 +571,6 @@ const actions: Record<string, () => void> = {
     const parts: string[] = [];
     const ym = tool.yieldMult();
     for (const t of CROP_ORDER) { const raw = got[t]; if (raw) { const n = Math.max(raw, Math.round(raw * ym)); state.inventory[t] += n; parts.push(`${n} ${CROPS[t].product}`); } }
-    if (parts.length) { const hc = farm.nearestCrop(player.position, tool.harvestRadius()); tools3d.play('harvest', hc ? new THREE.Vector3(hc.x, 0, hc.z) : null); }
     message(parts.length ? `تم الحصاد: ${parts.join('، ')}.` : 'لا يوجد محصول ناضج قريب منك.');
   },
   sell() {
@@ -648,7 +638,6 @@ $('#plantMenu').querySelectorAll<HTMLButtonElement>('[data-pm]').forEach(b => b.
       return;
     }
     const back = refundOf(c.type);
-    tools3d.play('delete', new THREE.Vector3(c.x, 0, c.z));
     farm.removeCrop(c); atm.scan(); state.money += back; save(false); closePlantMenu(); updateHud();
     return message(`تم حذف ${def.name} ورجع لك ${fmt(back)} د.ع.`);
   }
@@ -896,7 +885,6 @@ function animate() {
     tractor.group.updateMatrixWorld(true);
     player.holdWheel(tractor.grip(-1, gripL), tractor.grip(1, gripR));
   }
-  tools3d.update(dt);   // الأدوات بيد الشخصية: حركة الاستعمال والجسيمات والخرطوم
 
   world.update(dt, player.position.x, player.position.z, player.sleeping);
   const inHouse = world.inside(player.position.x, player.position.z);

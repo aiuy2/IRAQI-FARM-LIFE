@@ -87,9 +87,3 @@ This is a starter scaffold, **not a finished realistic game**. Models, animation
 
 ## Device performance
 Start with low polygon counts, capped pixel ratio, instanced repeated trees, baked lighting, compressed textures (KTX2), and chunk-based loading. Avoid loading a whole large open world at once.
-
-## أدوات الزراعة المجسمة (جديد)
-- كل أداة تشتريها تظهر **مجسمة واقعية بيد الشخصية** (دلو زنك، فأس، مسحاة، منجل، مقص تقليم، خرطوم نحاسي مع لفة بالحزام، رشاشة ظهرية، كيس سماد، سلة خوص، قفازات جلد، عربة نقل بدولاب) — الكود بـ `src/systems/toolModels.ts`.
-- زر **🧰 الأدوات** (يمين الشاشة) يفتح قائمة بالأدوات المشتراة بصورها الحقيقية: اضغط أداة لتمسكها، وضغطة ثانية تنزلها، و«يد فاضية» تفرّغ الإيدين. اللي تجهّزه ينحفظ.
-- الاستعمال له حركة حقيقية: الري (دلو يصب / خرطوم / رشاشة مع ماي متطاير)، الحصاد (منجل أو مقص + سلة)، الزراعة (حفر بالمسحاة ثم نثر السماد)، الحذف (فأس). المنطق بـ `src/systems/tools.ts`.
-- العربة: تدفعها بالإيدين ويدور دولابها وتمتلئ بالمحاصيل حسب المخزون.
