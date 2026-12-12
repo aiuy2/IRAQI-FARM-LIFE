@@ -184,6 +184,11 @@ export class Pavers {
     this.scene.add(mesh); this.items.push({ t, x, z, r, mesh });
   }
 
+  /** هل النقطة فوق بلاطة/رصيف؟ (الحواجز الرفيعة ما تُحسب) */
+  covers(x: number, z: number) {
+    return this.items.some(i => !PAVER_BY_ID[i.t].curb && Math.abs(i.x - x) < 0.5 && Math.abs(i.z - z) < 0.5);
+  }
+
   /** خلية المتر اللي قدام اللاعب (مركزها نص متر) */
   cellAhead(pos: THREE.Vector3, facing: THREE.Vector3) {
     return { x: Math.floor(pos.x + facing.x * REACH) + 0.5, z: Math.floor(pos.z + facing.z * REACH) + 0.5 };

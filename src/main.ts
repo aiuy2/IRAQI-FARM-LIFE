@@ -40,6 +40,7 @@ const world = createWorld(scene);
 const player = createPlayer(scene);
 const farm = new FarmSystems(scene, world);
 const pavers = new Pavers(scene, world);
+farm.paved = (x, z) => pavers.covers(x, z);   // ممنوع الزراعة على الأرصفة
 // وضع التحكم الحر بالأرصفة (وضع جديدة أو نقل قطعة موجودة)
 type PaverEdit = { kind: 'new' | 'move'; t: string; item: PaverItem | null; x: number; z: number; r: number;
   ox: number; oz: number; or: number; ok: boolean; dx: number; dz: number; armDel: boolean };
@@ -457,6 +458,7 @@ function plantCrop(id: CropType) {
     else message(`تمت زراعة ${def.name}. اسقها بالري وانتظر النضج.`);
   }
   else if (r === 'occupied') message('هذا المكان مزروع بالفعل، ابتعد خطوة وجرب مرة ثانية (النخلة تحتاج 4 أمتار من النخلة اللي گبلها).');
+  else if (r === 'paved') message('ما تگدر تزرع على الرصيف، ابتعد عنه شوي وازرع بالتراب.');
   else if (r === 'blocked') message('لا يمكن الزراعة هنا (عائق).');
   else message('هذا خارج حدود الأرض الزراعية.');
 }

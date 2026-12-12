@@ -109,7 +109,7 @@ function buildCrop(type: CropType) {
   return { group, body, fruits, leaves, pool, drops };
 }
 
-export type PlantResult = 'ok' | 'bounds' | 'blocked' | 'occupied';
+export type PlantResult = 'ok' | 'bounds' | 'blocked' | 'occupied' | 'paved';
 
 export class FarmSystems {
   private crops: Crop[] = [];
@@ -253,6 +253,9 @@ export class FarmSystems {
     }
   }
 
+  /** يُربط من main: هل النقطة فوق رصيف/بلاط؟ (ممنوع الزراعة فوق الأرصفة) */
+  paved: (x: number, z: number) => boolean = () => false;
+
   get count() { return this.crops.length; }
 
   /** هل توجد محاصيل داخل هذا المستطيل؟ (يستعمله نقل المباني) */
@@ -294,6 +297,7 @@ export class FarmSystems {
       }
     }
     if (this.world.isBlocked(x, z, 0.8)) return 'blocked';
+    if (this.paved(x, z)) return 'paved';
     const tooClose = this.crops.some(c => {
       return Math.hypot(c.x - x, c.z - z) < spacing(c.type, type);
     });
@@ -337,6 +341,7 @@ export class FarmSystems {
   canPlaceCrop(c: Crop) {
     if (Math.abs(c.x) > LIMIT + 0.01 || Math.abs(c.z) > LIMIT + 0.01) return false;
     if (this.world.isBlocked(c.x, c.z, 0.8)) return false;
+    if (this.paved(c.x, c.z)) return false;
     return !this.crops.some(o => o !== c && Math.hypot(o.x - c.x, o.z - c.z) < spacing(o.type, c.type));
   }
   /** إنهاء النقل: يرجع لون التراب الطبيعي */
