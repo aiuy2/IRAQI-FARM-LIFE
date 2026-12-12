@@ -671,47 +671,179 @@ export function createWorld(scene: THREE.Scene) {
     g.fillText(t, 160, 38);
     const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; return tex;
   });
-  type MWorker = { g: THREE.Group; head: THREE.Group; armR: THREE.Group; armL: THREE.Group; held: THREE.Mesh; bubble: THREE.Sprite; ph: number; call: number };
+  type MWorker = {
+    g: THREE.Group; up: THREE.Group; head: THREE.Group; shR: THREE.Group; elR: THREE.Group; shL: THREE.Group; elL: THREE.Group;
+    held: THREE.Object3D; mouth: THREE.Mesh; lids: THREE.Mesh[]; bubble: THREE.Sprite; ph: number; call: number; blink: number; nextBlink: number;
+  };
   const workersG = new THREE.Group(); market.add(workersG);
   let marketWorkers: MWorker[] = [], workersLv = -1, marketClock = 0;
-  const makeWorker = (i: number, x: number, z: number): MWorker => {
-    const skins = [0xc79a6b, 0xb98558, 0xd4a77c, 0xa87a4f], robes = [0xf1ede0, 0xcdbf9a, 0x8fa3b3, 0x6f7f55, 0xe0d2b0];
-    const skin = skins[i % 4], robe = robes[(i * 2 + 1) % 5];
-    const g = new THREE.Group(); g.position.set(x, 0, z);
-    g.add(cyl(.21, .27, 1.35, robe, 0, .68, 0, 10));                         // الدشداشة
-    g.add(box(.52, .15, .25, robe, 0, 1.33, 0));                            // الأكتاف
-    g.add(box(.36, .55, .03, 0x6b3a1e, 0, .95, .245));                      // مريول البيع
-    for (const sx of [-.1, .1]) g.add(box(.12, .06, .22, 0x24262a, sx, .03, .06));
-    const head = new THREE.Group(); head.position.y = 1.57; g.add(head);
-    const hd = new THREE.Mesh(new THREE.SphereGeometry(.13, 10, 8), material(skin)); hd.scale.y = 1.12; head.add(hd);
-    head.add(box(.04, .05, .05, skin, 0, -.01, .13));                       // أنف
-    for (const sx of [-.05, .05]) head.add(box(.025, .02, .02, 0x1a1410, sx, .03, .12));
-    if (i % 2 === 0) head.add(box(.13, .028, .03, 0x1a1410, 0, -.055, .12)); // شارب
-    const cover = i % 3;
-    if (cover === 0) {   // يشماغ أحمر وأبيض + عقال
-      const cap = new THREE.Mesh(new THREE.SphereGeometry(.15, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), material(0xf2efe6)); cap.position.y = .03; head.add(cap);
-      head.add(cyl(.152, .152, .035, 0xb83a2e, 0, .07, 0, 10));
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(.14, .016, 6, 12), material(0x1a1410)); ring.rotation.x = Math.PI / 2; ring.position.y = .09; head.add(ring);
-      head.add(box(.34, .3, .05, 0xf2efe6, 0, -.08, -.12));                 // ذيل اليشماغ
-    } else if (cover === 1) {   // عرقچين أبيض
-      const cap = new THREE.Mesh(new THREE.SphereGeometry(.135, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), material(0xffffff)); cap.position.y = .05; head.add(cap);
-    } else {   // كاب بني
-      const cap = new THREE.Mesh(new THREE.SphereGeometry(.14, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), material(0x5b3d22)); cap.position.y = .04; head.add(cap);
-      head.add(box(.2, .02, .12, 0x5b3d22, 0, .05, .16));
+
+  // ----- خامات مرسومة بالكود: وجه، قماش، يشماغ -----
+  const texCache = new Map<string, THREE.CanvasTexture>();
+  const mkTex = (key: string, w: number, h: number, draw: (g: CanvasRenderingContext2D) => void, rep?: [number, number]) => {
+    let t = texCache.get(key); if (t) return t;
+    const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d')!);
+    t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+    if (rep) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rep[0], rep[1]); }
+    texCache.set(key, t); return t;
+  };
+  const SKINS = ['#c8996b', '#b98558', '#d4a77c', '#a87a4f', '#c18f62'];
+  const HAIRS = ['#1b120c', '#2a1c12', '#1b120c', '#3a3a3a', '#241810'];
+  // [لحية: 0 بدون · 1 شارب · 2 لحية كاملة · 3 ذقن خفيف] [العمر 0..2] [لون العين]
+  const FACE: [number, number, string][] = [[2, 1, '#3b2414'], [1, 0, '#4a2f1b'], [3, 0, '#2c1a0e'], [1, 2, '#4a2f1b'], [2, 2, '#3b2414']];
+  const faceTex = (i: number) => mkTex('face' + i, 512, 256, g => {
+    const skin = SKINS[i % 5], hair = HAIRS[i % 5], [beard, age, eyeC] = FACE[i % 5], R = Math.random;
+    g.fillStyle = skin; g.fillRect(0, 0, 512, 256);
+    for (let k = 0; k < 3500; k++) { g.fillStyle = k % 2 ? 'rgba(110,60,35,.06)' : 'rgba(255,230,200,.07)'; g.fillRect(R() * 512, R() * 256, 2, 2); }
+    g.fillStyle = hair;   // شعر: أعلى الرأس والجانبين والخلف
+    g.fillRect(0, 0, 512, 60); g.fillRect(0, 0, 80, 118); g.fillRect(176, 0, 114, 118); g.fillRect(290, 0, 190, 190); g.fillRect(480, 0, 32, 118);
+    for (const s of [-1, 1]) {   // خدود محمرّة
+      const gr = g.createRadialGradient(128 + s * 36, 146, 2, 128 + s * 36, 146, 26);
+      gr.addColorStop(0, 'rgba(190,90,70,.20)'); gr.addColorStop(1, 'rgba(190,90,70,0)'); g.fillStyle = gr; g.fillRect(128 + s * 36 - 30, 116, 60, 60);
     }
-    const arm = (sx: number) => {
-      const a = new THREE.Group(); a.position.set(sx, 1.33, 0);
-      a.add(cyl(.055, .045, .55, robe, 0, -.27, 0, 8));
-      const hand = new THREE.Mesh(new THREE.SphereGeometry(.05, 8, 6), material(skin)); hand.position.y = -.58; a.add(hand);
-      g.add(a); return a;
+    if (age >= 1) { g.strokeStyle = 'rgba(80,40,25,.22)'; g.lineWidth = 1.6; for (const s of [-1, 1]) { g.beginPath(); g.moveTo(128 + s * 17, 148); g.quadraticCurveTo(128 + s * 24, 160, 128 + s * 20, 174); g.stroke(); } }
+    if (age >= 2) { g.strokeStyle = 'rgba(80,40,25,.16)'; for (let k = 0; k < 3; k++) { g.beginPath(); g.moveTo(98, 78 + k * 6); g.quadraticCurveTo(128, 73 + k * 6, 158, 78 + k * 6); g.stroke(); } }
+    for (const s of [-1, 1]) {   // العيون والحواجب
+      const cx = 128 + s * 22, cy = 117;
+      g.fillStyle = 'rgba(90,45,25,.22)'; g.beginPath(); g.ellipse(cx, cy, 14, 8, 0, 0, 7); g.fill();
+      g.fillStyle = '#f3eee4'; g.beginPath(); g.ellipse(cx, cy, 9.5, 5, 0, 0, 7); g.fill();
+      g.fillStyle = eyeC; g.beginPath(); g.arc(cx, cy, 4.6, 0, 7); g.fill();
+      g.fillStyle = '#0a0705'; g.beginPath(); g.arc(cx, cy, 2.2, 0, 7); g.fill();
+      g.fillStyle = '#fff'; g.beginPath(); g.arc(cx - 1.6, cy - 1.6, 1, 0, 7); g.fill();
+      g.strokeStyle = '#2a170c'; g.lineWidth = 1.9; g.beginPath(); g.ellipse(cx, cy, 9.8, 5.2, 0, Math.PI, 2 * Math.PI); g.stroke();
+      g.strokeStyle = 'rgba(70,35,20,.45)'; g.lineWidth = 1; g.beginPath(); g.ellipse(cx, cy - 2.5, 10, 6.5, 0, Math.PI, 2 * Math.PI); g.stroke();
+      g.strokeStyle = 'rgba(70,35,20,.35)'; g.beginPath(); g.ellipse(cx, cy, 9, 4.6, 0, 0, Math.PI); g.stroke();
+      g.strokeStyle = hair; g.lineCap = 'round';
+      for (const w of [4.6, 2.4]) { g.lineWidth = w; g.beginPath(); g.moveTo(cx - s * 12, 105); g.quadraticCurveTo(cx - s, 97, cx + s * 14, 104); g.stroke(); }
+    }
+    g.strokeStyle = 'rgba(100,55,30,.30)'; g.lineWidth = 3;   // الأنف
+    for (const s of [-1, 1]) { g.beginPath(); g.moveTo(128 + s * 6, 120); g.lineTo(128 + s * 8, 146); g.stroke(); }
+    g.strokeStyle = 'rgba(255,235,210,.18)'; g.lineWidth = 4; g.beginPath(); g.moveTo(128, 118); g.lineTo(128, 143); g.stroke();
+    g.fillStyle = 'rgba(90,45,25,.25)'; g.beginPath(); g.ellipse(128, 152, 9, 3, 0, 0, 7); g.fill();
+    g.fillStyle = 'rgba(50,20,10,.55)'; for (const s of [-1, 1]) { g.beginPath(); g.ellipse(128 + s * 5, 149, 2.4, 1.6, 0, 0, 7); g.fill(); }
+    const inFace = (x: number, y: number) => ((x - 128) / 52) ** 2 + ((y - 150) / 62) ** 2 < 1 && y > 138 + Math.abs(x - 128) * .2 && !(Math.abs(x - 128) < 18 && y > 162 && y < 177);
+    g.lineWidth = 1.4;
+    if (beard === 3) { for (let k = 0; k < 2600; k++) { const x = 128 + (R() * 2 - 1) * 52, y = 138 + R() * 74; if (inFace(x, y)) { g.fillStyle = 'rgba(30,20,14,.5)'; g.fillRect(x, y, 1.4, 1.4); } } }
+    if (beard === 2) { g.strokeStyle = hair; for (let k = 0; k < 2400; k++) { const x = 128 + (R() * 2 - 1) * 52, y = 138 + R() * 74; if (inFace(x, y)) { g.globalAlpha = .85; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (x - 128) * .03, y + 5 + R() * 3); g.stroke(); } } g.globalAlpha = 1; }
+    if (beard === 1 || beard === 2) { g.strokeStyle = hair; for (let k = 0; k < 320; k++) { const x = 128 + (R() * 2 - 1) * 20, y = 155 + R() * 9; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (x < 128 ? -1.6 : 1.6), y + 4 + R() * 3); g.stroke(); } }
+    g.fillStyle = '#9a5547'; g.beginPath(); g.moveTo(114, 168); g.quadraticCurveTo(121, 162, 128, 164); g.quadraticCurveTo(135, 162, 142, 168); g.quadraticCurveTo(128, 170, 114, 168); g.fill();
+    g.fillStyle = '#b36a5c'; g.beginPath(); g.moveTo(114, 168); g.quadraticCurveTo(128, 181, 142, 168); g.quadraticCurveTo(128, 171, 114, 168); g.fill();
+    g.strokeStyle = '#4a2018'; g.lineWidth = 1.3; g.beginPath(); g.moveTo(114, 168); g.quadraticCurveTo(128, 171, 142, 168); g.stroke();
+  });
+  const clothMat = (hex: number) => new THREE.MeshStandardMaterial({
+    map: mkTex('cloth' + hex, 64, 64, g => {
+      g.fillStyle = '#' + hex.toString(16).padStart(6, '0'); g.fillRect(0, 0, 64, 64);
+      for (let k = 0; k < 64; k += 2) { g.fillStyle = 'rgba(0,0,0,.045)'; g.fillRect(k, 0, 1, 64); g.fillStyle = 'rgba(255,255,255,.035)'; g.fillRect(0, k, 64, 1); }
+    }, [6, 6]), roughness: .95, side: THREE.DoubleSide
+  });
+  const shemaghMat = () => new THREE.MeshStandardMaterial({
+    map: mkTex('shem', 128, 128, g => {
+      g.fillStyle = '#f5f1e8'; g.fillRect(0, 0, 128, 128); g.fillStyle = '#b5302a';
+      for (let k = 0; k < 128; k += 16) { g.fillRect(k, 0, 5, 128); g.fillRect(0, k, 128, 5); }
+      g.fillStyle = 'rgba(181,48,42,.55)'; for (let a = 8; a < 128; a += 16) for (let b = 8; b < 128; b += 16) g.fillRect(a - 2, b - 2, 4, 4);
+      for (let k = 0; k < 2500; k++) { g.fillStyle = 'rgba(0,0,0,.03)'; g.fillRect(Math.random() * 128, Math.random() * 128, 1, 1); }
+    }, [3, 2]), roughness: .9, side: THREE.DoubleSide
+  });
+  const crochetMat = () => new THREE.MeshStandardMaterial({
+    map: mkTex('croch', 64, 64, g => {
+      g.fillStyle = '#f7f5ef'; g.fillRect(0, 0, 64, 64); g.strokeStyle = '#d9d4c6'; g.lineWidth = 1;
+      for (let a = 4; a < 64; a += 8) for (let b = 4; b < 64; b += 8) { g.beginPath(); g.arc(a, b, 3, 0, 7); g.stroke(); }
+    }, [6, 3]), roughness: 1
+  });
+
+  // ----- أجسام: دشداشة بطيّات، رأس بفك، قماش اليشماغ -----
+  const PROF: [number, number][] = [[0, .31], [.3, .265], [.5, .24], [.62, .21], [.8, .225], [.92, .205], [1, .075]];
+  const profR = (t: number) => {
+    for (let k = 1; k < PROF.length; k++) if (t <= PROF[k][0]) { const [t0, r0] = PROF[k - 1], [t1, r1] = PROF[k]; return r0 + (r1 - r0) * (t - t0) / (t1 - t0); }
+    return PROF[PROF.length - 1][1];
+  };
+  const bodyGeo = (t0: number, t1: number, piv: number, grow = 1, belly = 0, thStart = Math.PI, thLen = Math.PI * 2) => {
+    const geo = new THREE.CylinderGeometry(1, 1, 1, 28, 12, true, thStart, thLen), p = geo.attributes.position;
+    for (let k = 0; k < p.count; k++) {
+      const a = Math.atan2(p.getX(k), p.getZ(k)), t = t0 + (t1 - t0) * (p.getY(k) + .5);
+      let r = profR(t) * grow;
+      r *= 1 + .028 * Math.sin(a * 7 + t * 3) * (1 - t);
+      r += belly * Math.exp(-(((t - .58) / .12) ** 2)) * Math.max(0, Math.cos(a));
+      p.setXYZ(k, Math.sin(a) * r, t * 1.45 - piv, Math.cos(a) * r * (t < .5 ? .82 : .7));
+    }
+    geo.computeVertexNormals(); return geo;
+  };
+  const headGeo = () => {
+    const g = new THREE.SphereGeometry(1, 32, 22), p = g.attributes.position;
+    for (let k = 0; k < p.count; k++) {
+      let x = p.getX(k), y = p.getY(k), z = p.getZ(k);
+      if (y < 0) { const f = 1 - .26 * -y; x *= f; z *= f; y *= 1.1; }
+      p.setXYZ(k, x * .108, y * .138, z * .12);
+    }
+    g.computeVertexNormals(); return g;
+  };
+  const drapeGeo = () => {   // قماش اليشماغ يلف الرأس وينزل على الكتفين
+    const g = new THREE.PlaneGeometry(1, 1, 22, 6), p = g.attributes.position, a0 = .95, a1 = 2 * Math.PI - .95;
+    for (let k = 0; k < p.count; k++) {
+      const u = p.getX(k) + .5, v = .5 - p.getY(k), a = a0 + (a1 - a0) * u, back = Math.max(0, -Math.cos(a));
+      const r = .122 + .045 * v + .02 * back * v + .005 * Math.sin(u * 40 + v * 3);
+      p.setXYZ(k, Math.sin(a) * r, .06 - v * (.24 + .08 * back), Math.cos(a) * r * 1.08);
+    }
+    g.computeVertexNormals(); return g;
+  };
+
+  const makeWorker = (i: number, x: number, z: number): MWorker => {
+    const PIV = .88, Y = (y: number) => y - PIV;
+    const skinM = material(parseInt(SKINS[i % 5].slice(1), 16));
+    const robeHex = [0xf3efe4, 0xd8cdb0, 0xa9a9a4, 0xefe8d6, 0xcfc3a5][i % 5], robeM = clothMat(robeHex);
+    const vest = i % 2 === 1;
+    const g = new THREE.Group(); g.position.set(x, 0, z);
+    g.add(new THREE.Mesh(bodyGeo(0, .64, 0, 1, i % 2 ? 0 : .02), robeM));                     // الدشداشة السفلية
+    for (const sx of [-1, 1]) { const sh = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 8), material(0x2a1a10)); sh.scale.set(.065, .04, .13); sh.position.set(sx * .1, .04, .08); g.add(sh); }   // النعال
+    if (!vest) g.add(box(.32, .52, .015, 0x6b3a1e, 0, .78, .168));                              // مريول البيع
+    const up = new THREE.Group(); up.position.y = PIV; g.add(up);                               // الجذع (ينحني ويتنفس)
+    up.add(new THREE.Mesh(bodyGeo(.6, 1, PIV), robeM));
+    if (vest) up.add(new THREE.Mesh(bodyGeo(.58, .95, PIV, 1.05, 0, .3, Math.PI * 2 - .6), clothMat(i === 1 ? 0x2b2f36 : 0x3a2b20)));   // صدرية
+    const neck = new THREE.Mesh(new THREE.CylinderGeometry(.05, .056, .14, 12), skinM); neck.position.y = Y(1.47); up.add(neck);
+    const collar = new THREE.Mesh(new THREE.TorusGeometry(.07, .012, 6, 16), robeM); collar.rotation.x = Math.PI / 2; collar.position.y = Y(1.44); up.add(collar);
+    // الرأس
+    const head = new THREE.Group(); head.position.y = Y(1.6); up.add(head);
+    const face = new THREE.Mesh(headGeo(), new THREE.MeshStandardMaterial({ map: faceTex(i), roughness: .8 })); head.add(face);
+    const nose = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 8), skinM); nose.scale.set(.016, .024, .02); nose.position.set(0, -.03, .113); head.add(nose);
+    for (const sx of [-1, 1]) { const ear = new THREE.Mesh(new THREE.SphereGeometry(1, 8, 6), skinM); ear.scale.set(.012, .03, .02); ear.position.set(sx * .107, -.005, -.005); head.add(ear); }
+    const lids: THREE.Mesh[] = [];
+    for (const sx of [-1, 1]) { const l = new THREE.Mesh(new THREE.SphereGeometry(1, 8, 6), skinM); l.scale.set(.0145, .0085, .004); l.position.set(sx * .0289, .0192, .1158); l.rotation.y = sx * .27; l.visible = false; head.add(l); lids.push(l); }
+    const mouth = new THREE.Mesh(new THREE.SphereGeometry(1, 8, 6), material(0x3a0f0a)); mouth.scale.set(.02, .011, .006); mouth.position.set(0, -.0665, .0975); mouth.visible = false; head.add(mouth);
+    const cover = i % 3;
+    if (cover === 0) {   // يشماغ أحمر وأبيض + عقال أسود
+      const sm = shemaghMat();
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 12, 0, Math.PI * 2, 0, Math.PI * .36), sm); cap.scale.set(.118, .148, .13); cap.position.y = .012; head.add(cap);
+      head.add(new THREE.Mesh(drapeGeo(), sm));
+      for (const [yy, rr] of [[.05, .128], [.072, .122]] as [number, number][]) { const ring = new THREE.Mesh(new THREE.TorusGeometry(rr, .012, 8, 28), material(0x16120e)); ring.rotation.x = Math.PI / 2 + .1; ring.scale.set(1, 1.08, 1); ring.position.set(0, yy, -.004); head.add(ring); }
+    } else if (cover === 1) {   // عرقچين أبيض
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 12, 0, Math.PI * 2, 0, Math.PI * .4), crochetMat()); cap.scale.set(.112, .125, .122); cap.position.y = .018; head.add(cap);
+    } else {   // كاب بني بحافة
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 10, 0, Math.PI * 2, 0, Math.PI * .46), material(0x5b3d22)); cap.scale.set(.118, .1, .13); cap.position.y = .022; head.add(cap);
+      const brim = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 6, 0, Math.PI * 2, 0, Math.PI / 2), material(0x4a2f1b)); brim.scale.set(.075, .012, .09); brim.position.set(0, .058, .135); brim.rotation.x = .15; head.add(brim);
+    }
+    // الأذرع: كتف ← مرفق ← كف بأصابع
+    const mkArm = (sx: number) => {
+      const sh = new THREE.Group(); sh.position.set(sx * .212, Y(1.33), 0); up.add(sh);
+      sh.add(new THREE.Mesh(new THREE.SphereGeometry(.062, 10, 8), robeM));
+      const ua = new THREE.Mesh(new THREE.CylinderGeometry(.054, .046, .3, 10), robeM); ua.position.y = -.15; sh.add(ua);
+      const el = new THREE.Group(); el.position.y = -.3; sh.add(el);
+      el.add(new THREE.Mesh(new THREE.SphereGeometry(.047, 10, 8), robeM));
+      const fa = new THREE.Mesh(new THREE.CylinderGeometry(.046, .036, .27, 10), robeM); fa.position.y = -.135; el.add(fa);
+      const hand = new THREE.Group(); hand.position.y = -.27; el.add(hand);
+      const palm = new THREE.Mesh(new THREE.BoxGeometry(.07, .08, .026), skinM); palm.position.y = -.04; hand.add(palm);
+      for (let k = 0; k < 4; k++) { const f = new THREE.Mesh(new THREE.BoxGeometry(.0155, k === 0 || k === 3 ? .052 : .062, .017), skinM); f.position.set(-.026 + k * .0173, -.105, .006); f.rotation.x = -.25; hand.add(f); }
+      const th = new THREE.Mesh(new THREE.BoxGeometry(.02, .05, .02), skinM); th.position.set(-sx * .04, -.045, .022); th.rotation.set(-.3, 0, sx * .5); hand.add(th);
+      return { sh, el, hand };
     };
-    const armR = arm(.29), armL = arm(-.29);
-    const held = new THREE.Mesh(new THREE.SphereGeometry(.075, 8, 6), material([0xd62828, 0x2f6b2f, 0xf5a623, 0x4b1d5c][i % 4]));
-    held.position.set(0, -.64, .04); held.visible = false; armR.add(held);
+    const R = mkArm(1), L = mkArm(-1);
+    const held = new THREE.Group(); held.position.set(0, -.07, .045); held.visible = false; R.hand.add(held);
+    const col = [0xd62828, 0x4b1d5c, 0xf5a623, 0xd62828][i % 4];
+    const fruit = new THREE.Mesh(new THREE.SphereGeometry(.07, 12, 9), material(col)); fruit.scale.y = i % 4 === 1 ? 1.4 : .85; held.add(fruit);
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(.014, .014, .025, 6), material(0x2f6b2f)); stem.position.y = i % 4 === 1 ? .1 : .06; held.add(stem);
     const bubble = new THREE.Sprite(new THREE.SpriteMaterial({ map: callTex[0], transparent: true }));
-    bubble.scale.set(2.3, .52, 1); bubble.position.y = 2.25; bubble.visible = false; g.add(bubble);
+    bubble.scale.set(2.3, .52, 1); bubble.position.y = 2.3; bubble.visible = false; g.add(bubble);
     workersG.add(g);
-    return { g, head, armR, armL, held, bubble, ph: i * 2.3 + 0.7, call: i % CALLS.length };
+    return { g, up, head, shR: R.sh, elR: R.el, shL: L.sh, elL: L.el, held, mouth, lids, bubble, ph: i * 2.3 + 0.7, call: i % CALLS.length, blink: 0, nextBlink: 1 + i };
   };
   const buildWorkers = (lv: number) => {
     workersLv = lv; clearG(workersG);
@@ -721,23 +853,26 @@ export function createWorld(scene: THREE.Scene) {
     const ax = anchors.market.x, az = anchors.market.z;
     if (Math.hypot(px - ax, pz - az) > 45) return;   // بعيد: لا نحرّك (توفير للهاتف)
     marketClock += dt;
-    const T = marketClock, k = Math.min(1, dt * 6);
+    const T = marketClock, k = Math.min(1, dt * 6), s = Math.sin;
+    const to = (o: THREE.Object3D, key: 'x' | 'y' | 'z', v: number, kk = k) => { o.rotation[key] += (v - o.rotation[key]) * kk; };
     for (const w of marketWorkers) {
-      const c = (T + w.ph) % 10;
-      let tr = 0, tl = 0, tz = 0, hx = 0, offer = false, calling = false;
-      if (c < 4) { tr = -.9 + .35 * Math.sin(T * 3 + w.ph); tl = -.7 + .3 * Math.sin(T * 3 + w.ph + 2); hx = .28; }          // يرتب البضاعة
-      else if (c < 7) { tr = -1.35 + .08 * Math.sin(T * 2); tl = -.25; offer = true; }                                    // يعرض بضاعة
-      else { tr = -2.75; tz = Math.sin(T * 8) * .35; tl = -.2; hx = -.15; calling = true; }                              // ينادي ويلوّح
-      w.armR.rotation.x += (tr - w.armR.rotation.x) * k;
-      w.armL.rotation.x += (tl - w.armL.rotation.x) * k;
-      w.armR.rotation.z += (tz - w.armR.rotation.z) * k;
-      w.head.rotation.x += (hx - w.head.rotation.x) * k;
+      const c = (T + w.ph) % 10, p = T * 3 + w.ph;
+      let rx = 0, rz = 0, re = 0, lx = 0, le = 0, lean = 0, hx = 0, offer = false, calling = false;
+      if (c < 4) { rx = -.55 + .15 * s(p); re = -.9 + .3 * s(p + 1); lx = -.5 + .15 * s(p + 2.2); le = -.8 + .25 * s(p + 3); lean = .2; hx = .3; }   // يرتب البضاعة
+      else if (c < 7) { rx = -1 + .05 * s(T * 2); rz = .15; re = -.45; lx = -.15; le = -.5; lean = .06; hx = .02; offer = true; }                   // يعرض بضاعة بيده
+      else { rx = -2.45; rz = .2; re = -.5 + s(T * 9) * .55; lx = -.1; le = -.9; lean = -.04; hx = -.12; calling = true; }                            // ينادي ويلوّح
+      to(w.shR, 'x', rx); to(w.shR, 'z', rz); to(w.elR, 'x', re); to(w.shL, 'x', lx); to(w.elL, 'x', le);
+      to(w.up, 'x', lean); to(w.head, 'x', hx);
       w.held.visible = offer;
-      w.g.position.y = Math.sin(T * 1.6 + w.ph) * .008;
+      w.mouth.visible = calling; if (calling) w.mouth.scale.y = .004 + .012 * Math.abs(s(T * 10 + w.ph));
+      w.nextBlink -= dt;
+      if (w.nextBlink < 0) { w.blink = .12; w.nextBlink = 2.5 + Math.random() * 3; }
+      w.blink -= dt; for (const l of w.lids) l.visible = w.blink > 0;
+      w.up.scale.y = 1 + .008 * s(T * 1.8 + w.ph);                      // تنفّس
+      w.g.rotation.z = .012 * s(T * .8 + w.ph);                          // نقل وزن الجسم
       const wx = ax + w.g.position.x, wz = az + w.g.position.z, d = Math.hypot(px - wx, pz - wz);
       const yaw = d < 16 ? Math.max(-.9, Math.min(.9, Math.atan2(px - wx, pz - wz))) : 0;
-      w.g.rotation.y += (yaw * .5 - w.g.rotation.y) * Math.min(1, dt * 3);
-      w.head.rotation.y += (yaw * .5 - w.head.rotation.y) * Math.min(1, dt * 4);
+      to(w.g, 'y', yaw * .3, Math.min(1, dt * 3)); to(w.up, 'y', yaw * .2, Math.min(1, dt * 3)); to(w.head, 'y', yaw * .5, Math.min(1, dt * 4));
       const idx = Math.floor((T + w.ph) / 10 + w.call) % CALLS.length;
       (w.bubble.material as THREE.SpriteMaterial).map = callTex[idx];
       w.bubble.visible = calling && d < 20;
