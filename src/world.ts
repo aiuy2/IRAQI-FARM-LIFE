@@ -627,15 +627,17 @@ export function createWorld(scene: THREE.Scene) {
 
   // ---------- السوق ----------
   const market = new THREE.Group(); market.position.copy(MARKET_POS); scene.add(market);
-  market.add(box(5, 1, 1.4, 0x7a5a37, 0, 0.5, 0));                     // طاولة
-  for (const sx of [-2.4, 2.4]) market.add(cyl(0.1, 0.1, 3, 0x5b3d22, sx, 1.5, -0.6, 8));
-  for (let i = 0; i < 6; i++) market.add(box(0.9, 0.12, 2.2, i % 2 ? 0xf2efe6 : 0xb83a2e, -2.2 + i * 0.88, 3.05, -0.1)); // مظلة مخططة
+  const tent = new THREE.Group(); market.add(tent);   // الخيمة الأصلية (تختفي بالمستوى 5)
+  tent.add(box(5, 1, 1.4, 0x7a5a37, 0, 0.5, 0));                     // طاولة
+  for (const sx of [-2.4, 2.4]) tent.add(cyl(0.1, 0.1, 3, 0x5b3d22, sx, 1.5, -0.6, 8));
+  for (let i = 0; i < 6; i++) tent.add(box(0.9, 0.12, 2.2, i % 2 ? 0xf2efe6 : 0xb83a2e, -2.2 + i * 0.88, 3.05, -0.1)); // مظلة مخططة
   const crates: [number, number][] = [[0xd62828, -1.6], [0x2f6b2f, -0.5], [0x4b1d5c, 0.6], [0xb5651d, 1.7]];
   for (const [c, x] of crates) {
-    market.add(box(0.8, 0.35, 0.8, 0x8a6a40, x, 1.17, 0));
-    const f = new THREE.Mesh(new THREE.SphereGeometry(0.3, 8, 6), material(c)); f.position.set(x, 1.45, 0); f.scale.y = 0.6; market.add(f);
+    tent.add(box(0.8, 0.35, 0.8, 0x8a6a40, x, 1.17, 0));
+    const f = new THREE.Mesh(new THREE.SphereGeometry(0.3, 8, 6), material(c)); f.position.set(x, 1.45, 0); f.scale.y = 0.6; tent.add(f);
   }
-  block('market', 0, 0, 2.7, 0.9, undefined, 3.1);
+  block('market', 0, 0, 2.7, 0.9, () => marketLv < 4, 3.1);
+  block('market', 0, -0.9, 7.1, 2.9, () => marketLv >= 4, 6.6);   // سوق السلطان الكبير (المستوى 5)
   const marketX = new THREE.Group(); market.add(marketX);
   let marketName = 'سوق المزارع', marketLv = 0;
   const signTex = () => {
@@ -649,24 +651,177 @@ export function createWorld(scene: THREE.Scene) {
     g.fillText(marketName, 256, 52);
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
   };
+  // ---------- عمال السوق: كل مستوى يزيد عاملاً (المستوى 1 = عامل، المستوى 5 = 5 عمال) ----------
+  const WORKER_SLOTS: [number, number][][] = [
+    [[0, -1.05]],
+    [[-1.1, -1.05], [1.1, -1.05]],
+    [[-1.6, -1.05], [0, -1.05], [1.6, -1.05]],
+    [[-1.65, -1.05], [-0.55, -1.05], [0.55, -1.05], [1.65, -1.05]],
+    [[-5.4, 0.55], [-2.7, 0.55], [0, 0.55], [2.7, 0.55], [5.4, 0.55]]
+  ];
+  const CALLS = ['طماطم طازجة! 🍅', 'تفضّل عمّي، سعر رخيص', 'خيار بلدي حلو 🥒', 'باذنجان ما يتفوّت 🍆', 'خضرة وتمر من المزرعة!', 'هلا بيك، شتريد؟'];
+  const callTex = CALLS.map(t => {
+    const c = document.createElement('canvas'); c.width = 320; c.height = 72;
+    const g = c.getContext('2d')!;
+    g.fillStyle = 'rgba(255,252,240,0.94)'; g.strokeStyle = '#7a5a37'; g.lineWidth = 4;
+    g.beginPath(); g.roundRect(4, 4, 312, 64, 18); g.fill(); g.stroke();
+    g.fillStyle = '#3a2410'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.direction = 'rtl';
+    let px = 32; g.font = `bold ${px}px sans-serif`;
+    while (px > 16 && g.measureText(t).width > 290) { px -= 2; g.font = `bold ${px}px sans-serif`; }
+    g.fillText(t, 160, 38);
+    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; return tex;
+  });
+  type MWorker = { g: THREE.Group; head: THREE.Group; armR: THREE.Group; armL: THREE.Group; held: THREE.Mesh; bubble: THREE.Sprite; ph: number; call: number };
+  const workersG = new THREE.Group(); market.add(workersG);
+  let marketWorkers: MWorker[] = [], workersLv = -1, marketClock = 0;
+  const makeWorker = (i: number, x: number, z: number): MWorker => {
+    const skins = [0xc79a6b, 0xb98558, 0xd4a77c, 0xa87a4f], robes = [0xf1ede0, 0xcdbf9a, 0x8fa3b3, 0x6f7f55, 0xe0d2b0];
+    const skin = skins[i % 4], robe = robes[(i * 2 + 1) % 5];
+    const g = new THREE.Group(); g.position.set(x, 0, z);
+    g.add(cyl(.21, .27, 1.35, robe, 0, .68, 0, 10));                         // الدشداشة
+    g.add(box(.52, .15, .25, robe, 0, 1.33, 0));                            // الأكتاف
+    g.add(box(.36, .55, .03, 0x6b3a1e, 0, .95, .245));                      // مريول البيع
+    for (const sx of [-.1, .1]) g.add(box(.12, .06, .22, 0x24262a, sx, .03, .06));
+    const head = new THREE.Group(); head.position.y = 1.57; g.add(head);
+    const hd = new THREE.Mesh(new THREE.SphereGeometry(.13, 10, 8), material(skin)); hd.scale.y = 1.12; head.add(hd);
+    head.add(box(.04, .05, .05, skin, 0, -.01, .13));                       // أنف
+    for (const sx of [-.05, .05]) head.add(box(.025, .02, .02, 0x1a1410, sx, .03, .12));
+    if (i % 2 === 0) head.add(box(.13, .028, .03, 0x1a1410, 0, -.055, .12)); // شارب
+    const cover = i % 3;
+    if (cover === 0) {   // يشماغ أحمر وأبيض + عقال
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(.15, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), material(0xf2efe6)); cap.position.y = .03; head.add(cap);
+      head.add(cyl(.152, .152, .035, 0xb83a2e, 0, .07, 0, 10));
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(.14, .016, 6, 12), material(0x1a1410)); ring.rotation.x = Math.PI / 2; ring.position.y = .09; head.add(ring);
+      head.add(box(.34, .3, .05, 0xf2efe6, 0, -.08, -.12));                 // ذيل اليشماغ
+    } else if (cover === 1) {   // عرقچين أبيض
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(.135, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), material(0xffffff)); cap.position.y = .05; head.add(cap);
+    } else {   // كاب بني
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(.14, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), material(0x5b3d22)); cap.position.y = .04; head.add(cap);
+      head.add(box(.2, .02, .12, 0x5b3d22, 0, .05, .16));
+    }
+    const arm = (sx: number) => {
+      const a = new THREE.Group(); a.position.set(sx, 1.33, 0);
+      a.add(cyl(.055, .045, .55, robe, 0, -.27, 0, 8));
+      const hand = new THREE.Mesh(new THREE.SphereGeometry(.05, 8, 6), material(skin)); hand.position.y = -.58; a.add(hand);
+      g.add(a); return a;
+    };
+    const armR = arm(.29), armL = arm(-.29);
+    const held = new THREE.Mesh(new THREE.SphereGeometry(.075, 8, 6), material([0xd62828, 0x2f6b2f, 0xf5a623, 0x4b1d5c][i % 4]));
+    held.position.set(0, -.64, .04); held.visible = false; armR.add(held);
+    const bubble = new THREE.Sprite(new THREE.SpriteMaterial({ map: callTex[0], transparent: true }));
+    bubble.scale.set(2.3, .52, 1); bubble.position.y = 2.25; bubble.visible = false; g.add(bubble);
+    workersG.add(g);
+    return { g, head, armR, armL, held, bubble, ph: i * 2.3 + 0.7, call: i % CALLS.length };
+  };
+  const buildWorkers = (lv: number) => {
+    workersLv = lv; clearG(workersG);
+    marketWorkers = WORKER_SLOTS[Math.min(lv, WORKER_SLOTS.length - 1)].map(([x, z], i) => makeWorker(i, x, z));
+  };
+  const tickWorkers = (dt: number, px: number, pz: number) => {
+    const ax = anchors.market.x, az = anchors.market.z;
+    if (Math.hypot(px - ax, pz - az) > 45) return;   // بعيد: لا نحرّك (توفير للهاتف)
+    marketClock += dt;
+    const T = marketClock, k = Math.min(1, dt * 6);
+    for (const w of marketWorkers) {
+      const c = (T + w.ph) % 10;
+      let tr = 0, tl = 0, tz = 0, hx = 0, offer = false, calling = false;
+      if (c < 4) { tr = -.9 + .35 * Math.sin(T * 3 + w.ph); tl = -.7 + .3 * Math.sin(T * 3 + w.ph + 2); hx = .28; }          // يرتب البضاعة
+      else if (c < 7) { tr = -1.35 + .08 * Math.sin(T * 2); tl = -.25; offer = true; }                                    // يعرض بضاعة
+      else { tr = -2.75; tz = Math.sin(T * 8) * .35; tl = -.2; hx = -.15; calling = true; }                              // ينادي ويلوّح
+      w.armR.rotation.x += (tr - w.armR.rotation.x) * k;
+      w.armL.rotation.x += (tl - w.armL.rotation.x) * k;
+      w.armR.rotation.z += (tz - w.armR.rotation.z) * k;
+      w.head.rotation.x += (hx - w.head.rotation.x) * k;
+      w.held.visible = offer;
+      w.g.position.y = Math.sin(T * 1.6 + w.ph) * .008;
+      const wx = ax + w.g.position.x, wz = az + w.g.position.z, d = Math.hypot(px - wx, pz - wz);
+      const yaw = d < 16 ? Math.max(-.9, Math.min(.9, Math.atan2(px - wx, pz - wz))) : 0;
+      w.g.rotation.y += (yaw * .5 - w.g.rotation.y) * Math.min(1, dt * 3);
+      w.head.rotation.y += (yaw * .5 - w.head.rotation.y) * Math.min(1, dt * 4);
+      const idx = Math.floor((T + w.ph) / 10 + w.call) % CALLS.length;
+      (w.bubble.material as THREE.SpriteMaterial).map = callTex[idx];
+      w.bubble.visible = calling && d < 20;
+    }
+  };
+
+  // ---------- سوق السلطان الكبير (المستوى 5): ضخم وعالي بقبة وأعمدة ----------
+  const buildGrandMarket = () => {
+    const gold = 0xd4af37, cream = 0xefe6cf, red = 0x8b1e2d;
+    const add = (o: THREE.Object3D) => marketX.add(o);
+    const dome = (r: number, c: number, x: number, y: number, z: number) => {
+      const m = new THREE.Mesh(new THREE.SphereGeometry(r, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), material(c));
+      m.position.set(x, y, z); m.scale.y = 1.15; add(m);
+    };
+    add(box(15, .08, 8, 0xcbbd9b, 0, .04, 0));                                // الأرضية الحجرية
+    add(box(10.4, .015, 4.1, gold, 0, .09, 1.2)); add(box(10, .02, 3.7, red, 0, .1, 1.2));   // سجادة ملكية بإطار ذهبي
+    add(box(14.4, 6.2, .4, 0xe3d5b1, 0, 3.1, -3.6));                          // الجدار الخلفي
+    for (const sx of [-1, 1]) add(box(.4, 6.2, 7.2, 0xe3d5b1, sx * 7.1, 3.1, 0));   // الجدارين الجانبيين
+    for (let k = 0; k < 7; k++) {   // أعمدة الواجهة
+      const x = -6.6 + k * 2.2;
+      add(cyl(.28, .32, 5.6, cream, x, 2.9, 3.5, 14));
+      add(box(.8, .3, .8, gold, x, .15, 3.5)); add(box(.8, .3, .8, gold, x, 5.75, 3.5));
+    }
+    add(box(14.8, .5, .9, cream, 0, 6.1, 3.5)); add(box(14.8, .12, .95, gold, 0, 6.42, 3.5));   // العتبة
+    add(box(14.8, .4, 8.2, red, 0, 6.65, 0)); add(box(15, .1, 8.4, gold, 0, 6.88, 0));           // السقف وحافته الذهبية
+    add(cyl(2.5, 2.5, .9, cream, 0, 7.3, 0, 20)); dome(2.4, 0x1f7a8c, 0, 7.75, 0);               // القبة الكبيرة
+    add(cyl(.05, .05, 1, gold, 0, 10.6, 0, 6)); { const b = new THREE.Mesh(new THREE.SphereGeometry(.16, 8, 6), material(gold)); b.position.set(0, 11.15, 0); add(b); }
+    for (const sx of [-5, 5]) { add(cyl(1.3, 1.3, .6, cream, sx, 7.1, 0, 14)); dome(1.3, 0x1f7a8c, sx, 7.4, 0); }   // قبتان جانبيتان
+    for (const sx of [-1, 1]) {   // مئذنتان
+      add(cyl(.45, .55, 8, cream, sx * 6.9, 4, -3.2, 12)); add(cyl(.6, .6, .15, gold, sx * 6.9, 6.4, -3.2, 12));
+      add(cyl(.5, .5, .5, cream, sx * 6.9, 8.25, -3.2, 12)); dome(.5, gold, sx * 6.9, 8.5, -3.2);
+    }
+    // لوحة الاسم الكبيرة
+    const sg = new THREE.Mesh(new THREE.PlaneGeometry(8, 1.5), new THREE.MeshBasicMaterial({ map: signTex() }));
+    sg.position.set(0, 5.1, 3.62); add(sg); add(box(8.2, 1.6, .08, 0x1f3a28, 0, 5.1, 3.56));
+    for (let k = 0; k < 6; k++) {   // فوانيس معلقة
+      const x = -5.5 + k * 2.2;
+      add(cyl(.015, .015, .5, 0x24262a, x, 4.1, 3.6, 4));
+      const L = new THREE.Mesh(new THREE.SphereGeometry(.2, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffe9a0 })); L.position.set(x, 3.7, 3.6); add(L);
+    }
+    // طاولات البيع الخمس + بضاعة + مظلات مخططة
+    const goods = [0xd62828, 0x2f6b2f, 0x4b1d5c, 0xf5a623, 0x8bc34a, 0xf9d648, 0xb5651d];
+    [-5.4, -2.7, 0, 2.7, 5.4].forEach((x, i) => {
+      add(box(2.4, 1, 1, 0x7a5a37, x, .5, 1.5)); add(box(2.5, .08, 1.1, 0xa77b4a, x, 1.04, 1.5));
+      for (let j = 0; j < 4; j++) {
+        const f = new THREE.Mesh(new THREE.SphereGeometry(.2, 8, 6), material(goods[(i + j * 2) % goods.length]));
+        f.position.set(x - .85 + j * .57, 1.26, 1.55); f.scale.y = .75; add(f);
+      }
+      add(cyl(.3, .26, .3, 0x8a6a40, x + .9, 1.23, 1.15, 10));
+      const aw = box(2.6, .06, 1.7, i % 2 ? 0xf2efe6 : 0xb83a2e, x, 3.3, 1.9); aw.rotation.x = .22; add(aw);
+    });
+    // رفوف خلفية مليانة
+    for (const x of [-4.5, 0, 4.5]) for (const y of [1.2, 2.3]) {
+      add(box(4, .08, .5, 0x7a5a37, x, y, -3.2));
+      for (let j = 0; j < 6; j++) {
+        const f = new THREE.Mesh(new THREE.SphereGeometry(.16, 8, 6), material(goods[(j + (x > 0 ? 3 : 0) + (y > 2 ? 1 : 0)) % goods.length]));
+        f.position.set(x - 1.5 + j * .6, y + .2, -3.2); add(f);
+      }
+    }
+    for (const [x, z] of [[-6.4, 2.6], [-5.7, 3], [6.4, 2.6], [5.7, 3]] as [number, number][]) {   // براميل
+      add(cyl(.34, .34, .9, 0x6b4a2b, x, .45, z, 12)); add(cyl(.35, .35, .06, 0x24262a, x, .6, z, 12));
+    }
+  };
+
   const setMarket = (lv: number) => {
-    marketLv = lv;
+    const prevLv = marketLv; marketLv = lv;
     clearG(marketX);
+    tent.visible = lv < 4;
     const gold = 0xd4af37;
-    if (lv >= 1) {   // لوحة معلقة بمقدمة المظلة
+    if (lv >= 4) buildGrandMarket();
+    if (lv >= 1 && lv < 4) {   // لوحة معلقة بمقدمة المظلة
       const sg = new THREE.Mesh(new THREE.PlaneGeometry(3.4, .64), new THREE.MeshBasicMaterial({ map: signTex() }));
       sg.position.set(0, 2.62, 1.06); marketX.add(sg);
       marketX.add(box(3.5, .74, .06, 0x1f3a28, 0, 2.62, 1.02));
       for (const x of [-1.5, 1.5]) marketX.add(cyl(.02, .02, .4, 0x24262a, x, 2.95, 1.03, 5));
     }
-    if (lv >= 2) {   // براميل + رف إضافي
+    if (lv >= 2 && lv < 4) {   // براميل + رف إضافي (خلف العمال)
       for (const x of [-2.2, 2.2]) { marketX.add(cyl(.32, .32, .75, 0x6b4a2b, x, .38, .95, 12)); marketX.add(cyl(.33, .33, .06, 0x24262a, x, .55, .95, 12)); }
-      marketX.add(box(4.4, .12, .5, 0x7a5a37, 0, 1.95, -.95));
+      marketX.add(box(4.4, .12, .5, 0x7a5a37, 0, 1.95, -1.95));
       for (const [c, x] of [[0xf5a623, -1.4], [0x8bc34a, -.45], [0xd62828, .5], [0xf9d648, 1.4]] as [number, number][]) {
-        const f = new THREE.Mesh(new THREE.SphereGeometry(.24, 8, 6), material(c)); f.position.set(x, 2.22, -.95); marketX.add(f);
+        const f = new THREE.Mesh(new THREE.SphereGeometry(.24, 8, 6), material(c)); f.position.set(x, 2.22, -1.95); marketX.add(f);
       }
     }
-    if (lv >= 3) {   // سجادة + فوانيس + حواف ذهبية
+    if (lv === 3) {   // سجادة + فوانيس + حواف ذهبية
       marketX.add(box(4.6, .03, .85, 0x8b1e2d, 0, .02, .95));
       marketX.add(box(5.4, .1, .1, gold, 0, 2.97, 1.02));
       marketX.add(box(5.4, .1, .1, gold, 0, 3.12, -1.22));
@@ -675,6 +830,10 @@ export function createWorld(scene: THREE.Scene) {
         const L = new THREE.Mesh(new THREE.SphereGeometry(.17, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffe9a0 })); L.position.set(x, 2.55, .98); marketX.add(L);
       }
     }
+    Object.assign(EXT.market, lv >= 4 ? { minX: -7.6, maxX: 7.6, minZ: -4.2, maxZ: 4.2 } : { minX: -2.8, maxX: 2.8, minZ: -2.2, maxZ: 1.4 });
+    if (lv >= 4 && prevLv !== lv) { const c = clampTarget('market', anchors.market.x, anchors.market.z); setPosition('market', c.x, c.z); }
+    if (workersLv !== lv) buildWorkers(lv);
+    refreshGrass();
   };
   setMarket(0);
 
@@ -718,6 +877,7 @@ export function createWorld(scene: THREE.Scene) {
       gateOpen += ((gd < 9 ? 1 : 0) - gateOpen) * Math.min(1, dt * 3);
       leaves[0].rotation.y = -gateOpen * 1.7; leaves[1].rotation.y = gateOpen * 1.7;
       stepParkers(dt);
+      tickWorkers(dt, x, z);
       // حركة السيارات بالشارع
       for (const t of traffic) {
         t.g.position.x += t.dir * t.v * dt;
@@ -746,9 +906,9 @@ export function createWorld(scene: THREE.Scene) {
     get houseBuilt() { return houseLevel >= 1; },
     setHouseLevel,
     houseGroup: house,
-    /** تطوير السوق / البوابة / الحائط (0..3) */
+    /** تطوير السوق (0..4) / البوابة / الحائط (0..3) */
     setEstate(kind: 'market' | 'gate' | 'wall', lv: number) {
-      const v = Math.max(0, Math.min(3, Math.floor(lv) || 0));
+      const v = Math.max(0, Math.min(kind === 'market' ? 4 : 3, Math.floor(lv) || 0));
       if (kind === 'market') setMarket(v); else if (kind === 'gate') setGate(v); else setWall(v);
     },
     /** اسم السوق على اللوحة */

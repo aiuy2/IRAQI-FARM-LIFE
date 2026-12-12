@@ -239,10 +239,11 @@ export const ESTATE_KINDS: EstateKind[] = ['market', 'gate', 'wall', 'lights'];
 export interface EstateTier { name: string; cost: number; desc: string }
 export const ESTATE: Record<EstateKind, { icon: string; name: string; bg: string; tiers: EstateTier[] }> = {
   market: { icon: '🏪', name: 'تطوير السوق', bg: '#b5651d', tiers: [
-    { name: 'سوق عادي', cost: 0, desc: 'الخيمة المخططة الأصلية' },
-    { name: 'سوق بلوحة', cost: 150000, desc: 'لوحة «سوق المزارع» + بيع أغلى 10%' },
-    { name: 'سوق كبير', cost: 400000, desc: 'براميل ورف إضافي + بيع أغلى 20%' },
-    { name: 'سوق ملكي', cost: 900000, desc: 'سجادة وفوانيس وحواف ذهبية + بيع أغلى 35%' }
+    { name: 'سوق عادي', cost: 0, desc: 'الخيمة المخططة الأصلية + عامل بيع واحد' },
+    { name: 'سوق بلوحة', cost: 150000, desc: 'لوحة «سوق المزارع» + عاملان + بيع أغلى 10%' },
+    { name: 'سوق كبير', cost: 400000, desc: 'براميل ورف إضافي + 3 عمال + بيع أغلى 20%' },
+    { name: 'سوق ملكي', cost: 900000, desc: 'سجادة وفوانيس وحواف ذهبية + 4 عمال + بيع أغلى 35%' },
+    { name: 'سوق السلطان الكبير', cost: 2500000, desc: 'قصر سوق ضخم وعالي بقبة وأعمدة ولوحة كبيرة + 5 عمال يبيعون وينادون + بيع أغلى 50%' }
   ] },
   gate: { icon: '🚪', name: 'تطوير باب المزرعة', bg: '#6b4a2b', tiers: [
     { name: 'بوابة عادية', cost: 0, desc: 'البوابة الخشبية الأصلية' },
@@ -263,7 +264,7 @@ export const ESTATE: Record<EstateKind, { icon: string; name: string; bg: string
     { name: 'إنارة ساطعة جداً', cost: 600000, desc: 'أقوى إضاءة بالمزرعة بالليل' }
   ] }
 };
-export const MARKET_BONUS = [0, 0.1, 0.2, 0.35];   // زيادة سعر البيع حسب مستوى السوق
+export const MARKET_BONUS = [0, 0.1, 0.2, 0.35, 0.5];   // زيادة سعر البيع حسب مستوى السوق
 
 
 // ألبومات التلفزيون (قائمة التلفزيون داخل البيت). لإضافة ألبوم: ارفع الفيديو بمجلد public وأضف سطر هنا

@@ -62,7 +62,7 @@ const state = {
   time: saved.time ?? 0.3,
   day: saved.day ?? 1,
   selected: 'tomato' as CropType,
-  estate: Object.fromEntries(ESTATE_KINDS.map(k => [k, clampLv(saved.estate?.[k], 3)])) as Record<EstateKind, number>,   // تطوير السوق/البوابة/الحائط/الإضاءة
+  estate: Object.fromEntries(ESTATE_KINDS.map(k => [k, clampLv(saved.estate?.[k], ESTATE[k].tiers.length - 1)])) as Record<EstateKind, number>,   // تطوير السوق/البوابة/الحائط/الإضاءة
   paverSel: null as string | null,   // آخر رصيف اشتراه اللاعب (زر «قطعة ثانية»)
   inventory: { ...Object.fromEntries(CROP_ORDER.map(t => [t, 0])), ...Object.fromEntries(Object.entries(saved.inventory ?? {}).filter(([k, v]) => CROPS[k] && Number.isFinite(v))) } as Record<CropType, number>
 };
@@ -230,7 +230,7 @@ const estateShop = (kind: EstateKind) => ({
   rows: (): ShopRow[] => ESTATE[kind].tiers.map((t, lv) => {
     const cur = state.estate[kind];
     return {
-      id: `${kind}:${lv}`, name: `${lv}. ${t.name}`, emoji: ESTATE[kind].icon, bg: ESTATE[kind].bg, price: t.cost, desc: t.desc,
+      id: `${kind}:${lv}`, name: `${lv + 1}. ${t.name}`, emoji: ESTATE[kind].icon, bg: ESTATE[kind].bg, price: t.cost, desc: t.desc,
       status: lv === cur ? 'current' : lv < cur ? 'owned' : lv === cur + 1 ? 'available' : 'locked'
     } as ShopRow;
   }),
