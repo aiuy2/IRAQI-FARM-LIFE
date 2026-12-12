@@ -760,6 +760,7 @@ function animate() {
     tgtY + Math.sin(pitch) * R,
     player.position.z + Math.cos(cameraAngle) * Math.cos(pitch) * R);
   camera.lookAt(player.position.x, 1.2, player.position.z);
+  camera.updateMatrixWorld(); world.tvPlace(camera);   // قائمة التلفزيون فوق التلفزيون
 
   // الوقت والإضاءة
   state.time += dt / DAY_SECONDS;

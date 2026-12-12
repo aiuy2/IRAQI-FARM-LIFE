@@ -533,7 +533,7 @@ export function createWorld(scene: THREE.Scene) {
   const tvBuildPanel = () => {
     const d = document.createElement('div');
     // شريط صغير بصف واحد: ما يغطي الشخصية ولا الشاشة
-    d.style.cssText = 'position:fixed;left:50%;bottom:196px;transform:translateX(-50%);z-index:40;display:none;align-items:center;gap:6px;max-width:calc(100vw - 20px);padding:5px 8px;border-radius:999px;background:rgba(0,0,0,.6);border:1px solid rgba(255,255,255,.25);color:#fff;font:700 13px system-ui,sans-serif;direction:rtl;white-space:nowrap;backdrop-filter:blur(4px);';
+    d.style.cssText = 'position:fixed;left:50%;top:40%;transform:translate(-50%,-100%);z-index:40;display:none;pointer-events:auto;align-items:center;gap:6px;max-width:calc(100vw - 20px);padding:5px 8px;border-radius:999px;background:rgba(0,0,0,.6);border:1px solid rgba(255,255,255,.25);color:#fff;font:700 13px system-ui,sans-serif;direction:rtl;white-space:nowrap;backdrop-filter:blur(4px);';
     const btn = 'padding:6px 12px;border-radius:999px;border:1px solid rgba(255,255,255,.3);background:rgba(255,255,255,.12);color:#fff;font:700 13px system-ui,sans-serif;touch-action:manipulation;flex:none;';
     d.innerHTML = '<span style="font-size:18px;flex:none">📺</span>' +
       '<button data-k="t" style="' + btn + '">▶ تشغيل</button>' +
@@ -550,6 +550,18 @@ export function createWorld(scene: THREE.Scene) {
     tvPanelOn = show;
     if (show && !tvPanel) tvBuildPanel();
     if (tvPanel) tvPanel.style.display = show ? 'flex' : 'none';
+  };
+  // القائمة تلتصق فوق التلفزيون: نحوّل نقطة فوق الهوائي من 3D إلى إحداثيات الشاشة كل فريم
+  const tvAnchorV = new THREE.Vector3();
+  const tvPlace = (cam: THREE.Camera) => {
+    if (!tvPanel || !tvPanelOn) return;
+    tvAnchorV.set(HOUSE_POS.x + 0.9, 1.95, HOUSE_POS.z - 2.4).project(cam);
+    if (tvAnchorV.z > 1) { tvPanel.style.visibility = 'hidden'; return; }   // التلفزيون خلف الكاميرا
+    tvPanel.style.visibility = 'visible';
+    const hw = tvPanel.offsetWidth / 2 + 6;
+    const sx = THREE.MathUtils.clamp((tvAnchorV.x * 0.5 + 0.5) * innerWidth, hw, Math.max(hw, innerWidth - hw));
+    const sy = Math.max(60, (-tvAnchorV.y * 0.5 + 0.5) * innerHeight);
+    tvPanel.style.left = sx + 'px'; tvPanel.style.top = sy + 'px';
   };
 
   // --- مدفأة حطب (صوبة حديد بمدخنة تطلع من السقف) + كومة حطب ---
@@ -699,6 +711,7 @@ export function createWorld(scene: THREE.Scene) {
     nearDoor(x: number, z: number) { return houseLevel >= 1 && Math.hypot(x - HOUSE_POS.x, z - HOUSE_POS.z - 3) < 2.6; },
     inside,
     /** حركة الباب وإخفاء السقف عند الدخول */
+    tvPlace,
     update(dt: number, x: number, z: number, sleeping = false) {
       // البوابة: تنفتح لما يقترب اللاعب، وتنسد لما يبتعد
       const gd = Math.hypot(x, z - GATE_Z);
@@ -718,7 +731,8 @@ export function createWorld(scene: THREE.Scene) {
       playerInside = inHouse;
       roofMesh.visible = !inHouse;
       if (inHouse !== tvInside) { tvInside = inHouse; if (!inHouse) tvTurn(false); }   // يطلع اللاعب: التلفزيون ينطفي (ويدخل وهو مطفي)
-      tvShowPanel(inHouse && Math.hypot(x - (HOUSE_POS.x + 0.78), z - (HOUSE_POS.z - 2.065)) < 2.2);   // قائمة التلفزيون بس يوصل يمه
+      const tvDist = Math.hypot(x - (HOUSE_POS.x + 0.78), z - (HOUSE_POS.z - 2.065));
+      tvShowPanel(inHouse && tvDist < (tvPanelOn ? 1.9 : 1.5));   // تطلع القائمة بس يوصل قدام التلفزيون (وما تختفي بسرعة إذا تحرك شوي)
       if (inHouse) {   // شاشة التلفزيون ونار المدفأة تتحرك فقط لما اللاعب داخل الغرفة
         if (tvPower && !tvLive) { tvClock += dt; if (tvClock > 0.1) { tvClock = 0; drawTv(0.1); } }   // التشويش فقط إذا الفيديو مو شغال
         fireClock += dt;
