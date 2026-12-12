@@ -779,6 +779,8 @@ export function createWorld(scene: THREE.Scene) {
     },
     /** هل النقطة فوق رصيف؟ */
     onPaver(x: number, z: number) { return onPaver(x, z); },
+    /** هل النقطة فوق الممر الترابي الرئيسي؟ (عرضه 5م، مع هامش صغير لقاعدة النبتة) */
+    onTrack(x: number, z: number) { return Math.abs(x) < 2.8 && Math.abs(z) <= 45.5; },
     /** تحديث خلايا الأرصفة حتى يختفي العشب من فوقها */
     setPaverCells(cells: [number, number][]) {
       paverCells = new Set(cells.map(([x, z]) => cellKey(x, z)));
