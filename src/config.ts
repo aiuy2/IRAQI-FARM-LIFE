@@ -270,3 +270,22 @@ export const MARKET_BONUS = [0, 0.1, 0.2, 0.35];   // زيادة سعر البي
 export const TV_ALBUMS: { name: string; file: string }[] = [
   { name: '🎬 الألبوم 1', file: 'tv.mp4' }
 ];
+
+// ---------- أدوات الزراعة: كل أداة تشتريها مرة وحدة ويشتغل تأثيرها فوراً ----------
+// المضخة والتنقيط مو هنا: موجودات بصفحة «المضخة والماي» بالمتجر
+export interface ToolDef { id: string; name: string; emoji: string; bg: string; price: number; desc: string }
+export const TOOL_DEFS: ToolDef[] = [
+  { id: 'bucket',     name: 'الدلو',         emoji: '🪣', bg: '#5c8fb8', price: 3000,  desc: 'يوسّع مدى الري +2 متر (تسقي نباتات أبعد)' },
+  { id: 'gloves',     name: 'القفازات',      emoji: '🧤', bg: '#a0522d', price: 4000,  desc: 'قطف أنظف: المحصول +10%' },
+  { id: 'hoe',        name: 'المسحاة',       emoji: '⛏️', bg: '#8d6e3f', price: 5000,  desc: 'تقليب التربة: النمو أسرع 10%' },
+  { id: 'axe',        name: 'الفأس',         emoji: '🪓', bg: '#7b5b3a', price: 6000,  desc: 'عند حذف نبتة أو تبديلها يرجع لك 75% من سعرها بدل 50%' },
+  { id: 'hose',       name: 'خرطوم الماء',   emoji: '💧', bg: '#3b8ed0', price: 7000,  desc: 'يوسّع مدى الري +3 متر' },
+  { id: 'sickle',     name: 'المنجل',        emoji: '🌾', bg: '#c9a227', price: 8000,  desc: 'يوسّع مدى الحصاد +2 متر' },
+  { id: 'fertilizer', name: 'السماد',        emoji: '🧪', bg: '#7a9a3a', price: 9000,  desc: 'تربة أقوى: المحصول +15%' },
+  { id: 'shears',     name: 'مقص التقليم',   emoji: '✂️', bg: '#b5651d', price: 10000, desc: 'ثمر النخيل والحمضيات يرجع أسرع 30%' },
+  { id: 'sprinkler',  name: 'الرشاش',        emoji: '🚿', bg: '#4aa3c7', price: 12000, desc: 'الري يصرف ماء أقل 25% من الخزان' },
+  { id: 'basket',     name: 'سلة الحصاد',    emoji: '🧺', bg: '#c98b3a', price: 14000, desc: 'محصول مرتب: سعر البيع بالسوق +10%' },
+  { id: 'cart',       name: 'عربة نقل',      emoji: '🛒', bg: '#6d6d6d', price: 15000, desc: 'تبيع المحصول من مسافة أبعد (20 متر عن السوق بدل 9)' },
+  { id: 'tractor',    name: 'الجرار',        emoji: '🚜', bg: '#388e3c', price: 60000, desc: 'حراثة الأرض: النمو أسرع 20% (يجتمع مع المسحاة)' }
+];
+export const TOOL_BY_ID: Record<string, ToolDef> = Object.fromEntries(TOOL_DEFS.map(t => [t.id, t]));

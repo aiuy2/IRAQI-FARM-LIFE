@@ -19,6 +19,7 @@ export type SaveData = {
   pumpLevel?: number;      // مستوى المضخة (0..2)
   dripOwned?: boolean;     // اشترى منظومة التنقيط
   dripOn?: boolean;        // التنقيط التلقائي شغّال
+  tools?: string[];        // أدوات الزراعة المشتراة
   weather?: { mode: string; cur: string; snow: number };   // الطقس وتراكم الثلج
   time?: number;           // 0..1 من اليوم
   day?: number;

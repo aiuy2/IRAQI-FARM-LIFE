@@ -122,6 +122,8 @@ export class FarmSystems {
   constructor(private scene: THREE.Scene, private world: World) { scene.add(this.pipes); }
 
   setDrip(on: boolean) { this.dripOn = on; }
+  /** معاملات الأدوات: سرعة النمو، وسرعة رجوع ثمر النخيل والحمضيات (1 = بدون أداة) */
+  mods = { growth: 1, treeRegrow: 1 };
   get palmCount() { return this.crops.reduce((n, c) => n + (isPalm(c.type) ? 1 : 0), 0); }
 
   /** ري بالتنقيط: كل النخيل المربوطة بالخط تاخذ ماء من الخزان ببطء. يرجع اللترات المستهلكة */
@@ -380,9 +382,9 @@ export class FarmSystems {
       c.water = Math.max(0, c.water - def.thirst * dt);
       if (c.water > 0.02) {
         if (c.growth < 1) {
-          c.growth = Math.min(1, c.growth + dt / def.growSeconds);
+          c.growth = Math.min(1, c.growth + dt * this.mods.growth / def.growSeconds);
           if (c.growth >= 1 && c.harvests === 0) c.fruit = 1;   // أول نضج
-        } else if (c.fruit < 1) c.fruit = Math.min(1, c.fruit + dt / def.fruitSeconds);  // الثمر يرجع والنبات بحجمه
+        } else if (c.fruit < 1) c.fruit = Math.min(1, c.fruit + dt * (isPalm(c.type) || def.kind === 'citrus' ? this.mods.treeRegrow : 1) / def.fruitSeconds);  // الثمر يرجع والنبات بحجمه
       }
       this.refresh(c, false);
     }

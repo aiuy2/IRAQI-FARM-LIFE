@@ -126,31 +126,16 @@ function card(it: Item, onPick: (name: string) => void, picked = false): HTMLEle
   return el;
 }
 
-// ---------- أدوات الزراعة ----------
-// [الاسم, الإيموجي, لون الخلفية, وصف قصير]
-const TOOLS: [string, string, string, string][] = [
-  ['المسحاة', '⛏️', '#8d6e3f', 'لحفر وتقليب التربة'],
-  ['الفأس', '🪓', '#7b5b3a', 'لتكسير الأرض وقطع الجذور'],
-  ['المنجل', '🌾', '#c9a227', 'لحصاد الحشائش والمحاصيل'],
-  ['مقص التقليم', '✂️', '#b5651d', 'لتقليم الأشجار والورود'],
-  ['الدلو', '🪣', '#5c8fb8', 'لنقل الماء والسماد'],
-  ['خرطوم الماء', '💧', '#3b8ed0', 'للري اليدوي'],
-  ['الرشاش', '🚿', '#4aa3c7', 'لرش الماء على الزرع'],
-  ['منظومة التنقيط', '💦', '#2f7fa8', 'ري موفر للماء'],
-  ['المضخة', '🔌', '#5d6d7e', 'لسحب الماء من البئر'],
-  ['السماد', '🧪', '#7a9a3a', 'لتقوية التربة والنبات'],
-  ['القفازات', '🧤', '#a0522d', 'لحماية اليدين'],
-  ['سلة الحصاد', '🧺', '#c98b3a', 'لجمع المحصول'],
-  ['عربة نقل', '🛒', '#6d6d6d', 'لنقل الأغراض والمحصول'],
-  ['الجرار', '🚜', '#388e3c', 'لحراثة الأرض الكبيرة']
-];
+// ---------- أدوات الزراعة: القائمة تجي من main.ts (ToolShop) بسعر وتأثير لكل أداة ----------
 
 /** صف منتج بقسم المضخة والماي */
 export interface ShopRow {
   id: string; name: string; emoji: string; bg: string; desc: string; price: number;
   status: 'current' | 'owned' | 'available' | 'locked';
   label?: string;
+  btn?: string;   // زر فعّال حتى لو مملوك (مثل تشغيل/إيقاف التنقيط)
 }
+export interface ToolShop { money(): number; rows(): ShopRow[]; buy(id: string): void }
 export interface TankStyle { color: number | null }
 export interface WaterShop {
   money(): number; rows(): ShopRow[]; buy(id: string): void;
@@ -169,7 +154,7 @@ const TANK_COLORS: [string, number][] = [
   ['كحلي', 0x14284b], ['بنفسجي', 0x6a1b9a], ['لافندر', 0xb39ddb], ['بني', 0x6d4c41], ['بيج', 0xd7c4a3], ['خوخي', 0xffab91],
   ['أبيض', 0xf2f2f2], ['فضي', 0xb0b7bd], ['رمادي', 0x757575], ['أسود', 0x1c1c1c]
 ];
-export function initStore(onPick: (name: string) => void = () => {}, shop?: WaterShop, getSelected: () => string = () => '', houses?: Pick<WaterShop, 'money' | 'rows' | 'buy'>, pavers?: PaverShop,
+export function initStore(onPick: (name: string) => void = () => {}, shop?: WaterShop, getSelected: () => string = () => '', houses?: Pick<WaterShop, 'money' | 'rows' | 'buy'>, pavers?: PaverShop, tools?: ToolShop,
   estate?: Record<string, { icon: string; name: string; shop: Pick<WaterShop, 'money' | 'rows' | 'buy'>; rename?: { get(): string; set(n: string): void } }>) {
   const panel = document.querySelector<HTMLElement>('#store')!;
   const $p = (s: string) => panel.querySelector<HTMLElement>(s)!;
@@ -217,25 +202,32 @@ export function initStore(onPick: (name: string) => void = () => {}, shop?: Wate
   };
 
   const renderTools = () => {
+    if (!tools) return;
+    $p('.store-toolmoney').textContent = `💰 رصيدك: ${fmt(tools.money())} د.ع`;
     const list = $p('.store-toollist');
+    const top = list.scrollTop;
     list.replaceChildren();
-    TOOLS.forEach(([name, emoji, bg, desc]) => {
-      const row = document.createElement('button');
-      row.className = 'store-tool';
+    tools.rows().forEach(r => {
+      const row = document.createElement('div');
+      row.className = 'store-tool' + (r.status === 'owned' ? ' current' : '');
       const th = document.createElement('span');
       th.className = 'store-thumb';
-      th.style.background = `radial-gradient(circle at 35% 30%, #ffffff55, ${bg})`;
-      const em = document.createElement('i'); em.textContent = emoji; th.appendChild(em);
+      th.style.background = `radial-gradient(circle at 35% 30%, #ffffff55, ${r.bg})`;
+      const em = document.createElement('i'); em.textContent = r.emoji; th.appendChild(em);
       const tx = document.createElement('span');
       tx.className = 'store-tooltext';
-      const n = document.createElement('b'); n.textContent = name;
-      const d = document.createElement('small'); d.textContent = desc;
+      const n = document.createElement('b'); n.textContent = r.name;
+      const d = document.createElement('small'); d.textContent = r.desc;
       tx.append(n, d);
-      row.append(th, tx);
-      row.addEventListener('click', () => onPick(name));
+      if (r.status === 'available') { const pr = document.createElement('small'); pr.className = 'store-price'; pr.textContent = `${fmt(r.price)} د.ع`; tx.appendChild(pr); }
+      const btn = document.createElement('button');
+      btn.className = 'store-buy';
+      if (r.status === 'available') { btn.textContent = 'شراء'; btn.addEventListener('click', () => { tools.buy(r.id); renderTools(); }); }
+      else { btn.textContent = '✅ مملوكة'; btn.disabled = true; }
+      row.append(th, tx, btn);
       list.appendChild(row);
     });
-    list.scrollTop = 0;
+    list.scrollTop = top;
   };
 
   const fmt = (n: number) => Math.round(n).toLocaleString('en-US');
@@ -258,11 +250,11 @@ export function initStore(onPick: (name: string) => void = () => {}, shop?: Wate
       const d = document.createElement('small'); d.textContent = r.desc;
       const pr = document.createElement('small'); pr.className = 'store-price';
       pr.textContent = r.price ? `${fmt(r.price)} د.ع` : 'مجاني';
-      tx.append(n, d, pr);
+      if (r.btn) tx.append(n, d); else tx.append(n, d, pr);   // صف التشغيل/الإيقاف ما يحتاج سعر
       const btn = document.createElement('button');
       btn.className = 'store-buy';
-      if (r.status === 'available') {
-        btn.textContent = 'شراء';
+      if (r.status === 'available' || r.btn) {
+        btn.textContent = r.btn ?? 'شراء';
         btn.addEventListener('click', () => { src.buy(r.id); renderWater(src); });
       } else {
         btn.textContent = r.label ?? (r.status === 'current' ? '✅ الحالي' : r.status === 'locked' ? '🔒' : 'مملوك');

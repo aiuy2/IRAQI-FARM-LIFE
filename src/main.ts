@@ -6,11 +6,11 @@ import { loadGame, saveGame, type SaveData } from './systems/save';
 import { FarmSystems, type Crop } from './systems/farm';
 import { HouseUpgrade } from './systems/houseUpgrade';
 import { Lamps } from './systems/lamps';
-import { initStore, type ShopRow, type PaverShop } from './store';
+import { initStore, type ShopRow, type PaverShop, type ToolShop } from './store';
 import { Pavers, PAVERS, PAVER_BY_ID, PAVER_REFUND, paverThumb, PAVER_LIMIT, type PaverItem, type PaverResult } from './systems/pavers';
 import { Atmosphere, QUALITY_NAMES, QUALITY_ORDER, getQuality, setQuality } from './systems/weather';
 import {
-  CROPS, CROP_ORDER, CROP_BY_NAME, REFUND_RATE, type CropType, START_MONEY, TANK_TIERS, PUMP_TIERS,
+  CROPS, CROP_ORDER, CROP_BY_NAME, REFUND_RATE, TOOL_DEFS, TOOL_BY_ID, type CropType, START_MONEY, TANK_TIERS, PUMP_TIERS,
   PUMP_COST_PER_LITRE, DAY_SECONDS, HOUSE_NAMES, HOUSE_COSTS, HOUSE_HOURS, DRIP_COST, DRIP_TANK_FACTOR, ESTATE, ESTATE_KINDS, MARKET_BONUS, type EstateKind
 } from './config';
 
@@ -59,6 +59,7 @@ const state = {
   pumpOn: false,
   dripOwned: saved.dripOwned ?? false,
   dripOn: (saved.dripOwned ?? false) && (saved.dripOn ?? true),
+  tools: new Set<string>((saved.tools ?? []).filter(id => TOOL_BY_ID[id])),   // أدوات الزراعة المشتراة
   time: saved.time ?? 0.3,
   day: saved.day ?? 1,
   selected: 'tomato' as CropType,
@@ -81,6 +82,22 @@ world.setTankLevel(state.tankLevel);
 world.setTankFraction(state.tank / tankCap());
 world.setPumpOn(false);
 farm.setDrip(state.dripOn);
+// ---------- تأثير أدوات الزراعة (كل أداة تشتغل بمجرد شرائها) ----------
+const hasTool = (id: string) => state.tools.has(id);
+const tool = {
+  irrigateRadius: () => 5 + (hasTool('bucket') ? 2 : 0) + (hasTool('hose') ? 3 : 0),
+  waterFactor: () => hasTool('sprinkler') ? 0.75 : 1,
+  harvestRadius: () => 4 + (hasTool('sickle') ? 2 : 0),
+  yieldMult: () => 1 + (hasTool('fertilizer') ? 0.15 : 0) + (hasTool('gloves') ? 0.1 : 0),
+  sellRange: () => hasTool('cart') ? 20 : 9,
+  sellBonus: () => hasTool('basket') ? 0.1 : 0,
+  refundRate: () => hasTool('axe') ? 0.75 : REFUND_RATE
+};
+function applyTools() {
+  farm.mods.growth = 1 + (hasTool('hoe') ? 0.1 : 0) + (hasTool('tractor') ? 0.2 : 0);
+  farm.mods.treeRegrow = hasTool('shears') ? 1.3 : 1;
+}
+applyTools();
 const atm = new Atmosphere(scene, camera, renderer, hemi, sun, quality);
 atm.restore(saved.weather);
 const lamps = new Lamps(scene, quality);
@@ -151,9 +168,15 @@ const waterShop = {
       desc: `${fmt(p.lps)} لتر بالثانية`,
       price: p.cost, status: i === state.pumpLevel ? 'current' : i < state.pumpLevel ? 'owned' : 'available'
     }));
+    rows.push(state.dripOwned
+      ? { id: 'drip', name: 'منظومة التنقيط', emoji: '💦', bg: '#2f7fa8', price: 0, status: 'owned',
+          desc: state.dripOn ? 'شغّالة ✅ تسقي النخيل والورد تلقائياً' : 'متوقفة ⏸ اضغط لتشغيلها', btn: state.dripOn ? '⏸ إيقاف' : '▶ تشغيل' }
+      : { id: 'drip', name: 'منظومة التنقيط', emoji: '💦', bg: '#2f7fa8', price: DRIP_COST, status: 'available',
+          desc: `ري موفّر للماء: تسقي النخيل والورد تلقائياً وتصرف ${Math.round(DRIP_TANK_FACTOR * 100)}% بس من الماء` });
     return rows;
   },
   buy(id: string) {
+    if (id === 'drip') { actions.drip(); return; }
     const [kind, idx] = id.split(':'); const lv = Number(idx);
     if (kind === 'tank') {
       const t = TANK_TIERS[lv]; if (!t || lv <= state.tankLevel) return message('عندك خزان بهذا الحجم أو أكبر.');
@@ -166,6 +189,17 @@ const waterShop = {
     if (state.money < p.cost) return message(`${p.name} سعرها ${fmt(p.cost)} د.ع، رصيدك ما يكفي.`);
     state.money -= p.cost; state.pumpLevel = lv; save(false);
     message(`تم شراء ${p.name} ✅ (${fmt(p.lps)} لتر بالثانية).`);
+  }
+};
+// ---------- متجر أدوات الزراعة ----------
+const toolShop: ToolShop = {
+  money: () => state.money,
+  rows: (): ShopRow[] => TOOL_DEFS.map(t => ({ id: t.id, name: t.name, emoji: t.emoji, bg: t.bg, desc: t.desc, price: t.price, status: hasTool(t.id) ? 'owned' : 'available' })),
+  buy(id: string) {
+    const t = TOOL_BY_ID[id]; if (!t || hasTool(id)) return;
+    if (state.money < t.price) return message(`${t.name} سعرها ${fmt(t.price)} د.ع، رصيدك ما يكفي.`);
+    state.money -= t.price; state.tools.add(id); applyTools(); save(false);
+    message(`تم شراء ${t.name} ✅ ${t.desc}.`);
   }
 };
 // ---------- تطوير البيت (وقت حقيقي، يستمر حتى لو اللعبة مسدودة) ----------
@@ -322,7 +356,7 @@ const plantStore = initStore(name => {
   if (CROPS[id].decor) { plantCrop(id); return updateHud(); }   // الورد والزهور: تشتريها وتظهر قدامك مباشرة
   message(`اخترت ${CROPS[id].name} — سعر الشتلة ${fmt(CROPS[id].seedCost)} د.ع. وقف بالمكان اللي تريده واضغط «زراعة».`);
   updateHud();
-}, waterShop, () => state.selected, houseShop, paverShop,
+}, waterShop, () => state.selected, houseShop, paverShop, toolShop,
   Object.fromEntries(ESTATE_KINDS.map(k => [k, {
     icon: ESTATE[k].icon, name: ESTATE[k].name, shop: estateShop(k),
     rename: k === 'market' ? { get: () => world.marketName, set: (n: string) => { world.setMarketName(n); save(false); message(`تم تغيير اسم السوق إلى «${world.marketName}» ✅`); } } : undefined
@@ -337,7 +371,7 @@ function collect(): SaveData {
     houseBuilt: world.houseBuilt, houseLevel: world.houseLevel, buildEndsAt, places: world.getPlaces(),
     crops: farm.serialize(), pavers: pavers.serialize(), inventory: state.inventory, pumpOn: state.pumpOn,
     tankLevel: state.tankLevel, pumpLevel: state.pumpLevel, tankColor: state.tankColor,
-    dripOwned: state.dripOwned, dripOn: state.dripOn, weather: atm.serialize(),
+    dripOwned: state.dripOwned, dripOn: state.dripOn, tools: [...state.tools], weather: atm.serialize(),
     time: state.time, day: state.day, estate: state.estate, marketName: world.marketName
   };
 }
@@ -485,24 +519,27 @@ const actions: Record<string, () => void> = {
   },
   irrigate() {
     if (state.tank < 1) return message('الخزان فارغ. شغّل المضخة أولاً.');
-    const r = farm.irrigate(player.position, 5, state.tank);
+    const wf = tool.waterFactor();   // الرشاش يوفّر ماء: النبات ياخذ الكمية كاملة والخزان ينقص أقل
+    const r = farm.irrigate(player.position, tool.irrigateRadius(), state.tank / wf);
     if (!r.count) return message('لا توجد نباتات عطشانة قريبة منك.');
-    state.tank -= r.litres; world.setTankFraction(state.tank / tankCap());
-    message(`تم ري ${r.count} نبات باستخدام ${fmt(r.litres)} لتر.`);
+    const spent = Math.round(r.litres * wf);
+    state.tank = Math.max(0, state.tank - spent); world.setTankFraction(state.tank / tankCap());
+    message(`تم ري ${r.count} نبات باستخدام ${fmt(spent)} لتر.`);
   },
   harvest() {
-    const got = farm.harvest(player.position, 4);
+    const got = farm.harvest(player.position, tool.harvestRadius());
     const parts: string[] = [];
-    for (const t of CROP_ORDER) { const n = got[t]; if (n) { state.inventory[t] += n; parts.push(`${n} ${CROPS[t].product}`); } }
+    const ym = tool.yieldMult();
+    for (const t of CROP_ORDER) { const raw = got[t]; if (raw) { const n = Math.max(raw, Math.round(raw * ym)); state.inventory[t] += n; parts.push(`${n} ${CROPS[t].product}`); } }
     message(parts.length ? `تم الحصاد: ${parts.join('، ')}.` : 'لا يوجد محصول ناضج قريب منك.');
   },
   sell() {
-    if (dist(MARKET_POS) > 9) return message('اذهب إلى السوق (الخيمة المخططة) لبيع المحاصيل.');
+    if (dist(MARKET_POS) > tool.sellRange()) return message('اذهب إلى السوق (الخيمة المخططة) لبيع المحاصيل.');
     let total = 0;
     for (const t of CROP_ORDER) { total += state.inventory[t] * CROPS[t].unitPrice; state.inventory[t] = 0; }
     if (!total) return message('لا توجد محاصيل للبيع. احصد أولاً.');
-    const bonus = MARKET_BONUS[state.estate.market] ?? 0; total = Math.round(total * (1 + bonus));
-    state.money += total; message(`تم بيع المحاصيل بمبلغ ${fmt(total)} د.ع.${bonus ? ` (زيادة السوق +${Math.round(bonus * 100)}%)` : ''}`);
+    const bonus = (MARKET_BONUS[state.estate.market] ?? 0) + tool.sellBonus(); total = Math.round(total * (1 + bonus));
+    state.money += total; message(`تم بيع المحاصيل بمبلغ ${fmt(total)} د.ع.${bonus ? ` (زيادة +${Math.round(bonus * 100)}%)` : ''}`);
   },
   build: startUpgrade,
   move() {
@@ -519,7 +556,7 @@ const actions: Record<string, () => void> = {
 const ray = new THREE.Raycaster();
 let editing: Crop | null = null;
 const pmDelete = $('#pmDelete');
-const refundOf = (type: CropType) => Math.round(CROPS[type].seedCost * REFUND_RATE);
+const refundOf = (type: CropType) => Math.round(CROPS[type].seedCost * tool.refundRate());
 function openPlantMenu(c: Crop) {
   editing = c;
   const def = CROPS[c.type];
