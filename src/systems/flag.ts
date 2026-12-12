@@ -66,7 +66,7 @@ function readImage(file: File): Promise<string> {
 
 // ---------- السارية ----------
 const POLE_H = 10;
-const FLAG_POS = new THREE.Vector3(12, 0, 43.4);   // جوّه المزرعة قرب البوابة
+const FLAG_POS = new THREE.Vector3(-12, 0, 43.4);   // جوّه المزرعة قرب البوابة (الجهة اليسار)
 
 export class FlagPole {
   readonly group = new THREE.Group();
