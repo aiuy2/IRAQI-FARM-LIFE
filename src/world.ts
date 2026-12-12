@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { HOUSE_COSTS, TV_ALBUMS } from './config';
+import { createTraffic } from './systems/traffic';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 export type PlaceKind = 'house' | 'well' | 'market';
@@ -502,7 +503,7 @@ export function createWorld(scene: THREE.Scene) {
   const LOT_X0 = 14, LOT_X1 = 46, LOT_Z0 = 47, LOT_Z1 = ROAD_Z - ROAD_W / 2;  // الكراج: بين الجدار والشارع
   walk(-200, 200, ROAD_Z + ROAD_W / 2 + 0.5);
   const nz = ROAD_Z - ROAD_W / 2 - 0.5;
-  walk(-200, -GATE_HALF, nz); walk(GATE_HALF, LOT_X0, nz); walk(LOT_X1, 200, nz);
+  walk(-200, -GATE_HALF, nz); walk(GATE_HALF, LOT_X0, nz); walk(LOT_X1 + 9, 200, nz);
   for (const s of [-1, 1]) {
     const edge = new THREE.Mesh(new THREE.PlaneGeometry(ROAD_LEN, 0.15), material(0xf1efe6));         // خط الحافة
     edge.rotation.x = -Math.PI / 2; edge.position.set(0, 0.012, ROAD_Z + s * (ROAD_W / 2 - 0.4)); scene.add(edge);
@@ -519,27 +520,6 @@ export function createWorld(scene: THREE.Scene) {
 
   const LANE_OFF = 3.0, WRAP = 190;
   // سيارات: مسار الذهاب (+x) على الجانب الأيمن، والإياب (-x) على الجهة الأخرى
-  const CAR_COLORS = [0xd9d9d9, 0x1d3f6e, 0xa32121, 0x2e2e2e, 0xe0c14a, 0x2f6b4f, 0x8a8f94];
-  function makeCar(color: number, truck: boolean) {
-    const car = new THREE.Group();
-    const L = truck ? 5.6 : 4.2;
-    car.add(box(L, 0.7, 1.8, color, 0, 0.7, 0));
-    if (truck) {
-      car.add(box(1.6, 1.3, 1.8, color, L / 2 - 0.9, 1.35, 0));
-      car.add(box(3.6, 1.4, 1.9, 0x9a7b4f, -0.8, 1.4, 0));
-    } else {
-      car.add(box(2.2, 0.65, 1.6, color, -0.2, 1.37, 0));
-      car.add(box(2.0, 0.45, 1.64, 0x8fb4c8, -0.2, 1.4, 0));
-    }
-    for (const wx of [-L / 2 + 0.85, L / 2 - 0.85]) for (const wz of [-0.9, 0.9]) {
-      const w = cyl(0.36, 0.36, 0.28, 0x111111, wx, 0.36, wz, 12); w.rotation.x = Math.PI / 2; car.add(w);
-    }
-    for (const hz of [-0.6, 0.6]) {
-      car.add(box(0.08, 0.18, 0.3, 0xfff6c8, L / 2, 0.8, hz));
-      car.add(box(0.08, 0.18, 0.3, 0xc22222, -L / 2, 0.8, hz));
-    }
-    return car;
-  }
   // ---------- كراج وقوف السيارات (زبائن السوق) ----------
   const lotW = LOT_X1 - LOT_X0, lotD = LOT_Z1 - LOT_Z0;
   const lot = new THREE.Mesh(new THREE.PlaneGeometry(lotW, lotD), material(0x4b4e52));
@@ -557,62 +537,9 @@ export function createWorld(scene: THREE.Scene) {
   scene.add(box(2.6, 0.9, 0.1, 0x1d4f8a, LOT_X1 - 1, 3.2, LOT_Z1 - 1.5));
   scene.add(box(1.6, 0.5, 0.12, 0xffffff, LOT_X1 - 1, 3.2, LOT_Z1 - 1.5));
 
-  // زبائن يدخلون الكراج ويوقفون ثم يطلعون
-  const NORTH = ROAD_Z - LANE_OFF;
-  type Parker = { g: THREE.Group; route: THREE.Vector3[]; i: number; state: 'in' | 'wait' | 'out' | 'idle'; t: number; bay: number; yaw: number };
-  const bayTaken = BAYS.map(() => false);
-  const parkers: Parker[] = [];
-  const V = (x: number, z: number) => new THREE.Vector3(x, 0, z);
-  const sendParker = (pk: Parker) => {
-    const free = BAYS.map((_, i) => i).filter(i => !bayTaken[i]);
-    if (!free.length) { pk.state = 'idle'; pk.t = 3; return; }
-    pk.bay = free[Math.floor(Math.random() * free.length)]; bayTaken[pk.bay] = true;
-    const bx = BAYS[pk.bay];
-    pk.route = [V(WRAP, NORTH), V(LOT_X1 + 6, NORTH), V(LOT_X1 + 1, LOT_Z1 - 2), V(bx + 5, 56.5), V(bx + 1.5, BAY_Z), V(bx, BAY_Z)];
-    pk.g.position.copy(pk.route[0]); pk.yaw = Math.PI; pk.g.rotation.y = Math.PI; pk.i = 1; pk.state = 'in';
-  };
-  const leaveRoute = (bx: number) => [V(bx - 2, 54.5), V(bx - 6, 58.5), V(LOT_X0 + 2, 59.5), V(LOT_X0 - 3, LOT_Z1 - 1.5), V(LOT_X0 - 8, NORTH), V(-WRAP, NORTH)];
-  for (let k = 0; k < 3; k++) {
-    const g = makeCar(CAR_COLORS[(k * 2 + 1) % CAR_COLORS.length], false); g.visible = false; scene.add(g);
-    const pk: Parker = { g, route: [], i: 0, state: 'idle', t: k * 6, bay: 0, yaw: Math.PI }; parkers.push(pk);
-  }
-  const stepParkers = (dt: number) => {
-    for (const pk of parkers) {
-      if (pk.state === 'idle') { pk.t -= dt; if (pk.t <= 0) { sendParker(pk); pk.g.visible = (pk.state as string) === 'in'; } continue; }
-      if (pk.state === 'wait') {
-        pk.t -= dt;
-        if (pk.t <= 0) { pk.route = [pk.g.position.clone(), ...leaveRoute(BAYS[pk.bay])]; pk.i = 1; pk.state = 'out'; bayTaken[pk.bay] = false; }
-        continue;
-      }
-      const tgt = pk.route[pk.i], pos = pk.g.position;
-      const dx = tgt.x - pos.x, dz = tgt.z - pos.z, d = Math.hypot(dx, dz);
-      const inLot = pos.x > LOT_X0 - 4 && pos.x < LOT_X1 + 4 && pos.z < NORTH - 3;
-      const sp = (inLot ? 4.5 : 10) * dt;
-      if (d <= sp) {
-        pos.copy(tgt); pk.i++;
-        if (pk.i >= pk.route.length) {
-          if (pk.state === 'in') { pk.state = 'wait'; pk.t = 8 + Math.random() * 8; }
-          else { pk.state = 'idle'; pk.t = 4 + Math.random() * 8; pk.g.visible = false; }
-        }
-      } else {
-        pos.x += dx / d * sp; pos.z += dz / d * sp;
-        const want = Math.atan2(-dz, dx);
-        let diff = want - pk.yaw; diff = Math.atan2(Math.sin(diff), Math.cos(diff));
-        pk.yaw += diff * Math.min(1, dt * 4); pk.g.rotation.y = pk.yaw;
-      }
-    }
-  };
-
-  type Traffic = { g: THREE.Group; v: number; dir: number };
-  const traffic: Traffic[] = [];
   const LANE = LANE_OFF;
-  for (let i = 0; i < 12; i++) {
-    const dir = i % 2 ? -1 : 1;
-    const g = makeCar(CAR_COLORS[i % CAR_COLORS.length], i % 5 === 4);
-    g.position.set(-WRAP + (i * 31.7) % (2 * WRAP), 0, ROAD_Z + dir * LANE);
-    g.rotation.y = dir > 0 ? 0 : Math.PI;
-    scene.add(g); traffic.push({ g, v: 9 + (i * 3.7) % 7, dir });
-  }
+  // ---------- السيارات والفلكة والبقالة والناس (systems/traffic.ts) ----------
+  const traffic = createTraffic({ scene, ROAD_Z, ROAD_W, WRAP, LANE, LOT_X0, LOT_X1, LOT_Z1, BAYS, BAY_Z });
 
   // ---------- البئر والمضخة والخزان (مجموعة واحدة قابلة للنقل) ----------
   const wellG = new THREE.Group(); wellG.position.copy(WELL_POS); scene.add(wellG);
@@ -1283,13 +1210,8 @@ export function createWorld(scene: THREE.Scene) {
       const gd = Math.hypot(x, z - GATE_Z);
       gateOpen += ((gd < 9 ? 1 : 0) - gateOpen) * Math.min(1, dt * 3);
       leaves[0].rotation.y = -gateOpen * 1.7; leaves[1].rotation.y = gateOpen * 1.7;
-      stepParkers(dt);
+      traffic.update(dt, x, z);
       tickWorkers(dt, x, z);
-      // حركة السيارات بالشارع
-      for (const t of traffic) {
-        t.g.position.x += t.dir * t.v * dt;
-        if (t.g.position.x > WRAP) t.g.position.x = -WRAP; else if (t.g.position.x < -WRAP) t.g.position.x = WRAP;
-      }
       // الباب أوتوماتيكي: ينفتح عند الاقتراب منه، وينقفل لمن يدخل البيت أو يبتعد
       const dd = Math.hypot(x - HOUSE_POS.x, z - (HOUSE_POS.z + 3));
       doorOpen = houseLevel >= 1 && !sleeping && dd < 2.8 && z > HOUSE_POS.z + 1.4;
@@ -1336,6 +1258,7 @@ export function createWorld(scene: THREE.Scene) {
     },
     /** هل نقطة بالفضاء (مكان الكاميرا أو خط النظر) داخل جدار/سقف/عائق؟ */
     camBlocked(x: number, y: number, z: number, r: number) {
+      for (const b of traffic.blocks) if (y < b.h + .1 && x > b.x0 - r && x < b.x1 + r && z > b.z0 - r && z < b.z1 + r) return true;
       for (const o of obstacles) {
         if (o.kind === moving || (o.active && !o.active())) continue;
         if (y < (o.h ?? 3.4) + 0.1 && hit(o, x, z, r)) return true;
@@ -1354,6 +1277,7 @@ export function createWorld(scene: THREE.Scene) {
       refreshGrass();
     },
     isBlocked(x: number, z: number, r: number) {
+      for (const b of traffic.blocks) if (x > b.x0 - r && x < b.x1 + r && z > b.z0 - r && z < b.z1 + r) return true;
       for (const o of obstacles) {
         if (o.kind === moving || (o.active && !o.active())) continue;
         if (hit(o, x, z, r)) return true;
