@@ -76,6 +76,9 @@ export class FlagPole {
   private clothBase: Float32Array | null = null;
   private clothW = 3.6;
   private art: THREE.Mesh | null = null;
+  private artBase: Float32Array | null = null;
+  private artW = 1;
+  private artStart = 0;     // بداية القماش (نسبة من عرض الصورة) — قبلها السارية ثابتة
   private unlocked = false;
   private id = DEFAULT_FLAG;
   private yaw = 0;
@@ -103,7 +106,7 @@ export class FlagPole {
   private mat(map: THREE.Texture, opts: { alpha?: boolean } = {}) {
     return new THREE.MeshStandardMaterial({
       map, roughness: .85, metalness: 0, side: THREE.DoubleSide,
-      emissive: 0xffffff, emissiveMap: map, emissiveIntensity: .22,   // يبقى مقروء بالليل
+      emissive: 0xffffff, emissiveMap: map, emissiveIntensity: .14,   // يبقى مقروء بالليل (خفيف حتى تبين ظلال الطيّات)
       alphaTest: opts.alpha ? .4 : 0
     });
   }
@@ -113,7 +116,7 @@ export class FlagPole {
   }
   private clear() {
     for (const g of [this.holder]) for (const c of [...g.children]) { g.remove(c); c.traverse(o => { const m = o as THREE.Mesh; m.geometry?.dispose(); }); }
-    this.cloth = null; this.clothBase = null; this.art = null;
+    this.cloth = null; this.clothBase = null; this.art = null; this.artBase = null;
   }
   private gold() { return new THREE.MeshStandardMaterial({ color: 0xd4af37, roughness: .32, metalness: .5, emissive: 0x3a2a05, emissiveIntensity: .3 }); }
 
@@ -137,9 +140,12 @@ export class FlagPole {
       this.tex(artUrl(art.file), t => {
         if (my !== this.req) return;
         const h = art.h, w = h * art.aspect;
-        const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), this.mat(t, { alpha: true }));
+        const geo = new THREE.PlaneGeometry(w, h, 56, 72);   // شبكة كثيفة حتى تطلع الطيّات ناعمة
+        const m = new THREE.Mesh(geo, this.mat(t, { alpha: true }));
         m.position.set((.5 - art.pivot) * w, h / 2, 0);   // السارية داخل الصورة هي محور الدوران
         this.holder.add(m); this.art = m;
+        this.artBase = new Float32Array(geo.attributes.position.array as Float32Array);
+        this.artW = w; this.artStart = art.pivot + .03;   // القماش يبدأ بعد السارية مباشرة
       });
       return;
     }
@@ -177,25 +183,57 @@ export class FlagPole {
     this.clothBase = new Float32Array(geo.attributes.position.array as Float32Array);
   }
 
+  /**
+   * موجة قماش واقعية: ثابت عند السارية، والسعة تكبر باتجاه الطرف،
+   * مع هبّات ريح، وموجات صغيرة سريعة، وانكماش بالعرض، وارتخاء للأسفل.
+   * c = 0 عند السارية .. 1 طرف العلم، L = طول القماش، y = الارتفاع المحلي
+   */
+  private wave(c: number, L: number, y: number, T: number, out: number[]) {
+    if (c <= 0) { out[0] = out[1] = out[2] = 0; return; }
+    const ramp = Math.pow(c, 1.35);
+    const gust = .78 + .22 * Math.sin(T * .65) + .12 * Math.sin(T * 1.7 + 1.3) + .08 * Math.sin(T * 3.1 + 4);
+    const ph = c * L * 1.05 - T * 3.3;
+    const yy = y * .42;
+    const z = L * .105 * ramp * gust * (
+      Math.sin(ph + yy * 1.4) +
+      .38 * Math.sin(ph * 2.05 - T * 1.2 + yy * 2.6) +
+      .13 * Math.sin(c * L * 4.6 - T * 7.2 + yy * 5)
+    );
+    out[2] = z;
+    out[0] = -.2 * Math.abs(z) * ramp - .02 * L * ramp * (1 - gust * .6);   // انكماش من الطيّات + سحب الريح
+    out[1] = -.035 * L * ramp * ramp + .045 * L * ramp * Math.sin(ph * .8 + 1.1 + yy) * gust;  // ارتخاء + رفرفة
+  }
+
   /** تلويح العلم + تدويره نحو الكاميرا */
   update(dt: number, camX: number, camZ: number) {
     if (!this.unlocked) return;
     this.t += dt;
     const want = Math.atan2(camX - this.group.position.x, camZ - this.group.position.z);
     let d = want - this.yaw; d = Math.atan2(Math.sin(d), Math.cos(d));
-    this.yaw += d * Math.min(1, dt * 2.5); this.holder.rotation.y = this.yaw;
+    this.yaw += d * Math.min(1, dt * 2.5);
+    const T = this.t, o = [0, 0, 0];
+    // زاوية بسيطة عن الكاميرا حتى تبين الطيّات والعمق، ومعها تمايل خفيف مع الهواء
+    this.holder.rotation.y = this.yaw + .38 + .05 * Math.sin(T * .8);
     if (this.cloth && this.clothBase) {
-      const pos = this.cloth.geometry.attributes.position as THREE.BufferAttribute, b = this.clothBase, W = this.clothW, T = this.t;
+      const pos = this.cloth.geometry.attributes.position as THREE.BufferAttribute, b = this.clothBase, W = this.clothW;
       for (let i = 0; i < pos.count; i++) {
         const x = b[i * 3], y = b[i * 3 + 1], u = (x + W / 2) / W;   // 0 عند السارية .. 1 طرف العلم
-        const amp = .34 * u * u + .12 * u;
-        pos.setZ(i, amp * Math.sin(u * 7 - T * 3.4 + y * .9) + .06 * u * Math.sin(u * 15 - T * 6 + y * 2));
-        pos.setX(i, x - .05 * u * Math.abs(Math.sin(u * 7 - T * 3.4)));
-        pos.setY(i, y - .1 * u * u);
+        this.wave(u, W, y, T, o);
+        pos.setXYZ(i, x + o[0], y + o[1], o[2]);
       }
       pos.needsUpdate = true; this.cloth.geometry.computeVertexNormals();
     }
-    if (this.art) this.art.rotation.z = .004 * Math.sin(this.t * 1.6);   // اهتزاز خفيف
+    if (this.art && this.artBase) {
+      const pos = this.art.geometry.attributes.position as THREE.BufferAttribute, b = this.artBase, W = this.artW, s0 = this.artStart;
+      const L = W * (1 - s0);
+      for (let i = 0; i < pos.count; i++) {
+        const x = b[i * 3], y = b[i * 3 + 1], u = (x + W / 2) / W;
+        const c = THREE.MathUtils.clamp((u - s0) / (1 - s0), 0, 1);
+        this.wave(c, L, y, T, o);
+        pos.setXYZ(i, x + o[0], y + o[1], o[2]);
+      }
+      pos.needsUpdate = true; this.art.geometry.computeVertexNormals();
+    }
   }
 }
 
