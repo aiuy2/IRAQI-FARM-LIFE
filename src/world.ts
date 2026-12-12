@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { HOUSE_COSTS, TV_ALBUMS } from './config';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 export type PlaceKind = 'house' | 'well' | 'market';
 export const PLACE_KINDS: PlaceKind[] = ['house', 'well', 'market'];
@@ -34,6 +35,98 @@ export const PUMP_POS = new THREE.Vector3(-19.2, 0, -38.6);
 export const TANK_POS = new THREE.Vector3(-17, 0, -40);
 export const HOUSE_POS = new THREE.Vector3(-35, 0, -41.74);
 export const MARKET_POS = new THREE.Vector3(30, 0, 10);
+
+// ---------- بضاعة السوق: سلات بلاستيك واقعية + خضروات وحمضيات وتمر من المزرعة ----------
+export type FruitKind = 'tomato' | 'cucumber' | 'eggplant' | 'orange' | 'lemon' | 'mandarin' | 'grapefruit' | 'dates' | 'barhi' | 'lettuce' | 'cabbage' | 'pepper' | 'potato' | 'onion' | 'carrot';
+interface FruitDef { label: string; emoji: string; colors: number[]; geo: () => THREE.BufferGeometry; cx: number; cz: number; r: number; layers: number; lay?: boolean; rough: number }
+const sph = (rx: number, ry: number, rz: number, w = 8, h = 6) => () => { const g = new THREE.SphereGeometry(1, w, h); g.scale(rx, ry, rz); return g; };
+const ico = (r: number, sy: number) => () => { const g = new THREE.IcosahedronGeometry(r, 1); g.scale(1, sy, 1); return g; };
+const FRUIT: Record<FruitKind, FruitDef> = {
+  tomato:     { label: 'طماطم', emoji: '🍅', colors: [0xd62828, 0xc92a2a, 0xe03a2e, 0xb91f1f], geo: sph(.052, .045, .052), cx: .105, cz: .105, r: .045, layers: 3, rough: .35 },
+  cucumber:   { label: 'خيار', emoji: '🥒', colors: [0x3f7d2a, 0x4b8b32, 0x356b24], geo: () => { const g = new THREE.CylinderGeometry(.026, .024, .2, 7); g.rotateZ(Math.PI / 2); return g; }, cx: .2, cz: .06, r: .026, layers: 3, lay: true, rough: .45 },
+  eggplant:   { label: 'باذنجان', emoji: '🍆', colors: [0x4b1d5c, 0x3d1650, 0x5a2a6b], geo: sph(.11, .045, .045), cx: .16, cz: .1, r: .045, layers: 3, lay: true, rough: .3 },
+  orange:     { label: 'برتقال', emoji: '🍊', colors: [0xf5a623, 0xf08a24, 0xffa94d], geo: sph(.055, .055, .055), cx: .11, cz: .11, r: .055, layers: 3, rough: .6 },
+  lemon:      { label: 'ليمون', emoji: '🍋', colors: [0xf4d03f, 0xe8c52f, 0xf7dc5a], geo: sph(.062, .042, .042), cx: .1, cz: .085, r: .042, layers: 3, rough: .55 },
+  mandarin:   { label: 'يوسفي', emoji: '🍊', colors: [0xff9d3a, 0xff8c1a, 0xffb347], geo: sph(.047, .043, .047), cx: .095, cz: .095, r: .043, layers: 3, rough: .6 },
+  grapefruit: { label: 'كريب فروت', emoji: '🍊', colors: [0xf0b24a, 0xe8a03a, 0xef9c6a], geo: sph(.08, .075, .08), cx: .165, cz: .165, r: .075, layers: 2, rough: .6 },
+  dates:      { label: 'تمر خستاوي', emoji: '🌴', colors: [0x6b3a1e, 0x5a2f17, 0x7a4423, 0x4b2812], geo: sph(.036, .018, .018, 6, 4), cx: .08, cz: .06, r: .02, layers: 3, rough: .3 },
+  barhi:      { label: 'تمر برحي', emoji: '🌴', colors: [0xe0a82e, 0xd49a22, 0xecbc40], geo: sph(.036, .02, .02, 6, 4), cx: .08, cz: .06, r: .02, layers: 3, rough: .3 },
+  lettuce:    { label: 'خس', emoji: '🥬', colors: [0x7cb342, 0x8bc34a, 0x689f38], geo: ico(.09, .85), cx: .18, cz: .18, r: .07, layers: 2, rough: .8 },
+  cabbage:    { label: 'ملفوف', emoji: '🥬', colors: [0xb5d99c, 0xa5cf8a], geo: ico(.11, .9), cx: .22, cz: .22, r: .09, layers: 2, rough: .8 },
+  pepper:     { label: 'فلفل', emoji: '🫑', colors: [0xd32f2f, 0xf0b429, 0x4caf50, 0xd32f2f], geo: sph(.042, .055, .042), cx: .09, cz: .09, r: .05, layers: 3, rough: .3 },
+  potato:     { label: 'بطاطا', emoji: '🥔', colors: [0xc9a46a, 0xb8935a, 0xd2b078], geo: sph(.058, .045, .045), cx: .12, cz: .1, r: .045, layers: 3, rough: 1 },
+  onion:      { label: 'بصل', emoji: '🧅', colors: [0xd9a85b, 0xc8923f, 0xe0b872], geo: sph(.052, .045, .052), cx: .105, cz: .105, r: .045, layers: 3, rough: .7 },
+  carrot:     { label: 'جزر', emoji: '🥕', colors: [0xff8c1a, 0xf47c10], geo: () => { const g = new THREE.ConeGeometry(.024, .19, 6); g.rotateZ(-Math.PI / 2); return g; }, cx: .2, cz: .055, r: .024, layers: 3, lay: true, rough: .6 }
+};
+const crateMatCache = new Map<number, THREE.MeshStandardMaterial>();
+const crateMat = (hex: number) => {   // سلة بلاستيك بفتحات حقيقية (alphaTest)
+  let m = crateMatCache.get(hex); if (m) return m;
+  const c = document.createElement('canvas'); c.width = 128; c.height = 64; const g = c.getContext('2d')!;
+  g.fillStyle = '#' + hex.toString(16).padStart(6, '0'); g.fillRect(0, 0, 128, 64);
+  for (const y of [11, 39]) for (let i = 0; i < 6; i++) g.clearRect(9 + i * 19, y, 13, 14);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  m = new THREE.MeshStandardMaterial({ map: t, alphaTest: .5, side: THREE.DoubleSide, roughness: .42 });
+  crateMatCache.set(hex, m); return m;
+};
+const crateGeoCache = new Map<string, THREE.BufferGeometry>();
+const crateGeo = (w: number, h: number, d: number) => {
+  const key = `${w}|${h}|${d}`; let geo = crateGeoCache.get(key); if (geo) return geo;
+  const t = .022, walls: THREE.BufferGeometry[] = [], frame: THREE.BufferGeometry[] = [];
+  const bx = (arr: THREE.BufferGeometry[], sx: number, sy: number, sz: number, x: number, y: number, z: number) => { const b = new THREE.BoxGeometry(sx, sy, sz); b.translate(x, y, z); arr.push(b); };
+  bx(walls, w, t, d, 0, t / 2, 0);
+  bx(walls, w, h, t, 0, h / 2, d / 2 - t / 2); bx(walls, w, h, t, 0, h / 2, -d / 2 + t / 2);
+  bx(walls, t, h, d, w / 2 - t / 2, h / 2, 0); bx(walls, t, h, d, -w / 2 + t / 2, h / 2, 0);
+  bx(frame, w + .02, .03, .04, 0, h - .015, d / 2 + .005); bx(frame, w + .02, .03, .04, 0, h - .015, -d / 2 - .005);
+  bx(frame, .04, .03, d + .02, w / 2 + .005, h - .015, 0); bx(frame, .04, .03, d + .02, -w / 2 - .005, h - .015, 0);
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) bx(frame, .05, h, .05, sx * (w / 2 - .025), h / 2, sz * (d / 2 - .025));
+  for (const f of frame) { const uv = f.attributes.uv; for (let k = 0; k < uv.count; k++) uv.setXY(k, .01, .01); }   // الإطار والزوايا: جزء صلب بالخامة
+  geo = mergeGeometries([...walls, ...frame])!; crateGeoCache.set(key, geo); return geo;
+};
+const tagCache = new Map<FruitKind, THREE.CanvasTexture>();
+const tagTex = (k: FruitKind) => {
+  let t = tagCache.get(k); if (t) return t;
+  const c = document.createElement('canvas'); c.width = 256; c.height = 90; const g = c.getContext('2d')!;
+  g.fillStyle = '#f1e6c8'; g.fillRect(0, 0, 256, 90); g.strokeStyle = '#7a5a37'; g.lineWidth = 6; g.strokeRect(3, 3, 250, 84);
+  g.fillStyle = '#3a2410'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.direction = 'rtl'; g.font = 'bold 40px sans-serif';
+  g.fillText(`${FRUIT[k].emoji} ${FRUIT[k].label}`, 128, 48);
+  t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; tagCache.set(k, t); return t;
+};
+const CRATE_COLORS = [0x2e8b57, 0x2a6fb0, 0xc62828, 0xe6b422, 0x2b2b2b, 0xd9d9d9, 0xe67e22];
+function produceKit() {
+  const dummy = new THREE.Object3D();
+  const batch = new Map<FruitKind, { m: THREE.Matrix4; c: number }[]>();
+  let n = 0;
+  const crate = (parent: THREE.Object3D, o: { kind: FruitKind; x: number; y: number; z: number; w?: number; d?: number; h?: number; ry?: number; color?: number; tag?: boolean; layers?: number }) => {
+    const w = o.w ?? .95, d = o.d ?? .58, h = o.h ?? .27, ry = o.ry ?? 0, F = FRUIT[o.kind];
+    const grp = new THREE.Group(); grp.position.set(o.x, o.y, o.z); grp.rotation.y = ry;
+    grp.add(new THREE.Mesh(crateGeo(w, h, d), crateMat(o.color ?? CRATE_COLORS[n++ % CRATE_COLORS.length])));
+    if (o.tag) { const tg = new THREE.Mesh(new THREE.PlaneGeometry(.36, .126), new THREE.MeshStandardMaterial({ map: tagTex(o.kind), roughness: 1 })); tg.position.set(0, h * .5, d / 2 + .02); tg.rotation.x = -.08; grp.add(tg); }
+    parent.add(grp);
+    const iw = w - .07, id = d - .07, cols = Math.max(1, Math.floor(iw / F.cx)), rows = Math.max(1, Math.floor(id / F.cz)), list = batch.get(o.kind) ?? [];
+    const cs = Math.cos(ry), sn = Math.sin(ry), layers = Math.min(F.layers, o.layers ?? F.layers);
+    for (let L = 0; L < layers; L++) {
+      const cl = Math.max(1, cols - L), rw = Math.max(1, rows - L), ly = .03 + F.r + L * F.r * (F.lay ? 1.8 : 1.5);
+      for (let i = 0; i < cl; i++) for (let j = 0; j < rw; j++) {
+        const lx = (i - (cl - 1) / 2) * F.cx + (Math.random() - .5) * .02, lz = (j - (rw - 1) / 2) * F.cz + (Math.random() - .5) * .02;
+        dummy.position.set(o.x + lx * cs + lz * sn, o.y + ly, o.z - lx * sn + lz * cs);
+        dummy.rotation.set(0, ry + (F.lay ? (Math.random() - .5) * .5 : Math.random() * 6.28), 0);
+        dummy.scale.setScalar(.93 + Math.random() * .14); dummy.updateMatrix();
+        list.push({ m: dummy.matrix.clone(), c: F.colors[Math.floor(Math.random() * F.colors.length)] });
+      }
+    }
+    batch.set(o.kind, list);
+  };
+  const flush = (parent: THREE.Object3D) => {
+    for (const [k, list] of batch) {
+      const F = FRUIT[k], im = new THREE.InstancedMesh(F.geo(), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: F.rough }), list.length), col = new THREE.Color();
+      list.forEach((e, i) => { im.setMatrixAt(i, e.m); im.setColorAt(i, col.setHex(e.c)); });
+      im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true;
+      parent.add(im);
+    }
+    batch.clear();
+  };
+  return { crate, flush };
+}
 
 export function createWorld(scene: THREE.Scene) {
   const obstacles: Rect[] = [];
@@ -631,10 +724,11 @@ export function createWorld(scene: THREE.Scene) {
   tent.add(box(5, 1, 1.4, 0x7a5a37, 0, 0.5, 0));                     // طاولة
   for (const sx of [-2.4, 2.4]) tent.add(cyl(0.1, 0.1, 3, 0x5b3d22, sx, 1.5, -0.6, 8));
   for (let i = 0; i < 6; i++) tent.add(box(0.9, 0.12, 2.2, i % 2 ? 0xf2efe6 : 0xb83a2e, -2.2 + i * 0.88, 3.05, -0.1)); // مظلة مخططة
-  const crates: [number, number][] = [[0xd62828, -1.6], [0x2f6b2f, -0.5], [0x4b1d5c, 0.6], [0xb5651d, 1.7]];
-  for (const [c, x] of crates) {
-    tent.add(box(0.8, 0.35, 0.8, 0x8a6a40, x, 1.17, 0));
-    const f = new THREE.Mesh(new THREE.SphereGeometry(0.3, 8, 6), material(c)); f.position.set(x, 1.45, 0); f.scale.y = 0.6; tent.add(f);
+  { // سلات بلاستيك فوق الطاولة: طماطم · خيار · برتقال · تمر
+    const kit = produceKit();
+    ([['tomato', -1.9], ['cucumber', -.63], ['orange', .63], ['dates', 1.9]] as [FruitKind, number][]).forEach(([kind, x], i) =>
+      kit.crate(tent, { kind, x, y: 1, z: .1, w: .95, d: .55, h: .26, ry: (i % 2 ? .03 : -.03), tag: true }));
+    kit.flush(tent);
   }
   block('market', 0, 0, 2.7, 0.9, () => marketLv < 4, 3.1);
   block('market', 0, -0.9, 7.1, 2.9, () => marketLv >= 4, 6.6);   // سوق السلطان الكبير (المستوى 5)
@@ -913,25 +1007,28 @@ export function createWorld(scene: THREE.Scene) {
       add(cyl(.015, .015, .5, 0x24262a, x, 4.1, 3.6, 4));
       const L = new THREE.Mesh(new THREE.SphereGeometry(.2, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffe9a0 })); L.position.set(x, 3.7, 3.6); add(L);
     }
-    // طاولات البيع الخمس + بضاعة + مظلات مخططة
-    const goods = [0xd62828, 0x2f6b2f, 0x4b1d5c, 0xf5a623, 0x8bc34a, 0xf9d648, 0xb5651d];
+    // طاولات البيع الخمس + سلات البضاعة + مظلات مخططة
+    const kit = produceKit();
+    const COUNTERS: [FruitKind, FruitKind][] = [['tomato', 'cucumber'], ['orange', 'lemon'], ['dates', 'barhi'], ['eggplant', 'pepper'], ['lettuce', 'potato']];
     [-5.4, -2.7, 0, 2.7, 5.4].forEach((x, i) => {
       add(box(2.4, 1, 1, 0x7a5a37, x, .5, 1.5)); add(box(2.5, .08, 1.1, 0xa77b4a, x, 1.04, 1.5));
-      for (let j = 0; j < 4; j++) {
-        const f = new THREE.Mesh(new THREE.SphereGeometry(.2, 8, 6), material(goods[(i + j * 2) % goods.length]));
-        f.position.set(x - .85 + j * .57, 1.26, 1.55); f.scale.y = .75; add(f);
-      }
-      add(cyl(.3, .26, .3, 0x8a6a40, x + .9, 1.23, 1.15, 10));
+      COUNTERS[i].forEach((kind, j) => kit.crate(marketX, { kind, x: x + (j ? .62 : -.62), y: 1.08, z: 1.55, w: 1.0, d: .62, h: .28, ry: (j ? .04 : -.04) * (i % 2 ? -1 : 1), tag: true }));
       const aw = box(2.6, .06, 1.7, i % 2 ? 0xf2efe6 : 0xb83a2e, x, 3.3, 1.9); aw.rotation.x = .22; add(aw);
     });
-    // رفوف خلفية مليانة
+    // رفوف خلفية بسلات صغيرة
+    const SHELF: FruitKind[] = ['mandarin', 'grapefruit', 'cabbage', 'onion', 'carrot', 'lemon', 'orange', 'potato', 'pepper', 'tomato', 'lettuce', 'cucumber', 'eggplant', 'barhi', 'dates', 'mandarin', 'onion', 'cabbage'];
+    let sk = 0;
     for (const x of [-4.5, 0, 4.5]) for (const y of [1.2, 2.3]) {
       add(box(4, .08, .5, 0x7a5a37, x, y, -3.2));
-      for (let j = 0; j < 6; j++) {
-        const f = new THREE.Mesh(new THREE.SphereGeometry(.16, 8, 6), material(goods[(j + (x > 0 ? 3 : 0) + (y > 2 ? 1 : 0)) % goods.length]));
-        f.position.set(x - 1.5 + j * .6, y + .2, -3.2); add(f);
-      }
+      for (let j = 0; j < 3; j++) kit.crate(marketX, { kind: SHELF[sk++ % SHELF.length], x: x - 1.3 + j * 1.3, y: y + .04, z: -3.2, w: .95, d: .42, h: .2, layers: 2 });
     }
+    // أكوام سلات على الأرض عند الجدارين
+    (['grapefruit', 'cabbage', 'mandarin', 'onion'] as FruitKind[]).forEach((kind, k) => {
+      const sx = k < 2 ? -1 : 1, z = k % 2 ? -2.3 : -1.2;
+      kit.crate(marketX, { kind: 'potato', x: sx * 6.3, y: .08, z, w: 1.0, d: .62, h: .28, ry: sx * .5, layers: 2 });
+      kit.crate(marketX, { kind, x: sx * 6.3, y: .36, z, w: 1.0, d: .62, h: .28, ry: sx * .5 + .1, tag: false, layers: 2 });
+    });
+    kit.flush(marketX);
     for (const [x, z] of [[-6.4, 2.6], [-5.7, 3], [6.4, 2.6], [5.7, 3]] as [number, number][]) {   // براميل
       add(cyl(.34, .34, .9, 0x6b4a2b, x, .45, z, 12)); add(cyl(.35, .35, .06, 0x24262a, x, .6, z, 12));
     }
@@ -952,9 +1049,9 @@ export function createWorld(scene: THREE.Scene) {
     if (lv >= 2 && lv < 4) {   // براميل + رف إضافي (خلف العمال)
       for (const x of [-2.2, 2.2]) { marketX.add(cyl(.32, .32, .75, 0x6b4a2b, x, .38, .95, 12)); marketX.add(cyl(.33, .33, .06, 0x24262a, x, .55, .95, 12)); }
       marketX.add(box(4.4, .12, .5, 0x7a5a37, 0, 1.95, -1.95));
-      for (const [c, x] of [[0xf5a623, -1.4], [0x8bc34a, -.45], [0xd62828, .5], [0xf9d648, 1.4]] as [number, number][]) {
-        const f = new THREE.Mesh(new THREE.SphereGeometry(.24, 8, 6), material(c)); f.position.set(x, 2.22, -1.95); marketX.add(f);
-      }
+      const kit = produceKit();
+      (['eggplant', 'lemon', 'lettuce', 'pepper'] as FruitKind[]).forEach((kind, k) => kit.crate(marketX, { kind, x: -1.65 + k * 1.1, y: 2.01, z: -1.95, w: .95, d: .42, h: .2, layers: 2 }));
+      kit.flush(marketX);
     }
     if (lv === 3) {   // سجادة + فوانيس + حواف ذهبية
       marketX.add(box(4.6, .03, .85, 0x8b1e2d, 0, .02, .95));
