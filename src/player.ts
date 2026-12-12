@@ -14,6 +14,11 @@ function shemaghTexture() {
   return t;
 }
 
+/** مفتاح حركة: [الوقت 0..1، كتف x,y,z، كوع x، التفاف الجذع y، ميلان الجذع x، ميلان الأداة بالكف x] */
+export type PoseKey = [number, number, number, number, number, number, number, number];
+/** وضع حمل الأداة وانت تمشي: theta = ميلان الأداة المطلق (0 معلّقة للأعلى، ~2.3 مائلة للأمام والأسفل)، abd = إبعاد الذراع عن الجسم، swing = نسبة حركة الذراع بالمشي */
+export interface CarryPose { theta: number; abd: number; swing: number }
+
 export function createPlayer(scene: THREE.Scene) {
   const group = new THREE.Group();
   const mat = (color: number, roughness = 0.85) => new THREE.MeshStandardMaterial({ color, roughness });
@@ -90,6 +95,20 @@ export function createPlayer(scene: THREE.Scene) {
     return { hip, knee };
   };
   const armL = arm(-1), armR = arm(1), legL = leg(-1), legR = leg(1);
+  // الكف الرئيسية = اليمين الحقيقية للشخصية (x = -0.3)، والكف الثانية = الشمال. الأدوات تنربط بنقطة الكف
+  const handMain = new THREE.Group(), handOff = new THREE.Group();
+  handMain.position.set(0, -0.36, 0); armL.elbow.add(handMain);
+  handOff.position.set(0, -0.36, 0); armR.elbow.add(handOff);
+  let carryMain: CarryPose | null = null, carryOff: CarryPose | null = null;
+  let act: { keys: PoseKey[]; dur: number; t: number } | null = null;
+  let gripIK = false;   // لما تكون الأيدي ماسكة عربة: main.ts يستدعي holdWheel بعد animate
+  const smooth = (x: number) => x * x * (3 - 2 * x);
+  const sample = (keys: PoseKey[], t: number): number[] => {
+    let i = 0; while (i < keys.length - 2 && t > keys[i + 1][0]) i++;
+    const a = keys[i], b = keys[i + 1];
+    const k = smooth(THREE.MathUtils.clamp((t - a[0]) / Math.max(1e-4, b[0] - a[0]), 0, 1));
+    return a.map((v, j) => v + (b[j] - v) * k);
+  };
 
   // ظل دائري خفيف تحت القدمين
   const shadow = add(group, new THREE.CircleGeometry(0.4, 20),
@@ -128,7 +147,15 @@ export function createPlayer(scene: THREE.Scene) {
     new THREE.Vector3(0, 0, -1), new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 1, 0));
 
   return {
-    group, position, facing,
+    group, position, facing, torso, handMain, handOff,
+    /** تشغيل حركة استعمال أداة باليد الرئيسية (مفاتيح كتف/كوع/جذع/أداة) */
+    startAction(keys: PoseKey[], dur: number) { act = { keys, dur, t: 0 }; },
+    stopAction() { act = null; },
+    /** نسبة تقدّم الحركة 0..1 أو -1 إذا ماكو حركة */
+    get actionT() { return act ? act.t : -1; },
+    setCarry(main: CarryPose | null, off: CarryPose | null) { carryMain = main; carryOff = off; },
+    get gripIK() { return gripIK; }, set gripIK(v: boolean) { gripIK = v; },
+    armMainDefault() { return { sx: armL.shoulder.rotation.x, ex: armL.elbow.rotation.x }; },
     get sleeping() { return sleeping; },
     get seated() { return seated; },
     /** يجلس على مقعد الجرار (الرجلين للأمام والركبة مثنية) أو يقوم واقفاً */
@@ -204,6 +231,30 @@ export function createPlayer(scene: THREE.Scene) {
       armL.elbow.rotation.x = armR.elbow.rotation.x = -0.15 - 0.7 * blend * blend;
       torso.rotation.x = 0.12 * blend * blend;
       torso.position.y = Math.abs(c) * 0.045 * blend + Math.sin(idle * 2) * 0.006;
+      // ---- أدوات بالإيد: وضع الحمل ثم حركة الاستعمال فوقه ----
+      torso.rotation.y = 0;
+      armL.shoulder.rotation.y = armR.shoulder.rotation.y = 0;
+      armL.shoulder.rotation.z = -0.08; armR.shoulder.rotation.z = 0.08;
+      handMain.rotation.x = handOff.rotation.x = 0;
+      if (carryMain) {
+        armL.shoulder.rotation.x *= carryMain.swing; armL.shoulder.rotation.z = -(0.08 + carryMain.abd);
+        handMain.rotation.x = carryMain.theta - (armL.shoulder.rotation.x + armL.elbow.rotation.x);   // الأداة تثبت بميلها حتى لو الذراع تتحرك
+      }
+      if (carryOff) {
+        armR.shoulder.rotation.x *= carryOff.swing; armR.shoulder.rotation.z = 0.08 + carryOff.abd;
+        handOff.rotation.x = carryOff.theta - (armR.shoulder.rotation.x + armR.elbow.rotation.x);
+      }
+      if (act) {
+        act.t += dt / act.dur;
+        if (act.t >= 1) act = null;
+        else {
+          const v = sample(act.keys, act.t);   // [t, sx, sy, sz, ex, ty, tx, hx]
+          armL.shoulder.rotation.set(v[1], -v[2], -v[3]);   // الإشارات معكوسة لأنها ذراع اليمين الحقيقي (x سالب)
+          armL.elbow.rotation.x = v[4];
+          torso.rotation.y = -v[5]; torso.rotation.x += v[6];
+          handMain.rotation.x = v[7];
+        }
+      }
     }
   };
 }
