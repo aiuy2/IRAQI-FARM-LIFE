@@ -492,7 +492,7 @@ export function createTraffic(o: TrafficOpts) {
   // سيارات الشارع العابرة
   interface Slot { dir: 1 | -1; agent: Agent | null; t: number }
   const slots: Slot[] = [];
-  for (let i = 0; i < 12; i++) slots.push({ dir: i % 2 ? -1 : 1, agent: null, t: 0 });
+  for (let i = 0; i < 4; i++) slots.push({ dir: i % 2 ? -1 : 1, agent: null, t: 0 });
   const spawnTraffic = (sl: Slot, seedS?: number) => {
     const cv = sl.dir > 0 ? curveE : curveW;
     if (seedS === undefined && !startClear(sl.dir > 0 ? -WRAP : WRAP, ROAD_Z + sl.dir * LANE)) { sl.t = 1; return; }
@@ -504,7 +504,7 @@ export function createTraffic(o: TrafficOpts) {
   // ---------- الكراج ----------
   const bayTaken = BAYS.map(() => false);
   const parkers: Parker[] = [];
-  for (let i = 0; i < 4; i++) parkers.push({ car: null, agent: null, phase: 'idle', stage: 0, t: 2 + i * 5, bay: 0, occ: [], released: 0, wantDoor: false, innerL: V(0, 0), outL: V(0, 0) });
+  for (let i = 0; i < 2; i++) parkers.push({ car: null, agent: null, phase: 'idle', stage: 0, t: 4 + i * 14, bay: 0, occ: [], released: 0, wantDoor: false, innerL: V(0, 0), outL: V(0, 0) });
   const peds = () => { const r: Pers[] = []; for (const pk of parkers) for (const q of pk.occ) if (q.p.g.visible) r.push(q); return r; };
 
   const entryPts = (bx: number): V2[] => [[62, NORTH], [55, NORTH - .4], [51, NORTH - 2.6], [47.5, 60.8], [bx + 6, 58.0], [bx + 3.0, 54.4], [bx + 1.4, 51.9], [bx - .2, 51.25], [bx - 1.0, 51.2]];
@@ -517,7 +517,7 @@ export function createTraffic(o: TrafficOpts) {
     const free = BAYS.map((_, i) => i).filter(i => !bayTaken[i]);
     if (!free.length) { pk.t = 3; return; }
     const car = takeCar(true); if (!car) { pk.t = 3; return; }
-    const n = 1 + (rnd() < .4 ? 1 : 0) + (rnd() < .12 ? 1 : 0), ps: Person[] = [];
+    const n = 1 + (rnd() < .15 ? 1 : 0), ps: Person[] = [];
     for (let i = 0; i < n; i++) { const p = takePerson(); if (p) ps.push(p); }
     if (!ps.length) { car.busy = false; pk.t = 3; return; }
     if (!seed && !startClear(WRAP, NORTH)) { car.busy = false; ps.forEach(p => p.busy = false); pk.t = 1.5; return; }
@@ -533,7 +533,7 @@ export function createTraffic(o: TrafficOpts) {
   const releaseParker = (pk: Parker) => {
     const car = pk.car!; car.g.visible = false; car.busy = false; car.doorOpen = 0; if (car.pivot) car.pivot.rotation.y = 0;
     for (const q of pk.occ) { q.p.g.visible = false; q.p.busy = false; clearBags(q.p); }
-    pk.occ = []; pk.car = null; pk.agent = null; pk.phase = 'idle'; pk.t = 8 + rnd() * 14;
+    pk.occ = []; pk.car = null; pk.agent = null; pk.phase = 'idle'; pk.t = 22 + rnd() * 25;
   };
 
   // ---------- حركة السيارة على المسار ----------
@@ -651,7 +651,7 @@ export function createTraffic(o: TrafficOpts) {
       const bg = scene.background as THREE.Color | null;
       if (bg && (bg as THREE.Color).isColor) { const lum = (bg.r + bg.g + bg.b) / 3, f = Math.max(.07, Math.min(1, (lum - .02) / .4)); for (const [mt, b0] of ENV_BASE) (mt as THREE.MeshStandardMaterial).envMapIntensity = b0 * f; }
       for (const sl of slots) {
-        if (sl.agent) { if (sl.agent.done) { agents.splice(agents.indexOf(sl.agent), 1); sl.agent.car.g.visible = false; sl.agent.car.busy = false; sl.agent = null; sl.t = .5 + rnd() * 4; } }
+        if (sl.agent) { if (sl.agent.done) { agents.splice(agents.indexOf(sl.agent), 1); sl.agent.car.g.visible = false; sl.agent.car.busy = false; sl.agent = null; sl.t = 7 + rnd() * 12; } }
         else { sl.t -= dt; if (sl.t <= 0) spawnTraffic(sl); }
       }
       for (const pk of parkers) updateParker(pk, dt);

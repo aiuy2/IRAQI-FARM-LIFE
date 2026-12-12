@@ -36,7 +36,7 @@ export const PUMP_POS = new THREE.Vector3(-19.2, 0, -38.6);
 export const TANK_POS = new THREE.Vector3(-17, 0, -40);
 export const HOUSE_POS = new THREE.Vector3(-35, 0, -41.74);
 // السوق برّه الحائط بصف الحائط الخارجي، وجهه للشارع حيث يوقف الزبائن
-export const MARKET_DEFAULT: [number, number] = [10, 48];   // ملاصق للحائط من برّه
+export const MARKET_DEFAULT: [number, number] = [10, 47.85];   // ملاصق للحائط من برّه
 const MARKET_Z_GRAND = 50;                                    // السوق الكبير أعمق فيبعد شوي عن الحائط
 export const MARKET_POS = new THREE.Vector3(MARKET_DEFAULT[0], 0, MARKET_DEFAULT[1]);
 
@@ -1142,7 +1142,7 @@ export function createWorld(scene: THREE.Scene) {
   // هل يصلح السوق هنا؟ لا يسد البوابة ولا الكراج (ولا يطلع داخل المزرعة)
   const marketSpotFree = (x: number, z: number) => {
     const e = EXT.market, x0 = x + e.minX, x1 = x + e.maxX, z0 = z + e.minZ, z1 = z + e.maxZ;
-    if (z0 < 45.6 || z1 > 63) return false;
+    if (z0 < 45.5 || z1 > 63) return false;
     if (x1 > -GATE_HALF - 1.6 && x0 < GATE_HALF + 1.6) return false;           // ممر البوابة
     if (x1 > LOT_X0 - 0.6 && x0 < LOT_X1 + 0.6) return false;                    // كراج السيارات
     return true;
@@ -1200,7 +1200,7 @@ export function createWorld(scene: THREE.Scene) {
     const e = EXT[kind];
     if (kind === 'market') return {   // السوق برّه الحائط (بين الحائط والرصيف)
       x: THREE.MathUtils.clamp(x, -100 - e.minX, 100 - e.maxX),
-      z: THREE.MathUtils.clamp(z, 45.8 - e.minZ, 62.8 - e.maxZ)
+      z: THREE.MathUtils.clamp(z, 45.6 - e.minZ, 62.8 - e.maxZ)
     };
     return {
       x: THREE.MathUtils.clamp(x, -FIELD_LIMIT - e.minX, FIELD_LIMIT - e.maxX),

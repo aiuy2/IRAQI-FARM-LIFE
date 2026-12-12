@@ -72,7 +72,7 @@ const state = {
 let buildEndsAt = Number(saved.buildEndsAt) || 0;
 const tankCap = () => TANK_TIERS[state.tankLevel].cap;
 world.setHouseLevel(saved.houseLevel ?? (saved.houseBuilt ? 1 : 0));
-world.setPlaces(saved.places);
+world.setPlaces(saved.marketV === 3 ? saved.places : (saved.places ? { house: saved.places.house, well: saved.places.well } : undefined));   // مكان السوق القديم يُتجاهل مرة وحدة
 if (saved.marketName) world.setMarketName(saved.marketName);
 const upgrade = new HouseUpgrade(scene);
 upgrade.setLevel(world.houseLevel, world.houseGroup);
@@ -359,7 +359,7 @@ function collect(): SaveData {
   return {
     money: state.money, waterLitres: Math.round(state.tank),
     player: [player.position.x, player.position.y, player.position.z],
-    houseBuilt: world.houseBuilt, houseLevel: world.houseLevel, buildEndsAt, places: world.getPlaces(),
+    houseBuilt: world.houseBuilt, houseLevel: world.houseLevel, buildEndsAt, places: world.getPlaces(), marketV: 3,
     crops: farm.serialize(), pavers: pavers.serialize(), inventory: state.inventory, pumpOn: state.pumpOn,
     tankLevel: state.tankLevel, pumpLevel: state.pumpLevel, tankColor: state.tankColor,
     dripOwned: state.dripOwned, dripOn: state.dripOn, weather: atm.serialize(),

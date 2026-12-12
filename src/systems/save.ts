@@ -24,6 +24,7 @@ export type SaveData = {
   day?: number;
   estate?: { market?: number; gate?: number; wall?: number; lights?: number };   // مستويات تطوير المزرعة
   flag?: string;           // العلم المختار: c:IQ دولة · a:اسم علم خاص · u:custom صورة اللاعب
+  marketV?: number;        // نسخة مكان السوق (لإعادته للحائط مرة وحدة)
   marketName?: string;     // اسم السوق على اللوحة
   places?: Partial<Record<'house' | 'well' | 'market', [number, number]>>; // أماكن البيت والبئر والسوق
 };
