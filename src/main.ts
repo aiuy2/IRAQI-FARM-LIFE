@@ -530,7 +530,7 @@ const actions: Record<string, () => void> = {
     message(parts.length ? `تم الحصاد: ${parts.join('، ')}.` : 'لا يوجد محصول ناضج قريب منك.');
   },
   sell() {
-    if (dist(MARKET_POS) > tool.sellRange()) return message('اذهب إلى السوق (الخيمة المخططة) لبيع المحاصيل.');
+    if (dist(MARKET_POS) > tool.sellRange()) return message('اذهب إلى السوق (برّه الحائط قرب البوابة) لبيع المحاصيل.');
     let total = 0;
     for (const t of CROP_ORDER) { total += state.inventory[t] * CROPS[t].unitPrice; state.inventory[t] = 0; }
     if (!total) return message('لا توجد محاصيل للبيع. احصد أولاً.');
