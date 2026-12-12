@@ -1,0 +1,260 @@
+import * as THREE from 'three';
+
+/**
+ * سارية العلم: تظهر من شراء «بوابة حديد مزخرف» (المستوى 3 بالمتجر) وما فوق.
+ * - علم أي دولة من دول العالم (عدا إسرائيل وأمريكا)
+ * - أعلام خاصة (صور جاهزة بسارية)
+ * - صورة يختارها اللاعب من جهازه
+ */
+
+export const FLAG_UNLOCK_GATE_LEVEL = 2;   // المستوى 3 بالمتجر = رقم 2 داخلياً
+export const DEFAULT_FLAG = 'c:IQ';
+
+// ---------- الأعلام الخاصة (صور شفافة جاهزة بسارية ذهبية) ----------
+type ArtFlag = { id: string; name: string; file: string; aspect: number; pivot: number; h: number };
+export const ART_FLAGS: ArtFlag[] = [
+  { id: 'a:sadr-black', name: 'مقتدى الصدر', file: 'sadr-black', aspect: 0.5898, pivot: 0.1098, h: 9.5 },
+  { id: 'a:sadr-tayyar', name: 'التيار الصدري', file: 'sadr-tayyar', aspect: 0.9271, pivot: 0.075, h: 8 },
+  { id: 'a:abbas', name: 'العباس عليه السلام', file: 'abbas', aspect: 0.6671, pivot: 0.0863, h: 9.5 },
+  { id: 'a:ali', name: 'علي عليه السلام', file: 'ali', aspect: 0.6678, pivot: 0.1039, h: 9.5 }
+];
+const artUrl = (f: string, thumb = false) => `${import.meta.env.BASE_URL}flags/${f}${thumb ? '-t' : ''}.webp`;
+
+// ---------- دول العالم (أعضاء الأمم المتحدة + فلسطين + الفاتيكان) — بدون إسرائيل وأمريكا ----------
+const CODES = ('AF AL DZ AD AO AG AR AM AU AT AZ BS BH BD BB BY BE BZ BJ BT BO BA BW BR BN BG BF BI CV KH CM CA CF TD CL CN CO KM CG CD CR CI HR CU CY CZ DK DJ DM DO EC EG SV GQ ER EE SZ ET FJ FI FR GA GM GE DE GH GR GD GT GN GW GY HT HN HU IS IN ID IR IQ IE IT JM JP JO KZ KE KI KP KR KW KG LA LV LB LS LR LY LI LT LU MG MW MY MV ML MT MH MR MU MX FM MD MC MN ME MA MZ MM NA NR NP NL NZ NI NE NG MK NO OM PK PW PA PG PY PE PH PL PT QA RO RU RW KN LC VC WS SM ST SA SN RS SC SL SG SK SI SB SO ZA SS ES LK SD SR SE CH SY TJ TZ TH TL TG TO TT TN TR TM TV UG UA AE GB UY UZ VU VE VN YE ZM ZW PS VA').split(' ');
+const BLOCKED = new Set(['IL', 'US']);
+const NAME_FIX: Record<string, string> = { PS: 'فلسطين', IQ: 'العراق', SA: 'السعودية', AE: 'الإمارات', GB: 'بريطانيا', KR: 'كوريا الجنوبية', KP: 'كوريا الشمالية', CD: 'الكونغو الديمقراطية', CG: 'جمهورية الكونغو', SZ: 'إسواتيني', MK: 'مقدونيا الشمالية', CI: 'ساحل العاج', VA: 'الفاتيكان' };
+
+let dn: Intl.DisplayNames | null = null;
+try { dn = new Intl.DisplayNames(['ar'], { type: 'region' }); } catch { dn = null; }
+const countryName = (c: string) => NAME_FIX[c] ?? (dn ? (dn.of(c) ?? c) : c);
+const emoji = (c: string) => String.fromCodePoint(...[...c].map(ch => 0x1F1E6 + ch.charCodeAt(0) - 65));
+const flagUrl = (c: string, w = 640) => `https://flagcdn.com/w${w}/${c.toLowerCase()}.png`;
+
+export type CountryFlag = { id: string; code: string; name: string };
+export const COUNTRIES: CountryFlag[] = CODES.filter(c => !BLOCKED.has(c)).map(c => ({ id: `c:${c}`, code: c, name: countryName(c) }))
+  .sort((a, b) => a.code === 'IQ' ? -1 : b.code === 'IQ' ? 1 : a.name.localeCompare(b.name, 'ar'));
+
+// ---------- الصورة المخصصة (من جهاز اللاعب) ----------
+const CUSTOM_KEY = 'iraqi-farm-life-flag-custom';
+export const CUSTOM_ID = 'u:custom';
+const loadCustom = (): string | null => { try { return localStorage.getItem(CUSTOM_KEY); } catch { return null; } };
+const saveCustom = (url: string | null): boolean => {
+  try { if (url) localStorage.setItem(CUSTOM_KEY, url); else localStorage.removeItem(CUSTOM_KEY); return true; } catch { return false; }
+};
+/** يقرأ الصورة ويصغّرها (حد أقصى 768) ويرجع dataURL */
+function readImage(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const fr = new FileReader();
+    fr.onerror = () => reject(new Error('read'));
+    fr.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('img'));
+      img.onload = () => {
+        const s = Math.min(1, 768 / Math.max(img.width, img.height));
+        const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(img.width * s)); c.height = Math.max(1, Math.round(img.height * s));
+        c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height);
+        let out = c.toDataURL('image/webp', 0.86);
+        if (!out.startsWith('data:image/webp')) out = c.toDataURL('image/png');
+        resolve(out);
+      };
+      img.src = String(fr.result);
+    };
+    fr.readAsDataURL(file);
+  });
+}
+
+// ---------- السارية ----------
+const POLE_H = 10;
+const FLAG_POS = new THREE.Vector3(12, 0, 43.4);   // جوّه المزرعة قرب البوابة
+
+export class FlagPole {
+  readonly group = new THREE.Group();
+  private holder = new THREE.Group();       // يلف باتجاه الكاميرا حتى يبقى العلم مقروء
+  private poleParts = new THREE.Group();
+  private cloth: THREE.Mesh | null = null;
+  private clothBase: Float32Array | null = null;
+  private clothW = 3.6;
+  private art: THREE.Mesh | null = null;
+  private unlocked = false;
+  private id = DEFAULT_FLAG;
+  private yaw = 0;
+  private t = 0;
+  private texCache = new Map<string, THREE.Texture>();
+  private loader = new THREE.TextureLoader();
+  private req = 0;
+
+  constructor(scene: THREE.Scene) {
+    this.loader.setCrossOrigin('anonymous');
+    this.group.position.copy(FLAG_POS); this.group.visible = false;
+    this.group.add(this.holder); scene.add(this.group);
+  }
+
+  get flagId() { return this.id; }
+  get isUnlocked() { return this.unlocked; }
+
+  setUnlocked(v: boolean) {
+    this.unlocked = v; this.group.visible = v;
+    if (v) this.apply();
+  }
+  setFlag(id: string) { this.id = id; if (this.unlocked) this.apply(); }
+  customUrl() { return loadCustom(); }
+
+  private mat(map: THREE.Texture, opts: { alpha?: boolean } = {}) {
+    return new THREE.MeshStandardMaterial({
+      map, roughness: .85, metalness: 0, side: THREE.DoubleSide,
+      emissive: 0xffffff, emissiveMap: map, emissiveIntensity: .22,   // يبقى مقروء بالليل
+      alphaTest: opts.alpha ? .4 : 0
+    });
+  }
+  private tex(url: string, onLoad: (t: THREE.Texture) => void, onFail?: () => void) {
+    const hit = this.texCache.get(url); if (hit) return onLoad(hit);
+    this.loader.load(url, t => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; this.texCache.set(url, t); onLoad(t); }, undefined, () => onFail?.());
+  }
+  private clear() {
+    for (const g of [this.holder]) for (const c of [...g.children]) { g.remove(c); c.traverse(o => { const m = o as THREE.Mesh; m.geometry?.dispose(); }); }
+    this.cloth = null; this.clothBase = null; this.art = null;
+  }
+  private gold() { return new THREE.MeshStandardMaterial({ color: 0xd4af37, roughness: .32, metalness: .5, emissive: 0x3a2a05, emissiveIntensity: .3 }); }
+
+  /** سارية ذهبية بقاعدة وكرة */
+  private buildPole() {
+    const g = this.gold(), P = new THREE.Group();
+    const add = (geo: THREE.BufferGeometry, y: number) => { const m = new THREE.Mesh(geo, g); m.position.y = y; P.add(m); };
+    add(new THREE.CylinderGeometry(.5, .6, .3, 16), .15);
+    add(new THREE.CylinderGeometry(.28, .4, .45, 16), .52);
+    add(new THREE.CylinderGeometry(.07, .1, POLE_H, 12), POLE_H / 2 + .3);
+    add(new THREE.SphereGeometry(.17, 14, 10), POLE_H + .4);
+    add(new THREE.CylinderGeometry(.13, .13, .12, 12), POLE_H - 1.2);
+    return P;
+  }
+
+  private apply() {
+    this.clear();
+    const my = ++this.req, id = this.id;
+    const art = ART_FLAGS.find(a => a.id === id);
+    if (art) {
+      this.tex(artUrl(art.file), t => {
+        if (my !== this.req) return;
+        const h = art.h, w = h * art.aspect;
+        const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), this.mat(t, { alpha: true }));
+        m.position.set((.5 - art.pivot) * w, h / 2, 0);   // السارية داخل الصورة هي محور الدوران
+        this.holder.add(m); this.art = m;
+      });
+      return;
+    }
+    this.holder.add(this.buildPole());
+    const finish = (t: THREE.Texture) => {
+      if (my !== this.req) return;
+      const img = t.image as { width: number; height: number };
+      const aspect = THREE.MathUtils.clamp((img?.width || 3) / (img?.height || 2), .3, 3.5);
+      let w = 3.8, h = w / aspect; if (h > 3.6) { h = 3.6; w = h * aspect; }
+      this.addCloth(t, w, h);
+    };
+    if (id === CUSTOM_ID) {
+      const url = loadCustom();
+      if (url) return this.tex(url, finish, () => this.fallback(my, 'IQ'));
+      return this.fallback(my, 'IQ');
+    }
+    const code = id.startsWith('c:') ? id.slice(2) : 'IQ';
+    this.tex(flagUrl(code), finish, () => this.fallback(my, code));
+  }
+
+  /** بدون إنترنت: نرسم إيموجي العلم */
+  private fallback(my: number, code: string) {
+    if (my !== this.req) return;
+    const c = document.createElement('canvas'); c.width = 384; c.height = 256; const g = c.getContext('2d')!;
+    g.fillStyle = '#f4f1e6'; g.fillRect(0, 0, 384, 256); g.font = '170px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(emoji(code), 192, 138);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; this.addCloth(t, 3.6, 2.4);
+  }
+
+  private addCloth(t: THREE.Texture, w: number, h: number) {
+    const geo = new THREE.PlaneGeometry(w, h, 26, 12);
+    const m = new THREE.Mesh(geo, this.mat(t));
+    m.position.set(.09 + w / 2, POLE_H - .55 - h / 2, 0);
+    this.holder.add(m); this.cloth = m; this.clothW = w;
+    this.clothBase = new Float32Array(geo.attributes.position.array as Float32Array);
+  }
+
+  /** تلويح العلم + تدويره نحو الكاميرا */
+  update(dt: number, camX: number, camZ: number) {
+    if (!this.unlocked) return;
+    this.t += dt;
+    const want = Math.atan2(camX - this.group.position.x, camZ - this.group.position.z);
+    let d = want - this.yaw; d = Math.atan2(Math.sin(d), Math.cos(d));
+    this.yaw += d * Math.min(1, dt * 2.5); this.holder.rotation.y = this.yaw;
+    if (this.cloth && this.clothBase) {
+      const pos = this.cloth.geometry.attributes.position as THREE.BufferAttribute, b = this.clothBase, W = this.clothW, T = this.t;
+      for (let i = 0; i < pos.count; i++) {
+        const x = b[i * 3], y = b[i * 3 + 1], u = (x + W / 2) / W;   // 0 عند السارية .. 1 طرف العلم
+        const amp = .34 * u * u + .12 * u;
+        pos.setZ(i, amp * Math.sin(u * 7 - T * 3.4 + y * .9) + .06 * u * Math.sin(u * 15 - T * 6 + y * 2));
+        pos.setX(i, x - .05 * u * Math.abs(Math.sin(u * 7 - T * 3.4)));
+        pos.setY(i, y - .1 * u * u);
+      }
+      pos.needsUpdate = true; this.cloth.geometry.computeVertexNormals();
+    }
+    if (this.art) this.art.rotation.z = .004 * Math.sin(this.t * 1.6);   // اهتزاز خفيف
+  }
+}
+
+// ---------- نافذة الاختيار ----------
+let panel: HTMLDivElement | null = null;
+export function openFlagPanel(pole: FlagPole, onPick: (id: string) => void) {
+  panel?.remove();
+  const p = panel = document.createElement('div'); p.id = 'flagPanel'; p.dir = 'rtl';
+  const cur = () => pole.flagId;
+  p.innerHTML = `
+    <div class="fl-head"><b>🚩 علم المزرعة</b><button class="fl-close" aria-label="إغلاق">✕</button></div>
+    <div class="fl-body">
+      <div class="fl-sec">📷 صورتك</div>
+      <div class="fl-row">
+        <label class="fl-up">📷 اختيار صورة من الجهاز<input type="file" accept="image/*" hidden></label>
+        <div class="fl-custom"></div>
+      </div>
+      <div class="fl-sec">⭐ أعلام خاصة</div>
+      <div class="fl-grid fl-art"></div>
+      <div class="fl-sec">🌍 أعلام دول العالم</div>
+      <input class="fl-search" type="search" placeholder="ابحث عن دولة..." autocomplete="off">
+      <div class="fl-grid fl-countries"></div>
+    </div>`;
+  document.body.appendChild(p);
+  const q = <T extends HTMLElement>(s: string) => p.querySelector<T>(s)!;
+  const mark = () => p.querySelectorAll<HTMLElement>('.fl-card').forEach(c => c.classList.toggle('on', c.dataset.id === cur()));
+  const pick = (id: string) => { onPick(id); mark(); };
+  const card = (id: string, label: string, img: string, fallbackEmoji = '🚩') => {
+    const b = document.createElement('button'); b.className = 'fl-card'; b.dataset.id = id;
+    const im = document.createElement('img'); im.src = img; im.loading = 'lazy'; im.alt = '';
+    im.onerror = () => { const s = document.createElement('span'); s.textContent = fallbackEmoji; s.className = 'fl-emoji'; im.replaceWith(s); };
+    const l = document.createElement('small'); l.textContent = label; b.append(im, l);
+    b.addEventListener('click', () => pick(id)); return b;
+  };
+  const art = q('.fl-art'); for (const a of ART_FLAGS) art.append(card(a.id, a.name, artUrl(a.file, true)));
+  const list = q('.fl-countries');
+  const fill = (f: string) => {
+    list.textContent = ''; const s = f.trim();
+    for (const c of COUNTRIES) if (!s || c.name.includes(s) || c.code.toLowerCase() === s.toLowerCase()) list.append(card(c.id, c.name, flagUrl(c.code, 80), emoji(c.code)));
+    mark();
+  };
+  fill(''); q<HTMLInputElement>('.fl-search').addEventListener('input', e => fill((e.target as HTMLInputElement).value));
+  const custom = q('.fl-custom');
+  const showCustom = () => {
+    custom.textContent = ''; const u = pole.customUrl(); if (!u) { custom.textContent = 'ما اخترت صورة بعد'; return; }
+    custom.append(card(CUSTOM_ID, 'صورتي', u));
+    const del = document.createElement('button'); del.className = 'fl-del'; del.textContent = '🗑️ حذف';
+    del.addEventListener('click', () => { saveCustom(null); if (cur() === CUSTOM_ID) pick(DEFAULT_FLAG); showCustom(); mark(); });
+    custom.append(del); mark();
+  };
+  showCustom();
+  q<HTMLInputElement>('input[type=file]').addEventListener('change', async e => {
+    const inp = e.target as HTMLInputElement, f = inp.files?.[0]; inp.value = ''; if (!f) return;
+    try {
+      const url = await readImage(f);
+      if (!saveCustom(url)) { custom.textContent = '⚠ ما كدرت أحفظ الصورة (مساحة الجهاز)'; return; }
+      pick(CUSTOM_ID); showCustom();
+    } catch { custom.textContent = '⚠ ما كدرت أقرأ هاي الصورة'; }
+  });
+  q('.fl-close').addEventListener('click', () => { p.remove(); panel = null; });
+  mark();
+}

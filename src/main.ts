@@ -6,6 +6,7 @@ import { loadGame, saveGame, type SaveData } from './systems/save';
 import { FarmSystems, type Crop } from './systems/farm';
 import { HouseUpgrade } from './systems/houseUpgrade';
 import { Lamps } from './systems/lamps';
+import { FlagPole, openFlagPanel, FLAG_UNLOCK_GATE_LEVEL, DEFAULT_FLAG } from './systems/flag';
 import { initStore, type ShopRow, type PaverShop } from './store';
 import { Pavers, PAVERS, PAVER_BY_ID, PAVER_REFUND, paverThumb, PAVER_LIMIT, type PaverItem, type PaverResult } from './systems/pavers';
 import { Atmosphere, QUALITY_NAMES, QUALITY_ORDER, getQuality, setQuality } from './systems/weather';
@@ -37,6 +38,7 @@ sun.position.set(-25, 45, 20);
 scene.add(hemi, sun);
 
 const world = createWorld(scene);
+const flagPole = new FlagPole(scene);   // سارية العلم (تنفتح من باب المستوى 3)
 const player = createPlayer(scene);
 const farm = new FarmSystems(scene, world);
 const pavers = new Pavers(scene, world);
@@ -63,6 +65,7 @@ const state = {
   day: saved.day ?? 1,
   selected: 'tomato' as CropType,
   estate: Object.fromEntries(ESTATE_KINDS.map(k => [k, clampLv(saved.estate?.[k], ESTATE[k].tiers.length - 1)])) as Record<EstateKind, number>,   // تطوير السوق/البوابة/الحائط/الإضاءة
+  flag: (typeof saved.flag === 'string' && saved.flag ? saved.flag : DEFAULT_FLAG) as string,   // العلم المختار
   paverSel: null as string | null,   // آخر رصيف اشتراه اللاعب (زر «قطعة ثانية»)
   inventory: { ...Object.fromEntries(CROP_ORDER.map(t => [t, 0])), ...Object.fromEntries(Object.entries(saved.inventory ?? {}).filter(([k, v]) => CROPS[k] && Number.isFinite(v))) } as Record<CropType, number>
 };
@@ -96,7 +99,10 @@ farm.mods.treeRegrow = 1;
 const atm = new Atmosphere(scene, camera, renderer, hemi, sun, quality);
 atm.restore(saved.weather);
 const lamps = new Lamps(scene, quality);
-const applyEstate = (k: EstateKind) => { if (k === 'lights') lamps.setLevel(state.estate.lights); else world.setEstate(k, state.estate[k]); };
+const applyEstate = (k: EstateKind) => {
+  if (k === 'lights') lamps.setLevel(state.estate.lights); else world.setEstate(k, state.estate[k]);
+  if (k === 'gate') { flagPole.setFlag(state.flag); flagPole.setUnlocked(state.estate.gate >= FLAG_UNLOCK_GATE_LEVEL); }
+};
 ESTATE_KINDS.forEach(applyEstate);
 atm.scan();
 
@@ -239,7 +245,7 @@ const estateShop = (kind: EstateKind) => ({
     if (!t || lv !== state.estate[kind] + 1) return message('اشترِ المستويات بالترتيب.');
     if (state.money < t.cost) return message(`${t.name} سعره ${fmt(t.cost)} د.ع، رصيدك ما يكفي.`);
     state.money -= t.cost; state.estate[kind] = lv; applyEstate(kind); save(false); updateHud();
-    message(`تم شراء ${t.name} ✅`);
+    message(kind === 'gate' && lv === FLAG_UNLOCK_GATE_LEVEL ? `تم شراء ${t.name} ✅ — انفتحت خاصية العلم 🚩 من القائمة ☰` : `تم شراء ${t.name} ✅`);
   }
 });
 
@@ -356,7 +362,7 @@ function collect(): SaveData {
     crops: farm.serialize(), pavers: pavers.serialize(), inventory: state.inventory, pumpOn: state.pumpOn,
     tankLevel: state.tankLevel, pumpLevel: state.pumpLevel, tankColor: state.tankColor,
     dripOwned: state.dripOwned, dripOn: state.dripOn, weather: atm.serialize(),
-    time: state.time, day: state.day, estate: state.estate, marketName: world.marketName
+    time: state.time, day: state.day, estate: state.estate, marketName: world.marketName, flag: state.flag
   };
 }
 function save(manual: boolean) {
@@ -481,6 +487,11 @@ function plantCrop(id: CropType) {
   else message('هذا خارج حدود الأرض الزراعية.');
 }
 const actions: Record<string, () => void> = {
+  flag() {
+    $('#side').classList.add('hidden');
+    if (!flagPole.isUnlocked) return message('🚩 خاصية العلم تنفتح من شراء «بوابة حديد مزخرف» (المستوى 3) من تطوير باب المزرعة.');
+    openFlagPanel(flagPole, id => { state.flag = id; flagPole.setFlag(id); save(false); message('تم تغيير العلم 🚩'); });
+  },
   door() { world.toggleDoor(); message(world.doorOpen ? 'انفتح الباب، تفضل.' : 'انسد الباب.'); },
   seeds() { plantStore.openPlant(); },
   plant() { plantCrop(state.selected); },
@@ -749,6 +760,7 @@ function animate() {
   player.animate(dt, auto ? 1 : moving ? (running ? 1 : power * 0.7) : 0);
 
   world.update(dt, player.position.x, player.position.z, player.sleeping);
+  flagPole.update(dt, camera.position.x, camera.position.z);
   const inHouse = player.sleeping || world.inside(player.position.x, player.position.z);   // النايم داخل البيت دائماً: الطوابق العلوية تختفي ويبقى ظاهر
   const basePitch = inHouse ? Math.max(cameraPitch, 1.05) : cameraPitch;
   const Rwant = inHouse ? 7 : 8.5;
