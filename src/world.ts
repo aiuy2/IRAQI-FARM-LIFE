@@ -509,9 +509,15 @@ export function createWorld(scene: THREE.Scene) {
     if (!tvPanel) return;
     tvPanel.querySelectorAll<HTMLButtonElement>('button[data-k]').forEach(b => {
       const k = b.dataset.k!;
-      const on = k === 'on' ? tvPower : k === 'off' ? !tvPower : Number(k.slice(1)) === tvAlbum;
-      b.style.background = on ? '#2f7d4a' : 'rgba(255,255,255,.12)';
-      b.style.borderColor = on ? '#8be0a8' : 'rgba(255,255,255,.3)';
+      if (k === 't') {   // زر واحد: تشغيل / إطفاء
+        b.textContent = tvPower ? '⏹ إطفاء' : '▶ تشغيل';
+        b.style.background = tvPower ? '#8a3a32' : '#2f7d4a';
+        b.style.borderColor = tvPower ? '#e59a92' : '#8be0a8';
+      } else {
+        const on = tvPower && Number(k.slice(1)) === tvAlbum;
+        b.style.background = on ? '#2f7d4a' : 'rgba(255,255,255,.12)';
+        b.style.borderColor = on ? '#8be0a8' : 'rgba(255,255,255,.3)';
+      }
     });
   };
   const tvTurn = (on: boolean) => {
@@ -526,15 +532,16 @@ export function createWorld(scene: THREE.Scene) {
   const tvPick = (i: number) => { tvAlbum = i; tvTurn(true); };   // اختيار ألبوم يشغّل التلفزيون
   const tvBuildPanel = () => {
     const d = document.createElement('div');
-    d.style.cssText = 'position:fixed;left:50%;bottom:215px;transform:translateX(-50%);z-index:40;display:none;width:min(320px,calc(100vw - 20px));padding:10px;border-radius:16px;background:rgba(0,0,0,.72);border:1px solid rgba(255,255,255,.25);color:#fff;font:600 14px system-ui,sans-serif;direction:rtl;text-align:center;';
-    const btn = 'padding:8px 14px;border-radius:12px;border:1px solid rgba(255,255,255,.3);background:rgba(255,255,255,.12);color:#fff;font:700 14px system-ui,sans-serif;touch-action:manipulation;margin:3px;';
-    d.innerHTML = '<div style="margin-bottom:4px">📺 التلفزيون</div>' +
-      '<div><button data-k="on" style="' + btn + '">▶ تشغيل</button><button data-k="off" style="' + btn + '">⏻ إطفاء</button></div>' +
-      '<div style="margin:6px 0 2px;opacity:.8;font-size:13px">🎞️ اختر الألبوم</div>' +
-      '<div>' + TV_ALBUMS.map((al, i) => '<button data-k="a' + i + '" style="' + btn + '">' + al.name + '</button>').join('') + '</div>';
+    // شريط صغير بصف واحد: ما يغطي الشخصية ولا الشاشة
+    d.style.cssText = 'position:fixed;left:50%;bottom:196px;transform:translateX(-50%);z-index:40;display:none;align-items:center;gap:6px;max-width:calc(100vw - 20px);padding:5px 8px;border-radius:999px;background:rgba(0,0,0,.6);border:1px solid rgba(255,255,255,.25);color:#fff;font:700 13px system-ui,sans-serif;direction:rtl;white-space:nowrap;backdrop-filter:blur(4px);';
+    const btn = 'padding:6px 12px;border-radius:999px;border:1px solid rgba(255,255,255,.3);background:rgba(255,255,255,.12);color:#fff;font:700 13px system-ui,sans-serif;touch-action:manipulation;flex:none;';
+    d.innerHTML = '<span style="font-size:18px;flex:none">📺</span>' +
+      '<button data-k="t" style="' + btn + '">▶ تشغيل</button>' +
+      '<div style="display:flex;gap:6px;overflow-x:auto;scrollbar-width:none">' +
+      TV_ALBUMS.map((al, i) => '<button data-k="a' + i + '" style="' + btn + '">' + al.name + '</button>').join('') + '</div>';
     d.addEventListener('click', e => {
       const k = (e.target as HTMLElement).closest('button')?.dataset.k; if (!k) return;
-      if (k === 'on') tvTurn(true); else if (k === 'off') tvTurn(false); else tvPick(Number(k.slice(1)));
+      if (k === 't') tvTurn(!tvPower); else tvPick(Number(k.slice(1)));
     });
     document.body.appendChild(d); tvPanel = d; tvRefresh();
   };
@@ -542,7 +549,7 @@ export function createWorld(scene: THREE.Scene) {
     if (show === tvPanelOn) return;
     tvPanelOn = show;
     if (show && !tvPanel) tvBuildPanel();
-    if (tvPanel) tvPanel.style.display = show ? 'block' : 'none';
+    if (tvPanel) tvPanel.style.display = show ? 'flex' : 'none';
   };
 
   // --- مدفأة حطب (صوبة حديد بمدخنة تطلع من السقف) + كومة حطب ---
