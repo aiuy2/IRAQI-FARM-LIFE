@@ -178,8 +178,8 @@ export class HouseUpgrade {
       };
       dome(2, .5, this.top, 0);
       for (const x of [-4.4, 9.2]) { cyl(u, .75, this.top - 1.9, wall, x, (this.top + 1.9) / 2 + 1, 2.4); dome(.9, x, this.top + 1, 2.4); }
-      for (const x of [-1.6, 4.6]) { box(y, .6, 2.6, .6, 0xf4ead0, x, 1.3, 9); add(y, new THREE.SphereGeometry(.3, 10, 8), 0xd4af37, x, 2.85, 9); }
-      box(y, 11, .12, .38, 0xd4af37, 6.5, 1.36, 9);
+      for (const x of [-3.6, 3.6]) { box(y, .6, 2.6, .6, 0xf4ead0, x, 1.3, 9); add(y, new THREE.SphereGeometry(.3, 10, 8), 0xd4af37, x, 2.85, 9); }
+      box(y, 4, .12, .38, 0xd4af37, -5.5, 1.36, 9); box(y, 8.8, .12, .38, 0xd4af37, 7.9, 1.36, 9);
     }
     // لون الطابق الأرضي يتبدل مع الفخامة
     house?.traverse(o => {

@@ -690,8 +690,8 @@ export function createWorld(scene: THREE.Scene) {
   for (const cx of [-3, -1, 1, 3]) L3.add(cyl(0.14, 0.14, 3, 0x6b4a2b, cx, 1.5, 4.8, 8));
   L3.add(box(7.4, 0.2, 2.2, roof, 0, 3.05, 4.4));
   const roofTank = cyl(0.7, 0.7, 1.2, 0x254d72, -2, 4.3, 0, 12); L3.add(roofTank);
-  L3.add(box(6, 1.3, 0.3, 0xb59a6b, -4.5 + 0, 0.65, 9)); // سياج أمامي (يسار)
-  L3.add(box(7.8, 1.3, 0.3, 0xb59a6b, 8.4, 0.65, 9));    // سياج أمامي (يمين) والفتحة بالوسط = بوابة
+  L3.add(box(4, 1.3, 0.3, 0xb59a6b, -5.5, 0.65, 9));     // سياج أمامي (يسار)
+  L3.add(box(8.8, 1.3, 0.3, 0xb59a6b, 7.9, 0.65, 9));    // سياج أمامي (يمين) — الفتحة (-3.5..3.5) بنص الباب تماماً = بوابة الحوش
   L3.add(box(0.3, 1.3, 9, 0xb59a6b, -7.5, 0.65, 4.5));
   L3.add(box(0.3, 1.3, 9, 0xb59a6b, 12.0, 0.65, 4.5));   // سياج شرقي: مبعد 3م عن الغرفة حتى يمر اللاعب براحته
   let houseLevel = 0;
@@ -705,8 +705,8 @@ export function createWorld(scene: THREE.Scene) {
   block('house', 0.9, -2.35, 0.65, 0.35, built, 1.4);   // طاولة التلفزيون
   block('house', 3.0, -1.95, 0.45, 0.45, built, 1.0);   // المدفأة
   block('house', 6.5, 0, 2.7, 3.2, () => houseLevel >= 2, 3.5);
-  block('house', -4.5, 9, 3, 0.3, () => houseLevel >= 3, 1.3);
-  block('house', 8.4, 9, 3.9, 0.3, () => houseLevel >= 3, 1.3);
+  block('house', -5.5, 9, 2, 0.3, () => houseLevel >= 3, 1.3);
+  block('house', 7.9, 9, 4.4, 0.3, () => houseLevel >= 3, 1.3);
   block('house', -7.5, 4.5, 0.3, 4.5, () => houseLevel >= 3, 1.3);
   block('house', 12.0, 4.5, 0.3, 4.5, () => houseLevel >= 3, 1.3);
   function setHouseLevel(n: number) {
