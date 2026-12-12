@@ -103,7 +103,26 @@ export function createPlayer(scene: THREE.Scene) {
   group.rotation.y = Math.PI;
   let phase = 0, blend = 0, idle = 0;
   let sleeping = false;
+  let seated = false;
   const bodyBox = new THREE.Box3(), tmpBox = new THREE.Box3();
+
+
+  // ---- جلسة السواق: ذراعان بمفصلين (IK بسيط) حتى تمسك الأيدي المقود فعلاً ----
+  const L1 = 0.32, L2 = 0.33, DOWN = new THREE.Vector3(0, -1, 0);
+  const tv = new THREE.Vector3(), vh = new THREE.Vector3(), pole = new THREE.Vector3(), nv = new THREE.Vector3();
+  const ep = new THREE.Vector3(), fw = new THREE.Vector3(), qi = new THREE.Quaternion();
+  const reachArm = (a: { shoulder: THREE.Object3D; elbow: THREE.Object3D }, s: number, target: THREE.Vector3) => {
+    tv.copy(target); torso.worldToLocal(tv); tv.sub(a.shoulder.position);   // الهدف بإحداثيات الكتف
+    const d = THREE.MathUtils.clamp(tv.length(), 0.2, (L1 + L2) * 0.995);
+    vh.copy(tv).normalize();
+    const A = Math.acos(THREE.MathUtils.clamp((L1 * L1 + d * d - L2 * L2) / (2 * L1 * d), -1, 1));
+    pole.set(s * 0.7, -1, -0.4);                                              // الكوع ينزل للخارج
+    nv.copy(pole).addScaledVector(vh, -pole.dot(vh)).normalize();
+    ep.copy(vh).multiplyScalar(L1 * Math.cos(A)).addScaledVector(nv, L1 * Math.sin(A));
+    a.shoulder.quaternion.setFromUnitVectors(DOWN, ep.clone().normalize());
+    fw.copy(vh).multiplyScalar(d).sub(ep).normalize().applyQuaternion(qi.copy(a.shoulder.quaternion).invert());
+    a.elbow.quaternion.setFromUnitVectors(DOWN, fw);
+  };
 
   const lieMatrix = new THREE.Matrix4().makeBasis(
     new THREE.Vector3(0, 0, -1), new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 1, 0));
@@ -111,6 +130,23 @@ export function createPlayer(scene: THREE.Scene) {
   return {
     group, position, facing,
     get sleeping() { return sleeping; },
+    get seated() { return seated; },
+    /** يجلس على مقعد الجرار (الرجلين للأمام والركبة مثنية) أو يقوم واقفاً */
+    setSeated(on: boolean) {
+      seated = on; shadow.visible = !on && !sleeping;
+      if (!on) {
+        legL.hip.rotation.set(0, 0, 0); legR.hip.rotation.set(0, 0, 0);
+        legL.knee.rotation.set(0, 0, 0); legR.knee.rotation.set(0, 0, 0);
+        armL.shoulder.rotation.set(0, 0, -0.08); armR.shoulder.rotation.set(0, 0, 0.08);
+        armL.elbow.rotation.set(0, 0, 0); armR.elbow.rotation.set(0, 0, 0);
+        torso.rotation.x = 0;
+      }
+    },
+    /** الأيدي تمسك المقود: أهداف بإحداثيات العالم (بعد تحديث مكان اللاعب) */
+    holdWheel(left: THREE.Vector3, right: THREE.Vector3) {
+      group.updateMatrixWorld(true);
+      reachArm(armL, -1, left); reachArm(armR, 1, right);
+    },
     /** يتمدد على الجربايه (الرأس باتجاه الوسادة -x) أو يقوم واقفاً */
     setSleeping(on: boolean, bedX = 0, bedZ = 0) {
       sleeping = on;
@@ -148,6 +184,13 @@ export function createPlayer(scene: THREE.Scene) {
         armL.elbow.rotation.x = armR.elbow.rotation.x = -0.1;
         torso.rotation.x = 0; torso.position.y = Math.sin(idle * 1.5) * 0.01; // تنفّس
         legL.hip.rotation.x = legR.hip.rotation.x = 0; legL.knee.rotation.x = legR.knee.rotation.x = 0;
+        return;
+      }
+      if (seated) {
+        idle += dt;
+        legL.hip.rotation.set(-Math.PI / 2, 0, -0.1); legR.hip.rotation.set(-Math.PI / 2, 0, 0.1);
+        legL.knee.rotation.set(Math.PI / 2, 0, 0); legR.knee.rotation.set(Math.PI / 2, 0, 0);
+        torso.rotation.x = 0.04; torso.position.y = Math.sin(idle * 1.6) * 0.006;
         return;
       }
       blend += (speed - blend) * Math.min(1, dt * 10);
