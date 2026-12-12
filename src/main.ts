@@ -6,6 +6,7 @@ import { loadGame, saveGame, type SaveData } from './systems/save';
 import { FarmSystems, type Crop } from './systems/farm';
 import { HouseUpgrade } from './systems/houseUpgrade';
 import { Lamps } from './systems/lamps';
+import { Tractor } from './systems/tractor';
 import { initStore, type ShopRow, type PaverShop, type ToolShop } from './store';
 import { Pavers, PAVERS, PAVER_BY_ID, PAVER_REFUND, paverThumb, PAVER_LIMIT, type PaverItem, type PaverResult } from './systems/pavers';
 import { Atmosphere, QUALITY_NAMES, QUALITY_ORDER, getQuality, setQuality } from './systems/weather';
@@ -98,6 +99,19 @@ function applyTools() {
   farm.mods.treeRegrow = hasTool('shears') ? 1.3 : 1;
 }
 applyTools();
+// ---------- الجرار: يظهر بعد الشراء، تركبه وتسوق بسرعة أكبر ----------
+const tractor = new Tractor(scene);
+let riding = false;
+const TRACTOR_SPEED = 1.8;
+function syncTractor(spawn = false) {
+  if (!hasTool('tractor')) { tractor.setVisible(false); return; }
+  tractor.setVisible(true);
+  if (saved.tractor && !spawn) { tractor.place(saved.tractor[0], saved.tractor[1], saved.tractor[2]); return; }
+  // أول مرة: يوقف قدام اللاعب
+  const px = player.position.x, pz = player.position.z, yaw = player.group.rotation.y;
+  tractor.place(THREE.MathUtils.clamp(px + Math.sin(yaw) * 3.5, -40, 40), THREE.MathUtils.clamp(pz + Math.cos(yaw) * 3.5, -40, 40), yaw);
+}
+syncTractor();
 const atm = new Atmosphere(scene, camera, renderer, hemi, sun, quality);
 atm.restore(saved.weather);
 const lamps = new Lamps(scene, quality);
@@ -135,6 +149,9 @@ function updateHud() {
   $('#seedBtn').textContent = CROPS[state.selected].icon;
   const free = $('#plantMenu').classList.contains('hidden') && $('#moveBar').classList.contains('hidden') && $('#store').classList.contains('hidden') && !player.sleeping && !pe;
   $('#editBtn').classList.toggle('hidden', !(free && farm.nearestCrop(player.position, plantReach())));
+  const nearTractor = hasTool('tractor') && tractor.visible && Math.hypot(tractor.x - player.position.x, tractor.z - player.position.z) < 4;
+  $('#tractorBtn').classList.toggle('hidden', !((riding || nearTractor) && !player.sleeping && $('#store').classList.contains('hidden')));
+  $('#tractorBtn').textContent = riding ? '⬇ انزل من الجرار' : '🚜 اركب الجرار';
   const pd = state.paverSel ? PAVER_BY_ID[state.paverSel] : null;
   $('#paverBar').classList.toggle('hidden', !(pd && free));
   if (pd) $('#paverMore').textContent = `🧱 قطعة ثانية: ${pd.name} (${fmt(pd.price)})`;
@@ -198,8 +215,8 @@ const toolShop: ToolShop = {
   buy(id: string) {
     const t = TOOL_BY_ID[id]; if (!t || hasTool(id)) return;
     if (state.money < t.price) return message(`${t.name} سعرها ${fmt(t.price)} د.ع، رصيدك ما يكفي.`);
-    state.money -= t.price; state.tools.add(id); applyTools(); save(false);
-    message(`تم شراء ${t.name} ✅ ${t.desc}.`);
+    state.money -= t.price; state.tools.add(id); applyTools(); if (id === 'tractor') syncTractor(true); save(false);
+    message(id === 'tractor' ? 'تم شراء الجرار ✅ واگف قدامك بالمزرعة، قرّب منه واضغط «اركب الجرار» 🚜 (سرعة أكبر + النمو أسرع 20%).' : `تم شراء ${t.name} ✅ ${t.desc}.`);
   }
 };
 // ---------- تطوير البيت (وقت حقيقي، يستمر حتى لو اللعبة مسدودة) ----------
@@ -371,7 +388,7 @@ function collect(): SaveData {
     houseBuilt: world.houseBuilt, houseLevel: world.houseLevel, buildEndsAt, places: world.getPlaces(),
     crops: farm.serialize(), pavers: pavers.serialize(), inventory: state.inventory, pumpOn: state.pumpOn,
     tankLevel: state.tankLevel, pumpLevel: state.pumpLevel, tankColor: state.tankColor,
-    dripOwned: state.dripOwned, dripOn: state.dripOn, tools: [...state.tools], weather: atm.serialize(),
+    dripOwned: state.dripOwned, dripOn: state.dripOn, tools: [...state.tools], tractor: hasTool('tractor') ? [tractor.x, tractor.z, tractor.yaw] : undefined, weather: atm.serialize(),
     time: state.time, day: state.day, estate: state.estate, marketName: world.marketName
   };
 }
@@ -685,10 +702,27 @@ document.querySelectorAll<HTMLButtonElement>('[data-action]').forEach(btn => {
   btn.addEventListener('click', () => { actions[btn.dataset.action!]?.(); updateHud(); });
 });
 
+$('#tractorBtn').addEventListener('click', () => {
+  if (player.sleeping) return;
+  if (!riding) {
+    if (!tractor.visible || Math.hypot(tractor.x - player.position.x, tractor.z - player.position.z) > 4.5) return message('قرّب من الجرار أولاً.');
+    riding = true; autoOn = false;
+    player.position.x = tractor.x; player.position.z = tractor.z;
+    message('ركبت الجرار 🚜 تحرك بالعصا، وسرعتك صارت أكبر.');
+  } else {
+    riding = false;
+    const side = tractor.yaw + Math.PI / 2;   // ينزل من الجهة اليمنى للجرار
+    player.position.x = tractor.x + Math.sin(side) * 1.9; player.position.z = tractor.z + Math.cos(side) * 1.9;
+    message('نزلت من الجرار، ظل واگف مكانه.');
+  }
+  updateHud();
+});
+
 // ---------- الحلقة الرئيسية ----------
 function tryMove(dx: number, dz: number) {
   const nx = player.position.x + dx, nz = player.position.z + dz;
-  if (world.isBlocked(nx, nz, 0.45) && !world.isBlocked(player.position.x, player.position.z, 0.45)) return;
+  if (riding && world.inside(nx, nz)) return;   // الجرار ما يدخل البيت
+  if (world.isBlocked(nx, nz, riding ? 0.9 : 0.45) && !world.isBlocked(player.position.x, player.position.z, riding ? 0.9 : 0.45)) return;
   player.position.x = nx; player.position.z = nz;
 }
 let sleepReady = false;
@@ -716,7 +750,7 @@ function animate() {
   autoBtn.classList.toggle('on', auto);
   if ((moving || auto) && !player.sleeping) {
     if (auto) move.set(-Math.sin(cameraAngle), 0, -Math.cos(cameraAngle)); else move.normalize().applyAxisAngle(up, cameraAngle);
-    const step = dt * ((running || auto) ? 6.5 : 1.5 + 3.5 * power);
+    const step = dt * ((running || auto) ? 6.5 : 1.5 + 3.5 * power) * (riding ? TRACTOR_SPEED : 1);
     const px = player.position.x, pz = player.position.z;
     if (auto) {
       const nx = px + move.x * step * 2, nz = pz + move.z * step * 2;   // نشوف قدامه شوية
@@ -760,8 +794,10 @@ function animate() {
     player.position.x = THREE.MathUtils.clamp(px, -43, 43);
     player.position.z = THREE.MathUtils.clamp(pz, -43, inGate ? 63.2 : 43);
   }
+  player.position.y = riding ? 0.7 : 0;   // جالس على مقعد الجرار
+  if (riding) tractor.drive(player.position.x, player.position.z, player.group.rotation.y);
   player.group.position.copy(player.position);
-  player.animate(dt, auto ? 1 : moving ? (running ? 1 : power * 0.7) : 0);
+  player.animate(dt, riding ? 0 : auto ? 1 : moving ? (running ? 1 : power * 0.7) : 0);
 
   world.update(dt, player.position.x, player.position.z, player.sleeping);
   const inHouse = world.inside(player.position.x, player.position.z);
