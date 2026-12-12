@@ -429,9 +429,11 @@ export function createTraffic(o: TrafficOpts) {
           pk.t -= dt;
           if (pk.t <= 0 && pk.released < pk.occ.length) {
             car.g.updateMatrixWorld(true); const q = pk.occ[pk.released++], inner = car.g.localToWorld(pk.innerL.clone()), out = car.g.localToWorld(pk.outL.clone());
-            const mf = marketFront(), idx = pk.released - 1, rz = Math.min(mf.z, 42), sx = mf.x + [0, 1.2, -1.2][idx], wz = 54.0 + idx * .5;
-            q.stand.set(sx, 0, rz);
-            q.path = [inner, out, V(out.x + (rnd() - .5) * .4, wz), V(3.0 + idx, wz), V(idx * .8 - .8, 48.6), V(idx * .8 - .8, 44.0), V(idx * .8 - .8, rz), q.stand.clone()]; q.i = 1; q.speed = 1.9 + rnd() * .3;
+            // الزبون ما يدخل المزرعة: يمشي برّه الجدار لأقرب فجوة بين السيارات مقابل السوق ويشتري من هناك
+            const mf = marketFront(), idx = pk.released - 1, wz = 54.0 + idx * .5;
+            const gaps = [...BAYS.map(b => b + 2.5), 15.5]; let gx = gaps[0]; for (const c of gaps) if (Math.abs(c - mf.x) < Math.abs(gx - mf.x)) gx = c;
+            q.stand.set(gx + [0, .8, -.8][idx], 0, 48.4);
+            q.path = [inner, out, V(out.x + (rnd() - .5) * .4, wz), V(q.stand.x, wz), q.stand.clone()]; q.i = 1; q.speed = 1.5 + rnd() * .3;
             q.p.g.position.copy(inner); q.yaw = Math.atan2(out.x - inner.x, out.z - inner.z); q.p.g.rotation.y = q.yaw; q.p.g.visible = true; q.st = 'toShop'; pk.t = 1.0;
           }
           if (pk.released >= pk.occ.length) { pk.stage = 2; pk.t = 1.2; }
