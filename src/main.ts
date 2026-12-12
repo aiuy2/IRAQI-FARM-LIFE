@@ -6,13 +6,11 @@ import { loadGame, saveGame, type SaveData } from './systems/save';
 import { FarmSystems, type Crop } from './systems/farm';
 import { HouseUpgrade } from './systems/houseUpgrade';
 import { Lamps } from './systems/lamps';
-import { Tractor, TRACTOR_SEAT_Y, IMPL_OFFSET, type Implement } from './systems/tractor';
-import { Soil } from './systems/soil';
-import { initStore, type ShopRow, type PaverShop, type ToolShop } from './store';
+import { initStore, type ShopRow, type PaverShop } from './store';
 import { Pavers, PAVERS, PAVER_BY_ID, PAVER_REFUND, paverThumb, PAVER_LIMIT, type PaverItem, type PaverResult } from './systems/pavers';
 import { Atmosphere, QUALITY_NAMES, QUALITY_ORDER, getQuality, setQuality } from './systems/weather';
 import {
-  CROPS, CROP_ORDER, CROP_BY_NAME, REFUND_RATE, TOOL_DEFS, TOOL_BY_ID, type CropType, START_MONEY, TANK_TIERS, PUMP_TIERS,
+  CROPS, CROP_ORDER, CROP_BY_NAME, REFUND_RATE, type CropType, START_MONEY, TANK_TIERS, PUMP_TIERS,
   PUMP_COST_PER_LITRE, DAY_SECONDS, HOUSE_NAMES, HOUSE_COSTS, HOUSE_HOURS, DRIP_COST, DRIP_TANK_FACTOR, ESTATE, ESTATE_KINDS, MARKET_BONUS, type EstateKind
 } from './config';
 
@@ -61,7 +59,6 @@ const state = {
   pumpOn: false,
   dripOwned: saved.dripOwned ?? false,
   dripOn: (saved.dripOwned ?? false) && (saved.dripOn ?? true),
-  tools: new Set<string>((saved.tools ?? []).filter(id => TOOL_BY_ID[id])),   // أدوات الزراعة المشتراة
   time: saved.time ?? 0.3,
   day: saved.day ?? 1,
   selected: 'tomato' as CropType,
@@ -79,18 +76,12 @@ upgrade.setLevel(world.houseLevel, world.houseGroup);
 farm.restore(saved.crops);
 pavers.restore(saved.pavers);
 if (saved.player) player.position.set(saved.player[0], 0, saved.player[2]);
-if (saved.player && saved.tractor && Math.hypot(saved.tractor[0] - saved.player[0], saved.tractor[1] - saved.player[2]) < 1.5) {
-  // كان راكب الجرار وقت الحفظ: ينزل جنبه بدل ما يطلع داخله
-  const sd = saved.tractor[2] + Math.PI / 2;
-  player.position.set(saved.tractor[0] + Math.sin(sd) * 1.9, 0, saved.tractor[1] + Math.cos(sd) * 1.9);
-}
 world.setTankStyle(state.tankColor);
 world.setTankLevel(state.tankLevel);
 world.setTankFraction(state.tank / tankCap());
 world.setPumpOn(false);
 farm.setDrip(state.dripOn);
 // ---------- تأثير أدوات الزراعة (كل أداة تشتغل بمجرد شرائها) ----------
-const hasTool = (id: string) => state.tools.has(id);
 const tool = {
   irrigateRadius: () => 5,
   waterFactor: () => 1,
@@ -100,36 +91,8 @@ const tool = {
   sellBonus: () => 0,
   refundRate: () => REFUND_RATE
 };
-function applyTools() {
-  farm.mods.growth = 1 + (hasTool('tractor') ? 0.2 : 0);
-  farm.mods.treeRegrow = 1;
-}
-applyTools();
-// ---------- الجرار: يظهر بعد الشراء، تركبه وتسوق بسرعة أكبر ----------
-const tractor = new Tractor(scene);
-let riding = false;
-const TRACTOR_SPEED = 1.8;
-// حالة قيادة الجرار: الاتجاه الفعلي للجرار، زاوية الدواليب، والسرعة (موجب أمام / سالب ورا)
-let tHeading = 0, tSteer = 0, tSpeed = 0;
-let rideCmd: { top: number; mx: number; mz: number } | null = null;
-const wrapPi = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
-const gripL = new THREE.Vector3(), gripR = new THREE.Vector3();
-function syncTractor(spawn = false) {
-  if (!hasTool('tractor')) { tractor.setVisible(false); return; }
-  tractor.setVisible(true);
-  if (saved.tractor && !spawn) { tractor.place(saved.tractor[0], saved.tractor[1], saved.tractor[2]); return; }
-  // أول مرة: يوقف قدام اللاعب
-  const px = player.position.x, pz = player.position.z, yaw = player.group.rotation.y;
-  tractor.place(THREE.MathUtils.clamp(px + Math.sin(yaw) * 3.5, -40, 40), THREE.MathUtils.clamp(pz + Math.cos(yaw) * 3.5, -40, 40), yaw);
-}
-syncTractor();
-// الفدان والخرماشة: الأداة المركّبة تنحفظ، وآثارها على الأرض تنحفظ هم
-const soil = new Soil(scene);
-soil.restore(saved.soil);
-let implement: Implement = (['plow', 'harrow'] as string[]).includes(saved.implement ?? '') ? saved.implement as Implement : 'none';
-tractor.setImplement(implement);
-let manualLift = false, autoLift = false, autoLiftMsgAt = 0;
-const implPos = new THREE.Vector3();
+farm.mods.growth = 1;
+farm.mods.treeRegrow = 1;
 const atm = new Atmosphere(scene, camera, renderer, hemi, sun, quality);
 atm.restore(saved.weather);
 const lamps = new Lamps(scene, quality);
@@ -167,13 +130,6 @@ function updateHud() {
   $('#seedBtn').textContent = CROPS[state.selected].icon;
   const free = $('#plantMenu').classList.contains('hidden') && $('#moveBar').classList.contains('hidden') && $('#store').classList.contains('hidden') && !player.sleeping && !pe;
   $('#editBtn').classList.toggle('hidden', !(free && farm.nearestCrop(player.position, plantReach())));
-  const nearTractor = hasTool('tractor') && tractor.visible && Math.hypot(tractor.x - player.position.x, tractor.z - player.position.z) < 4;
-  $('#tractorBtn').classList.toggle('hidden', !((riding || nearTractor) && !player.sleeping && $('#store').classList.contains('hidden')));
-  $('#tractorBtn').textContent = riding ? '⬇ انزل من الجرار' : '🚜 اركب الجرار';
-  $('#implBar').classList.toggle('hidden', !(riding && !player.sleeping && $('#store').classList.contains('hidden')));
-  document.querySelectorAll<HTMLElement>('[data-impl]').forEach(b => b.classList.toggle('on', b.dataset.impl === implement));
-  $('#implLift').classList.toggle('hidden', implement === 'none');
-  $('#implLift').textContent = (manualLift || autoLift) ? '⬇ إنزال' : '⬆ رفع';
   const pd = state.paverSel ? PAVER_BY_ID[state.paverSel] : null;
   $('#paverBar').classList.toggle('hidden', !(pd && free));
   if (pd) $('#paverMore').textContent = `🧱 قطعة ثانية: ${pd.name} (${fmt(pd.price)})`;
@@ -228,17 +184,6 @@ const waterShop = {
     if (state.money < p.cost) return message(`${p.name} سعرها ${fmt(p.cost)} د.ع، رصيدك ما يكفي.`);
     state.money -= p.cost; state.pumpLevel = lv; save(false);
     message(`تم شراء ${p.name} ✅ (${fmt(p.lps)} لتر بالثانية).`);
-  }
-};
-// ---------- متجر أدوات الزراعة ----------
-const toolShop: ToolShop = {
-  money: () => state.money,
-  rows: (): ShopRow[] => TOOL_DEFS.map(t => ({ id: t.id, name: t.name, emoji: t.emoji, bg: t.bg, desc: t.desc, price: t.price, status: hasTool(t.id) ? 'owned' : 'available' })),
-  buy(id: string) {
-    const t = TOOL_BY_ID[id]; if (!t || hasTool(id)) return;
-    if (state.money < t.price) return message(`${t.name} سعرها ${fmt(t.price)} د.ع، رصيدك ما يكفي.`);
-    state.money -= t.price; state.tools.add(id); applyTools(); if (id === 'tractor') syncTractor(true); save(false);
-    message(id === 'tractor' ? 'تم شراء الجرار ✅ واگف قدامك بالمزرعة، قرّب منه واضغط «اركب الجرار» 🚜 (سرعة أكبر + النمو أسرع 20%).' : `تم شراء ${t.name} ✅ ${t.desc}.`);
   }
 };
 // ---------- تطوير البيت (وقت حقيقي، يستمر حتى لو اللعبة مسدودة) ----------
@@ -395,7 +340,7 @@ const plantStore = initStore(name => {
   if (CROPS[id].decor) { plantCrop(id); return updateHud(); }   // الورد والزهور: تشتريها وتظهر قدامك مباشرة
   message(`اخترت ${CROPS[id].name} — سعر الشتلة ${fmt(CROPS[id].seedCost)} د.ع. وقف بالمكان اللي تريده واضغط «زراعة».`);
   updateHud();
-}, waterShop, () => state.selected, houseShop, paverShop, toolShop,
+}, waterShop, () => state.selected, houseShop, paverShop,
   Object.fromEntries(ESTATE_KINDS.map(k => [k, {
     icon: ESTATE[k].icon, name: ESTATE[k].name, shop: estateShop(k),
     rename: k === 'market' ? { get: () => world.marketName, set: (n: string) => { world.setMarketName(n); save(false); message(`تم تغيير اسم السوق إلى «${world.marketName}» ✅`); } } : undefined
@@ -410,8 +355,7 @@ function collect(): SaveData {
     houseBuilt: world.houseBuilt, houseLevel: world.houseLevel, buildEndsAt, places: world.getPlaces(),
     crops: farm.serialize(), pavers: pavers.serialize(), inventory: state.inventory, pumpOn: state.pumpOn,
     tankLevel: state.tankLevel, pumpLevel: state.pumpLevel, tankColor: state.tankColor,
-    implement, soil: soil.serialize(),
-    dripOwned: state.dripOwned, dripOn: state.dripOn, tools: [...state.tools], tractor: hasTool('tractor') ? [tractor.x, tractor.z, tractor.yaw] : undefined, weather: atm.serialize(),
+    dripOwned: state.dripOwned, dripOn: state.dripOn, weather: atm.serialize(),
     time: state.time, day: state.day, estate: state.estate, marketName: world.marketName
   };
 }
@@ -725,70 +669,12 @@ document.querySelectorAll<HTMLButtonElement>('[data-action]').forEach(btn => {
   btn.addEventListener('click', () => { actions[btn.dataset.action!]?.(); updateHud(); });
 });
 
-$('#tractorBtn').addEventListener('click', () => {
-  if (player.sleeping) return;
-  if (!riding) {
-    if (!tractor.visible || Math.hypot(tractor.x - player.position.x, tractor.z - player.position.z) > 4.5) return message('قرّب من الجرار أولاً.');
-    riding = true; autoOn = false;
-    // يركب ويكعد مباشرة على الكرسي ويمسك المقود
-    tHeading = tractor.yaw; tSteer = 0; tSpeed = 0;
-    player.position.x = tractor.x; player.position.z = tractor.z; player.position.y = TRACTOR_SEAT_Y;
-    player.group.rotation.y = tHeading;
-    player.setSeated(true);
-    message('ركبت الجرار 🚜 كعدت على الكرسي ومسكت المقود. حرّك العصا: الجرار يسير بالاتجاه اللي يواجهه وينعطف بالتدريج.');
-  } else {
-    riding = false; tSpeed = 0;
-    player.setSeated(false);
-    // ينزل من جنب الجرار (إذا الجهة الأولى مسدودة ينزل من الثانية)
-    let side = tractor.yaw + Math.PI / 2;
-    if (world.isBlocked(tractor.x + Math.sin(side) * 1.9, tractor.z + Math.cos(side) * 1.9, 0.45)) side += Math.PI;
-    player.position.x = tractor.x + Math.sin(side) * 1.9; player.position.z = tractor.z + Math.cos(side) * 1.9;
-    player.position.y = 0;
-    message('نزلت من الجرار، ظل واگف مكانه.');
-  }
-  updateHud();
-});
-
-document.querySelectorAll<HTMLElement>('[data-impl]').forEach(b => b.addEventListener('click', () => {
-  implement = b.dataset.impl as Implement; manualLift = false;
-  tractor.setImplement(implement);
-  message(implement === 'plow' ? 'ركّبت الفدان 🌾 امشي للأمام والسكك تقلب التربة وتفتح الأخاديد. للتنقل بدون حراثة اضغط «رفع».'
-    : implement === 'harrow' ? 'ركّبت الخرماشة 🪵 جرّها فوق الأرض المحروثة حتى تتعدل وتصير ناعمة وجاهزة للزراعة.'
-    : 'فصلت الأداة الخلفية.');
-  save(false); updateHud();
-}));
-$('#implLift').addEventListener('click', () => {
-  if (autoLift) { message('الأداة مرفوعة تلقائياً هنا (مزروعات أو بناء قريب) — ابتعد عنها حتى تنزل.'); return; }
-  manualLift = !manualLift; message(manualLift ? 'رفعت الأداة ⬆' : 'نزّلت الأداة ⬇'); updateHud();
-});
 
 // ---------- الحلقة الرئيسية ----------
 function tryMove(dx: number, dz: number) {
   const nx = player.position.x + dx, nz = player.position.z + dz;
-  if (riding && world.inside(nx, nz)) return;   // الجرار ما يدخل البيت
-  if (world.isBlocked(nx, nz, riding ? 0.9 : 0.45) && !world.isBlocked(player.position.x, player.position.z, riding ? 0.9 : 0.45)) return;
+  if (world.isBlocked(nx, nz, 0.45) && !world.isBlocked(player.position.x, player.position.z, 0.45)) return;
   player.position.x = nx; player.position.z = nz;
-}
-/** سواقة واقعية: الجرار يمشي باتجاهه الفعلي وينعطف بالتدريج (ما يلف على نفسه)، يتسارع ويبطّئ، ويرجع للخلف إذا سحبت العصا للخلف */
-function updateRide(dt: number) {
-  let target = 0, diff = 0, rev = false;
-  if (rideCmd) {
-    diff = wrapPi(Math.atan2(rideCmd.mx, rideCmd.mz) - tHeading);
-    if (Math.abs(diff) > 2.3) { rev = true; diff = wrapPi(diff + Math.PI); }   // العصا للخلف = ريفرس
-    const align = Math.max(0.35, Math.cos(diff));                               // ينقص السرعة بالانعطاف الحاد
-    target = rev ? -Math.min(3.5, rideCmd.top * 0.4) : rideCmd.top * align;
-  }
-  tSpeed += (target - tSpeed) * Math.min(1, dt * (target === 0 ? 3 : 2.2));      // تسارع وفرملة تدريجية
-  if (Math.abs(tSpeed) < 0.02 && target === 0) tSpeed = 0;
-  if (rideCmd) {
-    const turnRate = 1.7 * THREE.MathUtils.clamp(Math.abs(tSpeed) / 2.5, 0.25, 1);   // الانعطاف أسهل بالحركة
-    tHeading = wrapPi(tHeading + THREE.MathUtils.clamp(diff, -turnRate * dt, turnRate * dt) );
-  }
-  tSteer += (THREE.MathUtils.clamp(rideCmd ? diff : 0, -0.6, 0.6) * (rev ? -1 : 1) - tSteer) * Math.min(1, dt * 6);
-  const px = player.position.x, pz = player.position.z, st = tSpeed * dt;
-  tryMove(Math.sin(tHeading) * st, 0); tryMove(0, Math.cos(tHeading) * st);
-  if (Math.hypot(player.position.x - px, player.position.z - pz) < Math.abs(st) * 0.3) tSpeed *= 0.5;   // اصطدام
-  player.facing.set(Math.sin(tHeading), 0, Math.cos(tHeading));
 }
 let sleepReady = false;
 let lastSeason = '';
@@ -815,7 +701,7 @@ function animate() {
   autoBtn.classList.toggle('on', auto);
   if ((moving || auto) && !player.sleeping) {
     if (auto) move.set(-Math.sin(cameraAngle), 0, -Math.cos(cameraAngle)); else move.normalize().applyAxisAngle(up, cameraAngle);
-    const step = dt * ((running || auto) ? 6.5 : 1.5 + 3.5 * power) * (riding ? TRACTOR_SPEED : 1);
+    const step = dt * ((running || auto) ? 6.5 : 1.5 + 3.5 * power);
     const px = player.position.x, pz = player.position.z;
     if (auto) {
       const nx = px + move.x * step * 2, nz = pz + move.z * step * 2;   // نشوف قدامه شوية
@@ -823,18 +709,15 @@ function animate() {
         autoOn = false;
       }
     }
-    if (riding) rideCmd = { top: step / Math.max(dt, 1e-4), mx: move.x, mz: move.z };
-    else if (!(auto && !autoOn)) { tryMove(move.x * step, 0); tryMove(0, move.z * step); }
+    if (!(auto && !autoOn)) { tryMove(move.x * step, 0); tryMove(0, move.z * step); }
     if (auto && autoOn && Math.hypot(player.position.x - px, player.position.z - pz) < step * 0.3) { autoOn = false; }
     // مساعدة الدخول والخروج: سحب خفيف لوسط الباب لمن يمشي باتجاهه
     if (world.houseBuilt && !mv && Math.abs(move.z) > 0.5 && Math.abs(player.position.x - HOUSE_POS.x) < 2.4 &&
         player.position.z > HOUSE_POS.z + 1.5 && player.position.z < HOUSE_POS.z + 4.6) {
       tryMove((HOUSE_POS.x - player.position.x) * Math.min(1, dt * 4), 0);
     }
-    if (!riding) { player.turn(move, dt); player.facing.copy(move); }
+    player.turn(move, dt); player.facing.copy(move);
   }
-  if (riding) updateRide(dt);
-  rideCmd = null;
   // النوم على الجربايه: يتمدد أوتوماتيكياً، ويقوم بتحريك العصا
   if (player.sleeping) {
     if (!moving) sleepReady = true;          // لازم يترك العصا أولاً
@@ -844,7 +727,7 @@ function animate() {
       player.position.set(bp.x, 0, bp.z + 1.5);
       message('صحيت من النوم.');
     }
-  } else if (!riding && world.nearBed(player.position.x, player.position.z)) {
+  } else if (world.nearBed(player.position.x, player.position.z)) {
     const bp = world.bedPos;
     player.setSleeping(true, bp.x, bp.z); sleepReady = false;
     message('نمت على الجربايه 😴 — حرّك العصا حتى تقوم.');
@@ -861,30 +744,9 @@ function animate() {
     player.position.x = THREE.MathUtils.clamp(px, -43, 43);
     player.position.z = THREE.MathUtils.clamp(pz, -43, inGate ? 63.2 : 43);
   }
-  player.position.y = riding ? TRACTOR_SEAT_Y : 0;   // جالس على مقعد الجرار
-  if (riding) { tractor.drive(player.position.x, player.position.z, tHeading, tSteer, dt); player.group.rotation.y = tHeading; }
-  // الفدان والخرماشة: ترتفع تلقائياً بالريفرس أو قرب المزروعات/البناء، وتحرث أو تعدّل من تنزل وتمشي للأمام
-  {
-    let lifted = !riding || manualLift || tSpeed < -0.3;
-    const wasAuto = autoLift; autoLift = false;
-    if (riding && implement !== 'none') {
-      const L = IMPL_OFFSET[implement];
-      implPos.set(tractor.x + Math.sin(tHeading) * L, 0, tractor.z + Math.cos(tHeading) * L);
-      autoLift = Math.abs(implPos.x) > 44 || Math.abs(implPos.z) > 44 || world.inside(implPos.x, implPos.z) ||
-        world.onPaver(implPos.x, implPos.z) || world.isBlocked(implPos.x, implPos.z, 0.6) || !!farm.nearestCrop(implPos, 1.6);
-      if (autoLift && !wasAuto && Date.now() - autoLiftMsgAt > 4000) { autoLiftMsgAt = Date.now(); message('رفعت الأداة تلقائياً 🌱 حتى ما تخرب المزروعات أو البناء.'); }
-    }
-    tractor.tickImpl(dt, lifted || autoLift);
-    if (riding && implement !== 'none' && !autoLift && tractor.implDown && tSpeed > 0.4) soil.paint(implement === 'plow' ? 1 : 2, implPos.x, implPos.z, tHeading);
-    else soil.end();
-    soil.update(dt);
-  }
+  player.position.y = 0;
   player.group.position.copy(player.position);
-  player.animate(dt, riding ? 0 : auto ? 1 : moving ? (running ? 1 : power * 0.7) : 0);
-  if (riding) {   // الأيدي على المقود وهو يدور
-    tractor.group.updateMatrixWorld(true);
-    player.holdWheel(tractor.grip(-1, gripL), tractor.grip(1, gripR));
-  }
+  player.animate(dt, auto ? 1 : moving ? (running ? 1 : power * 0.7) : 0);
 
   world.update(dt, player.position.x, player.position.z, player.sleeping);
   const inHouse = world.inside(player.position.x, player.position.z);

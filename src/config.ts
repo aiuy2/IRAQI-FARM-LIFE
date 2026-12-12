@@ -270,11 +270,3 @@ export const MARKET_BONUS = [0, 0.1, 0.2, 0.35];   // زيادة سعر البي
 export const TV_ALBUMS: { name: string; file: string }[] = [
   { name: '🎬 الألبوم 1', file: 'tv.mp4' }
 ];
-
-// ---------- الجرار (المركبة الوحيدة المتبقية بهذا القسم) ----------
-// المضخة والتنقيط مو هنا: موجودات بصفحة «المضخة والماي» بالمتجر
-export interface ToolDef { id: string; name: string; emoji: string; bg: string; price: number; desc: string }
-export const TOOL_DEFS: ToolDef[] = [
-  { id: 'tractor',    name: 'الجرار',        emoji: '🚜', bg: '#388e3c', price: 60000, desc: 'حراثة الأرض: النمو أسرع 20%' }
-];
-export const TOOL_BY_ID: Record<string, ToolDef> = Object.fromEntries(TOOL_DEFS.map(t => [t.id, t]));

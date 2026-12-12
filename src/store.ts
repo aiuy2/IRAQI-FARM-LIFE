@@ -126,8 +126,6 @@ function card(it: Item, onPick: (name: string) => void, picked = false): HTMLEle
   return el;
 }
 
-// ---------- أدوات الزراعة: القائمة تجي من main.ts (ToolShop) بسعر وتأثير لكل أداة ----------
-
 /** صف منتج بقسم المضخة والماي */
 export interface ShopRow {
   id: string; name: string; emoji: string; bg: string; desc: string; price: number;
@@ -135,7 +133,6 @@ export interface ShopRow {
   label?: string;
   btn?: string;   // زر فعّال حتى لو مملوك (مثل تشغيل/إيقاف التنقيط)
 }
-export interface ToolShop { money(): number; rows(): ShopRow[]; buy(id: string): void }
 export interface TankStyle { color: number | null }
 export interface WaterShop {
   money(): number; rows(): ShopRow[]; buy(id: string): void;
@@ -154,12 +151,12 @@ const TANK_COLORS: [string, number][] = [
   ['كحلي', 0x14284b], ['بنفسجي', 0x6a1b9a], ['لافندر', 0xb39ddb], ['بني', 0x6d4c41], ['بيج', 0xd7c4a3], ['خوخي', 0xffab91],
   ['أبيض', 0xf2f2f2], ['فضي', 0xb0b7bd], ['رمادي', 0x757575], ['أسود', 0x1c1c1c]
 ];
-export function initStore(onPick: (name: string) => void = () => {}, shop?: WaterShop, getSelected: () => string = () => '', houses?: Pick<WaterShop, 'money' | 'rows' | 'buy'>, pavers?: PaverShop, tools?: ToolShop,
+export function initStore(onPick: (name: string) => void = () => {}, shop?: WaterShop, getSelected: () => string = () => '', houses?: Pick<WaterShop, 'money' | 'rows' | 'buy'>, pavers?: PaverShop,
   estate?: Record<string, { icon: string; name: string; shop: Pick<WaterShop, 'money' | 'rows' | 'buy'>; rename?: { get(): string; set(n: string): void } }>) {
   const panel = document.querySelector<HTMLElement>('#store')!;
   const $p = (s: string) => panel.querySelector<HTMLElement>(s)!;
-  const home = $p('.store-home'), plantView = $p('.store-plant'), toolsView = $p('.store-tools'), waterView = $p('.store-water'), paintView = $p('.store-paint'), paversView = $p('.store-pavers');
-  type View = 'home' | 'plant' | 'tools' | 'water' | 'paint' | 'pavers';
+  const home = $p('.store-home'), plantView = $p('.store-plant'), waterView = $p('.store-water'), paintView = $p('.store-paint'), paversView = $p('.store-pavers');
+  type View = 'home' | 'plant' | 'water' | 'paint' | 'pavers';
   let view: View = 'home';
   // وضع التبديل: الضغط على صنف ينفّذ هذي الدالة مرة وحدة بدل اختيار الصنف للزراعة
   let override: ((name: string) => void) | null = null;
@@ -179,12 +176,11 @@ export function initStore(onPick: (name: string) => void = () => {}, shop?: Wate
     if (v !== 'plant') override = null;
     home.classList.toggle('hidden', v !== 'home');
     plantView.classList.toggle('hidden', v !== 'plant');
-    toolsView.classList.toggle('hidden', v !== 'tools');
     waterView.classList.toggle('hidden', v !== 'water');
     paintView.classList.toggle('hidden', v !== 'paint');
     paversView.classList.toggle('hidden', v !== 'pavers');
     back.classList.toggle('hidden', v === 'home');
-    title.textContent = v === 'plant' ? '🌱 الزراعة' : v === 'tools' ? '🚜 الجرار' : v === 'water' ? '🚰 المضخة والماي' : v === 'paint' ? '🎨 ألوان الخزان' : v === 'pavers' ? '🧱 الأرصفة' : '🛒 المتجر';
+    title.textContent = v === 'plant' ? '🌱 الزراعة' : v === 'water' ? '🚰 المضخة والماي' : v === 'paint' ? '🎨 ألوان الخزان' : v === 'pavers' ? '🧱 الأرصفة' : '🛒 المتجر';
   };
 
   const renderPlant = () => {
@@ -199,35 +195,6 @@ export function initStore(onPick: (name: string) => void = () => {}, shop?: Wate
       body.appendChild(grid);
     }
     body.scrollTop = 0;
-  };
-
-  const renderTools = () => {
-    if (!tools) return;
-    $p('.store-toolmoney').textContent = `💰 رصيدك: ${fmt(tools.money())} د.ع`;
-    const list = $p('.store-toollist');
-    const top = list.scrollTop;
-    list.replaceChildren();
-    tools.rows().forEach(r => {
-      const row = document.createElement('div');
-      row.className = 'store-tool' + (r.status === 'owned' ? ' current' : '');
-      const th = document.createElement('span');
-      th.className = 'store-thumb';
-      th.style.background = `radial-gradient(circle at 35% 30%, #ffffff55, ${r.bg})`;
-      const em = document.createElement('i'); em.textContent = r.emoji; th.appendChild(em);
-      const tx = document.createElement('span');
-      tx.className = 'store-tooltext';
-      const n = document.createElement('b'); n.textContent = r.name;
-      const d = document.createElement('small'); d.textContent = r.desc;
-      tx.append(n, d);
-      if (r.status === 'available') { const pr = document.createElement('small'); pr.className = 'store-price'; pr.textContent = `${fmt(r.price)} د.ع`; tx.appendChild(pr); }
-      const btn = document.createElement('button');
-      btn.className = 'store-buy';
-      if (r.status === 'available') { btn.textContent = 'شراء'; btn.addEventListener('click', () => { tools.buy(r.id); renderTools(); }); }
-      else { btn.textContent = '✅ مملوكة'; btn.disabled = true; }
-      row.append(th, tx, btn);
-      list.appendChild(row);
-    });
-    list.scrollTop = top;
   };
 
   const fmt = (n: number) => Math.round(n).toLocaleString('en-US');
@@ -324,7 +291,6 @@ export function initStore(onPick: (name: string) => void = () => {}, shop?: Wate
   });
 
   $p('[data-store="plant"]').addEventListener('click', () => { show('plant'); renderPlant(); });
-  $p('[data-store="tools"]').addEventListener('click', () => { show('tools'); renderTools(); });
   // ---------- تطوير البيت والمزرعة: أيقونات (السوق · الباب · الحائط · الإضاءة · الأرصفة · المضخة والماي) ----------
   const openEstate = (kind: string) => {
     const e = estate?.[kind]; if (!e) return;
