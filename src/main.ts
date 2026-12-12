@@ -6,7 +6,8 @@ import { loadGame, saveGame, type SaveData } from './systems/save';
 import { FarmSystems, type Crop } from './systems/farm';
 import { HouseUpgrade } from './systems/houseUpgrade';
 import { Lamps } from './systems/lamps';
-import { Tractor, TRACTOR_SEAT_Y } from './systems/tractor';
+import { Tractor, TRACTOR_SEAT_Y, IMPL_OFFSET, type Implement } from './systems/tractor';
+import { Soil } from './systems/soil';
 import { initStore, type ShopRow, type PaverShop, type ToolShop } from './store';
 import { Pavers, PAVERS, PAVER_BY_ID, PAVER_REFUND, paverThumb, PAVER_LIMIT, type PaverItem, type PaverResult } from './systems/pavers';
 import { Atmosphere, QUALITY_NAMES, QUALITY_ORDER, getQuality, setQuality } from './systems/weather';
@@ -122,6 +123,13 @@ function syncTractor(spawn = false) {
   tractor.place(THREE.MathUtils.clamp(px + Math.sin(yaw) * 3.5, -40, 40), THREE.MathUtils.clamp(pz + Math.cos(yaw) * 3.5, -40, 40), yaw);
 }
 syncTractor();
+// الفدان والخرماشة: الأداة المركّبة تنحفظ، وآثارها على الأرض تنحفظ هم
+const soil = new Soil(scene);
+soil.restore(saved.soil);
+let implement: Implement = (['plow', 'harrow'] as string[]).includes(saved.implement ?? '') ? saved.implement as Implement : 'none';
+tractor.setImplement(implement);
+let manualLift = false, autoLift = false, autoLiftMsgAt = 0;
+const implPos = new THREE.Vector3();
 const atm = new Atmosphere(scene, camera, renderer, hemi, sun, quality);
 atm.restore(saved.weather);
 const lamps = new Lamps(scene, quality);
@@ -162,6 +170,10 @@ function updateHud() {
   const nearTractor = hasTool('tractor') && tractor.visible && Math.hypot(tractor.x - player.position.x, tractor.z - player.position.z) < 4;
   $('#tractorBtn').classList.toggle('hidden', !((riding || nearTractor) && !player.sleeping && $('#store').classList.contains('hidden')));
   $('#tractorBtn').textContent = riding ? '⬇ انزل من الجرار' : '🚜 اركب الجرار';
+  $('#implBar').classList.toggle('hidden', !(riding && !player.sleeping && $('#store').classList.contains('hidden')));
+  document.querySelectorAll<HTMLElement>('[data-impl]').forEach(b => b.classList.toggle('on', b.dataset.impl === implement));
+  $('#implLift').classList.toggle('hidden', implement === 'none');
+  $('#implLift').textContent = (manualLift || autoLift) ? '⬇ إنزال' : '⬆ رفع';
   const pd = state.paverSel ? PAVER_BY_ID[state.paverSel] : null;
   $('#paverBar').classList.toggle('hidden', !(pd && free));
   if (pd) $('#paverMore').textContent = `🧱 قطعة ثانية: ${pd.name} (${fmt(pd.price)})`;
@@ -398,6 +410,7 @@ function collect(): SaveData {
     houseBuilt: world.houseBuilt, houseLevel: world.houseLevel, buildEndsAt, places: world.getPlaces(),
     crops: farm.serialize(), pavers: pavers.serialize(), inventory: state.inventory, pumpOn: state.pumpOn,
     tankLevel: state.tankLevel, pumpLevel: state.pumpLevel, tankColor: state.tankColor,
+    implement, soil: soil.serialize(),
     dripOwned: state.dripOwned, dripOn: state.dripOn, tools: [...state.tools], tractor: hasTool('tractor') ? [tractor.x, tractor.z, tractor.yaw] : undefined, weather: atm.serialize(),
     time: state.time, day: state.day, estate: state.estate, marketName: world.marketName
   };
@@ -736,6 +749,19 @@ $('#tractorBtn').addEventListener('click', () => {
   updateHud();
 });
 
+document.querySelectorAll<HTMLElement>('[data-impl]').forEach(b => b.addEventListener('click', () => {
+  implement = b.dataset.impl as Implement; manualLift = false;
+  tractor.setImplement(implement);
+  message(implement === 'plow' ? 'ركّبت الفدان 🌾 امشي للأمام والسكك تقلب التربة وتفتح الأخاديد. للتنقل بدون حراثة اضغط «رفع».'
+    : implement === 'harrow' ? 'ركّبت الخرماشة 🪵 جرّها فوق الأرض المحروثة حتى تتعدل وتصير ناعمة وجاهزة للزراعة.'
+    : 'فصلت الأداة الخلفية.');
+  save(false); updateHud();
+}));
+$('#implLift').addEventListener('click', () => {
+  if (autoLift) { message('الأداة مرفوعة تلقائياً هنا (مزروعات أو بناء قريب) — ابتعد عنها حتى تنزل.'); return; }
+  manualLift = !manualLift; message(manualLift ? 'رفعت الأداة ⬆' : 'نزّلت الأداة ⬇'); updateHud();
+});
+
 // ---------- الحلقة الرئيسية ----------
 function tryMove(dx: number, dz: number) {
   const nx = player.position.x + dx, nz = player.position.z + dz;
@@ -837,6 +863,22 @@ function animate() {
   }
   player.position.y = riding ? TRACTOR_SEAT_Y : 0;   // جالس على مقعد الجرار
   if (riding) { tractor.drive(player.position.x, player.position.z, tHeading, tSteer, dt); player.group.rotation.y = tHeading; }
+  // الفدان والخرماشة: ترتفع تلقائياً بالريفرس أو قرب المزروعات/البناء، وتحرث أو تعدّل من تنزل وتمشي للأمام
+  {
+    let lifted = !riding || manualLift || tSpeed < -0.3;
+    const wasAuto = autoLift; autoLift = false;
+    if (riding && implement !== 'none') {
+      const L = IMPL_OFFSET[implement];
+      implPos.set(tractor.x + Math.sin(tHeading) * L, 0, tractor.z + Math.cos(tHeading) * L);
+      autoLift = Math.abs(implPos.x) > 44 || Math.abs(implPos.z) > 44 || world.inside(implPos.x, implPos.z) ||
+        world.onPaver(implPos.x, implPos.z) || world.isBlocked(implPos.x, implPos.z, 0.6) || !!farm.nearestCrop(implPos, 1.6);
+      if (autoLift && !wasAuto && Date.now() - autoLiftMsgAt > 4000) { autoLiftMsgAt = Date.now(); message('رفعت الأداة تلقائياً 🌱 حتى ما تخرب المزروعات أو البناء.'); }
+    }
+    tractor.tickImpl(dt, lifted || autoLift);
+    if (riding && implement !== 'none' && !autoLift && tractor.implDown && tSpeed > 0.4) soil.paint(implement === 'plow' ? 1 : 2, implPos.x, implPos.z, tHeading);
+    else soil.end();
+    soil.update(dt);
+  }
   player.group.position.copy(player.position);
   player.animate(dt, riding ? 0 : auto ? 1 : moving ? (running ? 1 : power * 0.7) : 0);
   if (riding) {   // الأيدي على المقود وهو يدور

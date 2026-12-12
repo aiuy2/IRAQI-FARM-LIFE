@@ -118,6 +118,12 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #263b2a; fon
 #editBtn.hidden { display: none; }
 #tractorBtn { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(max(28px, env(safe-area-inset-bottom)) + 128px); border: 2px solid #8be0a8; border-radius: 14px; padding: 10px 16px; font-size: 14px; font-weight: 700; color: #fff; background: rgba(30, 90, 48, .95); z-index: 4; }
 #tractorBtn.hidden { display: none; }
+#implBar { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(max(28px, env(safe-area-inset-bottom)) + 186px); display: flex; gap: 6px; z-index: 4; }
+#implBar.hidden { display: none; }
+#implBar button { border: 2px solid rgba(255,255,255,.35); border-radius: 12px; padding: 8px 10px; font-size: 13px; font-weight: 700; color: #fff; background: rgba(40, 40, 40, .85); white-space: nowrap; touch-action: manipulation; }
+#implBar button.on { border-color: #ffd54a; background: rgba(120, 90, 20, .95); }
+#implBar button.hidden { display: none; }
+#implLift { border-color: #8be0a8 !important; }
 
 .store-home { overflow-y: auto; min-height: 0; justify-content: flex-start !important; }
 .store-home .store-big { flex-shrink: 0; padding: 12px; }

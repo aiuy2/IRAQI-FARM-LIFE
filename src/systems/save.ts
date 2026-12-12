@@ -20,6 +20,8 @@ export type SaveData = {
   dripOwned?: boolean;     // اشترى منظومة التنقيط
   dripOn?: boolean;        // التنقيط التلقائي شغّال
   tools?: string[];        // أدوات الزراعة المشتراة
+  implement?: string;     // الأداة المركّبة بالجرار: none | plow | harrow
+  soil?: { k: number; p: number[] }[];   // آثار الحراثة والتعديل على الأرض
   tractor?: [number, number, number];   // مكان الجرار واتجاهه (x, z, yaw)
   weather?: { mode: string; cur: string; snow: number };   // الطقس وتراكم الثلج
   time?: number;           // 0..1 من اليوم

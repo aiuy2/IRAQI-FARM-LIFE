@@ -3,6 +3,11 @@ import * as THREE from 'three';
 /** ارتفاع وركِ السائق عن الأرض وهو جالس (يُستعمل لرفع اللاعب فوق المقعد) */
 export const TRACTOR_SEAT_Y = 0.30;
 
+/** الأدوات الزراعية الخلفية: فدان (حراثة) وخرماشة (تعديل الأرض) */
+export type Implement = 'none' | 'plow' | 'harrow';
+/** بُعد منطقة عمل الأداة خلف مقعد السواق (متر) */
+export const IMPL_OFFSET: Record<Implement, number> = { none: 0, plow: -1.8, harrow: -2.15 };
+
 /**
  * الجرار: يظهر بالمزرعة بعد شرائه من متجر الأدوات.
  * أصل الجسم (0,0,0) = مكان المقعد بالضبط، والمقدمة باتجاه +z.
@@ -16,6 +21,11 @@ export class Tractor {
   private steerPivot = new THREE.Group();   // مستوى المقود (مائل باتجاه السائق)
   private steerSpin = new THREE.Group();    // الجزء الذي يدور فعلاً
   private rpm = 0;
+  private hitch = new THREE.Group();    // محور الرفع الهيدروليكي الخلفي
+  private plow = new THREE.Group();
+  private harrow = new THREE.Group();
+  private lift = 1;                     // 1 مرفوعة .. 0 منزلة
+  private implKind: Implement = 'none';
 
   /** نصف قطر المقود ومكان إمساك الأيدي (زاوية من أعلى الحلقة) */
   static readonly WHEEL_R = 0.2;
@@ -99,9 +109,57 @@ export class Tractor {
       const fg = new THREE.Group(); fg.position.set(sx * 0.78, frontR, 1.75); this.group.add(fg);   // الأمامي ينعطف
       wheel(fg, frontR, 0.26); this.frontSteer.push(fg);
     }
+
+    // ---- الرافعة الخلفية (ثلاث نقاط) + الأدوات ----
+    const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+    const link = (a: THREE.Vector3, b: THREE.Vector3, t: number, mat: THREE.Material, parent: THREE.Object3D) => {
+      const d = b.clone().sub(a), len = d.length();
+      const m = add(box(t, t, len), mat, (a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2, parent);
+      m.quaternion.setFromUnitVectors(V(0, 0, 1), d.normalize()); return m;
+    };
+    this.hitch.position.set(0, 0.55, -1.15); this.group.add(this.hitch);
+    for (const sx of [-1, 1]) link(V(sx * 0.4, 0.55, -0.55), V(sx * 0.4, 0.55, -1.15), 0.06, steel, this.group);   // الذراعان السفليان
+    link(V(0, 1.0, -0.6), V(0, 0.62, -1.12), 0.05, steel, this.group);                                           // الذراع العلوي
+    const red = M(0xb3361b, 0.5, 0.1), polished = M(0xc4cad0, 0.25, 0.7), share = M(0x4a4e54, 0.5, 0.6), wood = M(0x8a6a3a, 0.9);
+    // فدان: 4 سكك مقلبة بإطار قطري
+    const P = this.plow; this.hitch.add(P); P.visible = false;
+    add(box(0.16, 0.16, 0.3), red, 0, 0, -0.12, P);
+    const bots = [0, 1, 2, 3].map(i => V(-0.675 + 0.45 * i, -0.05, -0.55 - 0.2 * i));
+    link(V(0, 0, -0.2), bots[0], 0.1, red, P); link(V(0, 0, -0.2), bots[3], 0.1, red, P); link(bots[0], bots[3], 0.12, red, P);
+    for (const b of bots) {
+      const leg = add(box(0.06, 0.8, 0.07), red, b.x, -0.45, b.z, P); leg.rotation.x = 0.2;
+      const sh = add(new THREE.ConeGeometry(0.15, 0.34, 3), share, b.x, -0.8, b.z + 0.04, P); sh.rotation.x = Math.PI / 2; sh.scale.y = 0.3;
+      const mb = add(new THREE.CylinderGeometry(0.24, 0.24, 0.5, 12, 1, true, 0, 1.7), polished, b.x + 0.1, -0.6, b.z - 0.04, P);
+      mb.rotation.y = 2.5; (mb.material as THREE.MeshStandardMaterial).side = THREE.DoubleSide;
+    }
+    link(V(0.8, -0.05, -0.9), V(0.95, -0.4, -0.55), 0.05, steel, P);           // ذراع عجلة العمق
+    add(cyl(0.2, 0.2, 0.08, 14), tire, 0.98, -0.43, -0.55, P).rotation.z = Math.PI / 2;
+    // خرماشة: إطار A + شفرة تعديل + صفوف أسنان + لوح خشبي مسحوب
+    const H = this.harrow; this.hitch.add(H); H.visible = false;
+    link(V(0, 0, -0.1), V(-0.95, -0.38, -1.05), 0.07, red, H); link(V(0, 0, -0.1), V(0.95, -0.38, -1.05), 0.07, red, H);
+    add(box(2.5, 0.1, 0.1), red, 0, -0.38, -1.05, H);
+    const blade = add(box(2.5, 0.34, 0.05), polished, 0, -0.62, -1.1, H); blade.rotation.x = -0.35;
+    for (const rz of [-1.5, -1.8]) {
+      add(box(2.4, 0.04, 0.04), steel, 0, -0.42, rz, H);
+      for (let i = 0; i < 13; i++) { const t = add(box(0.03, 0.3, 0.03), steel, -1.1 + i * 0.183 + (rz < -1.6 ? 0.09 : 0), -0.58, rz, H); t.rotation.x = 0.25; }
+    }
+    for (const sx of [-1.15, 1.15]) add(box(0.04, 0.04, 0.8), steel, sx, -0.42, -1.4, H);
+    add(box(2.5, 0.22, 0.05), wood, 0, -0.56, -2.15, H).rotation.x = -0.2;       // لوح التعديل الخشبي
+    for (const sx of [-1, 1]) link(V(sx * 1.1, -0.42, -1.8), V(sx * 1.1, -0.5, -2.12), 0.03, steel, H);
+    this.hitch.rotation.x = 0.55;
     this.group.visible = false;
     scene.add(this.group);
   }
+
+  get implement() { return this.implKind; }
+  /** يركّب الأداة الخلفية */
+  setImplement(k: Implement) { this.implKind = k; this.plow.visible = k === 'plow'; this.harrow.visible = k === 'harrow'; }
+  /** يرفع أو ينزّل الأداة بشكل ناعم (هيدروليك). يُنادى كل إطار */
+  tickImpl(dt: number, lifted: boolean) {
+    this.lift += ((lifted ? 1 : 0) - this.lift) * Math.min(1, dt * 3.5);
+    this.hitch.rotation.x = this.lift * 0.55;
+  }
+  get implDown() { return this.implKind !== 'none' && this.lift < 0.12; }
 
   get visible() { return this.group.visible; }
   setVisible(v: boolean) { this.group.visible = v; }
