@@ -224,15 +224,17 @@ export function createWorld(scene: THREE.Scene) {
   // ---------- البوابة الكبيرة (بنهاية الممر) ----------
   const GATE_Z = 45, GATE_HALF = 3;
   const brick = 0xa88c5e, brickDark = 0x8c7249, wood = 0x4a2f1b, iron = 0x24262a;
+  const baseParts: THREE.Object3D[] = [];   // أجزاء البوابة الأصلية (تُخفى بالمستويات الملكية)
+  const keep = <T extends THREE.Object3D>(o: T): T => { scene.add(o); baseParts.push(o); return o; };
   for (const s of [-1, 1]) {
-    scene.add(box(1.1, 4.6, 1.3, brick, s * (GATE_HALF + 0.55), 2.3, GATE_Z));      // العمود
-    scene.add(box(1.5, 0.35, 1.7, brickDark, s * (GATE_HALF + 0.55), 4.75, GATE_Z)); // تاج العمود
-    scene.add(box(1.3, 0.4, 1.5, brickDark, s * (GATE_HALF + 0.55), 0.2, GATE_Z));   // قاعدة
+    keep(box(1.1, 4.6, 1.3, brick, s * (GATE_HALF + 0.55), 2.3, GATE_Z));      // العمود
+    keep(box(1.5, 0.35, 1.7, brickDark, s * (GATE_HALF + 0.55), 4.75, GATE_Z)); // تاج العمود
+    keep(box(1.3, 0.4, 1.5, brickDark, s * (GATE_HALF + 0.55), 0.2, GATE_Z));   // قاعدة
   }
-  scene.add(box(2 * GATE_HALF + 2.2, 0.7, 1.1, brick, 0, 4.25, GATE_Z));            // العتبة العلوية
-  scene.add(box(2 * GATE_HALF + 2.6, 0.25, 1.4, brickDark, 0, 4.7, GATE_Z));
-  const sign = box(3.6, 0.9, 0.12, 0x2f5a3a, 0, 5.3, GATE_Z); scene.add(sign);       // لوحة خضراء
-  scene.add(box(3.8, 0.08, 0.14, 0xd4a83a, 0, 5.78, GATE_Z), box(3.8, 0.08, 0.14, 0xd4a83a, 0, 4.82, GATE_Z));
+  keep(box(2 * GATE_HALF + 2.2, 0.7, 1.1, brick, 0, 4.25, GATE_Z));            // العتبة العلوية
+  keep(box(2 * GATE_HALF + 2.6, 0.25, 1.4, brickDark, 0, 4.7, GATE_Z));
+  keep(box(3.6, 0.9, 0.12, 0x2f5a3a, 0, 5.3, GATE_Z));                         // لوحة خضراء
+  keep(box(3.8, 0.08, 0.14, 0xd4a83a, 0, 5.78, GATE_Z)); keep(box(3.8, 0.08, 0.14, 0xd4a83a, 0, 4.82, GATE_Z));
   // مصراعا الباب (يفتحان للخارج تلقائياً)
   const leaves: THREE.Group[] = [];
   for (const s of [-1, 1]) {
@@ -278,17 +280,19 @@ export function createWorld(scene: THREE.Scene) {
 
   // ---------- زخارف بوابة المزرعة (0..3) ----------
   const gateG = new THREE.Group(); scene.add(gateG);
+  const woodParts: THREE.Object3D[] = leaves.flatMap(l => [...l.children]);   // خشب المصراعين الأصلي
   const leafX = [new THREE.Group(), new THREE.Group()]; leaves.forEach((l, i) => l.add(leafX[i]));
   const setGate = (lv: number) => {
     clearG(gateG); leafX.forEach(clearG);
     const gold = 0xd4af37, px = GATE_HALF + .55;
-    if (lv >= 1) for (const s of [-1, 1]) {
+    baseParts.forEach(o => (o.visible = lv < 5)); woodParts.forEach(o => (o.visible = lv !== 4));
+    if (lv >= 1 && lv <= 3) for (const s of [-1, 1]) {
       gateG.add(box(1.2, .14, 1.4, gold, s * px, 2.4, GATE_Z));              // حزام ذهبي
       gateG.add(cyl(.05, .05, .5, 0x24262a, s * px, 5.2, GATE_Z, 8));       // حامل الفانوس
       gateG.add(cyl(.22, .22, .5, 0xffe9a0, s * px, 5.5, GATE_Z, 10));       // الفانوس
       gateG.add(cyl(.28, .06, .18, gold, s * px, 5.84, GATE_Z, 10));
     }
-    if (lv >= 2) for (let i = 0; i < leafX.length; i++) {
+    if (lv >= 2 && lv <= 3) for (let i = 0; i < leafX.length; i++) {
       const s = i ? 1 : -1, w = GATE_HALF - .05;
       for (let k = 0; k <= 6; k++) {
         const x = -s * w * k / 6;
@@ -297,7 +301,7 @@ export function createWorld(scene: THREE.Scene) {
       }
       for (const y of [.9, 2.4]) for (let k = 1; k < 4; k++) { const st = cyl(.09, .09, .22, gold, -s * w * k / 4, y, .1, 8); st.rotation.x = Math.PI / 2; leafX[i].add(st); }
     }
-    if (lv >= 3) {
+    if (lv === 3) {
       for (const s of [-1, 1]) {
         const d = new THREE.Mesh(new THREE.SphereGeometry(.7, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2), material(gold)); d.position.set(s * px, 4.95, GATE_Z); gateG.add(d);
         gateG.add(cyl(.04, .04, .6, gold, s * px, 6.0, GATE_Z, 6));
@@ -309,6 +313,184 @@ export function createWorld(scene: THREE.Scene) {
       gateG.add(box(3.9, 1.05, .1, 0x1f3a28, 0, 5.3, GATE_Z + .1));          // لوحة أكبر
       gateG.add(box(4.2, .1, .14, gold, 0, 5.85, GATE_Z + .1), box(4.2, .1, .14, gold, 0, 4.75, GATE_Z + .1));
     }
+
+    if (lv >= 4) buildRoyalGate(lv);
+  };
+  // ---- البوابات الملكية (المستويان 4 و5) ----
+  const mm = (color: number, rough = .6, metal = 0, emi = 0, emiI = 0) => {
+    const k = `${color}|${rough}|${metal}|${emi}|${emiI}`; let m = gateMatCache.get(k);
+    if (!m) { m = new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal, emissive: emi, emissiveIntensity: emiI }); gateMatCache.set(k, m); }
+    return m;
+  };
+  const gateMatCache = new Map<string, THREE.MeshStandardMaterial>();
+  const GOLD = () => mm(0xd4af37, .35, .5, 0x3a2a05, .3);
+  const IRON = () => mm(0x1b1c1f, .45, .55);
+  const SAND = 0xe0cfa8, SAND_D = 0xcdbf9f, TEAL = 0x1b8f9e, TEAL_D = 0x0f4c57;
+  const mesh = (g: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number, parent: THREE.Object3D = gateG) => {
+    const o = new THREE.Mesh(g, m); o.position.set(x, y, z); parent.add(o); return o;
+  };
+  const bx = (w: number, h: number, d: number, m: THREE.Material, x: number, y: number, z: number, parent?: THREE.Object3D) => mesh(new THREE.BoxGeometry(w, h, d), m, x, y, z, parent);
+  const torus = (r: number, t: number, m: THREE.Material, x: number, y: number, z: number, parent?: THREE.Object3D, arc = Math.PI * 2) => mesh(new THREE.TorusGeometry(r, t, 6, 20, arc), m, x, y, z, parent);
+  /** نجمة ثمانية من مربعين */
+  const star = (size: number, m: THREE.Material, x: number, y: number, z: number, parent?: THREE.Object3D) => {
+    bx(size, size, .05, m, x, y, z, parent); bx(size, size, .05, m, x, y, z, parent).rotation.z = Math.PI / 4;
+  };
+  /** هلال + نجمة */
+  const crescent = (x: number, y: number, z: number, r: number) => {
+    torus(r, r * .2, GOLD(), x, y, z, gateG, Math.PI * 1.5).rotation.z = Math.PI * .75;
+    mesh(new THREE.SphereGeometry(r * .22, 10, 8), GOLD(), x, y + r * .15, z);
+  };
+  /** حدود القوس المدبّب (مقوّس إسلامي): نقاط من الركيزة اليسرى للقمة لليمنى، y نسبة لخط الانطلاق */
+  const archPts = (a: number, c: number, n = 22): [number, number][] => {
+    const R = a + c, f1 = Math.acos(-c / R), left: [number, number][] = [];
+    for (let i = 0; i <= n; i++) { const f = Math.PI + (f1 - Math.PI) * i / n; left.push([c + R * Math.cos(f), R * Math.sin(f)]); }
+    return [...left, ...[...left].reverse().slice(1).map(([x, y]) => [-x, y] as [number, number])];
+  };
+  const extrude = (pts: [number, number][], depth: number, m: THREE.Material, x: number, y: number, z: number) => {
+    const sh = new THREE.Shape(pts.map(([px, py]) => new THREE.Vector2(px, py)));
+    const g = new THREE.ExtrudeGeometry(sh, { depth, bevelEnabled: false }); g.translate(0, 0, -depth / 2);
+    return mesh(g, m, x, y, z);
+  };
+  const archRing = (a: number, c: number, t0: number, t1: number, depth: number, m: THREE.Material, y: number) => {
+    const o = archPts(a + t1, c), i = archPts(a + t0, c);
+    return extrude([...o, ...[...i].reverse()], depth, m, 0, y, GATE_Z);
+  };
+  const lantern = (x: number, y: number, z: number, k = 1) => {
+    bx(.34 * k, .08 * k, .34 * k, GOLD(), x, y, z);
+    bx(.28 * k, .5 * k, .28 * k, mm(0xffe9a0, .3, 0, 0xffc860, .8), x, y + .3 * k, z);
+    mesh(new THREE.ConeGeometry(.3 * k, .3 * k, 4).rotateY(Math.PI / 4), GOLD(), x, y + .7 * k, z);
+    mesh(new THREE.SphereGeometry(.06 * k, 8, 6), GOLD(), x, y + .9 * k, z);
+  };
+  const urn = (x: number, z: number) => {
+    mesh(new THREE.CylinderGeometry(.5, .32, .75, 12), mm(0x8a5a3a, .8), x, .38, z);
+    torus(.5, .05, GOLD(), x, .75, z).rotation.x = Math.PI / 2;
+    mesh(new THREE.CylinderGeometry(.07, .09, 1.6, 6), mm(0x6b4a2b, .9), x, 1.5, z);
+    for (let a = 0; a < 6; a++) { const f = new THREE.Group(); f.position.set(x, 2.3, z); f.rotation.y = a * 1.05; gateG.add(f); bx(1, .05, .22, mm(0x3f7a32, .8), .5, -.05, 0, f).rotation.z = -.4; }
+  };
+  const onionDome = (r: number, x: number, y: number, z: number, m: THREE.Material) => {
+    const pr: [number, number][] = [[1, 0], [1.15, .25], [1.12, .55], [.85, .95], [.45, 1.35], [.18, 1.65], [.05, 1.85], [0, 1.95]];
+    const g = new THREE.LatheGeometry(pr.map(([a, b]) => new THREE.Vector2(a * r, b * r)), 24);
+    return mesh(g, m, x, y, z);
+  };
+  const urns = (xs: number[]) => { for (const x of xs) for (const dz of [-1.7, 1.7]) urn(x, GATE_Z + dz); };
+
+  const buildRoyalGate = (lv: number) => {
+    const gold = GOLD(), iron = IRON(), W = GATE_HALF - .05, px = GATE_HALF + .55;
+    bx(2 * GATE_HALF + 1.4, .12, 2.6, mm(SAND_D, .9), 0, .06, GATE_Z);   // عتبة حجرية
+    if (lv === 4) {
+      // ===== المستوى 5: بوابة القصر الحديدية =====
+      for (const s of [-1, 1]) {
+        const x = s * px;
+        bx(1.8, .5, 2, mm(SAND_D, .9), x, .25, GATE_Z);
+        bx(1.25, 3.9, 1.5, mm(SAND, .9), x, 2.45, GATE_Z);
+        for (const zf of [-1, 1]) for (const o of [-.33, .33]) bx(.09, 3.2, .04, gold, x + o, 2.5, GATE_Z + zf * .77);
+        bx(1.45, .14, 1.7, gold, x, 3.2, GATE_Z);
+        bx(1.7, .3, 1.9, mm(SAND_D, .9), x, 4.55, GATE_Z);
+        mesh(new THREE.ConeGeometry(.95, .9, 4).rotateY(Math.PI / 4), gold, x, 5.2, GATE_Z);
+        lantern(x, 5.65, GATE_Z, 1.3);
+      }
+      bx(2 * GATE_HALF + 3, .2, 1.5, gold, 0, 4.0, GATE_Z);             // عتبة ذهبية
+      bx(2 * GATE_HALF + 2.6, .55, 1.3, mm(SAND, .9), 0, 4.4, GATE_Z);
+      bx(2 * GATE_HALF + 3.2, .22, 1.6, gold, 0, 4.78, GATE_Z);
+      // تاج ذهبي فوق اللوحة
+      mesh(new THREE.SphereGeometry(.28, 12, 8), gold, 0, 6.75, GATE_Z);
+      mesh(new THREE.ConeGeometry(.12, .8, 8), gold, 0, 7.4, GATE_Z);
+      for (const s of [-1, 1]) { torus(.55, .06, gold, s * .8, 6.7, GATE_Z, gateG, Math.PI * 1.3).rotation.z = s > 0 ? Math.PI * .1 : Math.PI * .6; }
+      // مصراعا الحديد المزخرف
+      for (let i = 0; i < leafX.length; i++) {
+        const s = i ? 1 : -1, L = leafX[i], X = (u: number) => -s * u;
+        for (const y of [.35, 1.3, 2.4, 3.52]) bx(W, y < 1 || y > 3 ? .2 : .14, .2, iron, X(W / 2), y, 0, L);
+        for (const u of [.08, W - .08]) bx(.16, 3.6, .22, iron, X(u), 1.8, 0, L);
+        for (let k = 1; k <= 10; k++) {
+          bx(.05, 3.4, .1, iron, X(W * k / 11), 1.8, 0, L);
+          mesh(new THREE.ConeGeometry(.075, .34, 6), gold, X(W * k / 11), 3.8, 0, L);
+        }
+        for (let k = 0; k < 5; k++) torus(.26, .03, iron, X(W * (k + .5) / 5), 2.95, 0, L);
+        for (let k = 0; k < 5; k++) torus(.2, .03, iron, X(W * (k + .5) / 5), .82, 0, L);
+        for (const zf of [-1, 1]) {
+          const z = zf * .13, ux = X(W - .5);
+          mesh(new THREE.CylinderGeometry(.46, .46, .06, 24).rotateX(Math.PI / 2), gold, ux, 1.85, z, L);
+          torus(.52, .04, gold, ux, 1.85, z, L);
+          star(.5, iron, ux, 1.85, z + zf * .02, L);
+        }
+      }
+      // مصابيح وأحواض نخيل
+      urns([-(px + 1.9), px + 1.9]);
+    } else {
+      // ===== المستوى 6: بوابة السلطان الكبرى =====
+      const sand = mm(SAND, .9), teal = mm(TEAL, .35, .25), tealD = mm(TEAL_D, .5, .1);
+      const A = 3, C = 1.2, SPY = 3.4;
+      for (const s of [-1, 1]) {
+        const x = s * 3.6;
+        bx(1.2, SPY + .1, 1.5, sand, x, (SPY + .1) / 2, GATE_Z);
+        bx(1.4, .3, 1.7, mm(SAND_D, .9), x, .15, GATE_Z);
+        bx(1.3, .16, 1.6, gold, x, 1.6, GATE_Z);
+      }
+      archRing(A, C, 0, .12, 1.45, gold, SPY);
+      archRing(A, C, .12, .6, 1.6, teal, SPY);
+      archRing(A, C, .6, .72, 1.7, gold, SPY);
+      archRing(A, C, .72, 1.2, 1.5, sand, SPY);
+      // اللوح الخلفي للقوس فوق المصراعين
+      const yc = .35, inner = archPts(A, C, 40).filter(([, y]) => y >= yc);
+      const tym: [number, number][] = [[inner[0][0], yc], ...inner, [inner[inner.length - 1][0], yc]];
+      extrude(tym, .14, tealD, 0, SPY, GATE_Z);
+      for (const zf of [-1, 1]) {
+        const z = GATE_Z + zf * .11;
+        for (const x of [-2.4, -1.2, 0, 1.2, 2.4]) star(.55, gold, x, SPY + .62, z);
+        bx(4.2, 1.3, .06, mm(0x0b3a43, .5, .1), 0, 5.25, z); for (const y of [4.57, 5.93]) bx(4.4, .1, .08, gold, 0, y, z);
+        for (const x of [-2.15, 2.15]) bx(.1, 1.46, .08, gold, x, 5.25, z);
+        const tex = gateSignTex(); const pl = new THREE.Mesh(new THREE.PlaneGeometry(3.9, 1.05), new THREE.MeshBasicMaterial({ map: tex, transparent: true }));
+        pl.position.set(0, 5.25, z + zf * .035); if (zf < 0) pl.rotation.y = Math.PI; gateG.add(pl);
+        star(1.1, gold, 0, SPY + 3.2, z); torus(.7, .05, gold, 0, SPY + 3.2, z); mesh(new THREE.SphereGeometry(.16, 10, 8), gold, 0, SPY + 3.2, z);
+      }
+      crescent(0, SPY + 5.26 + .75, GATE_Z, .42);
+      mesh(new THREE.CylinderGeometry(.03, .06, 1, 8), gold, 0, SPY + 5.26 + .3, GATE_Z);
+      // المآذن / الأبراج الجانبية
+      for (const s of [-1, 1]) {
+        const x = s * 5.55, z = GATE_Z;
+        mesh(new THREE.CylinderGeometry(1.5, 1.65, .9, 16), mm(SAND_D, .9), x, .45, z);
+        mesh(new THREE.CylinderGeometry(1.25, 1.4, 5, 16), sand, x, 3.4, z);
+        mesh(new THREE.CylinderGeometry(1.34, 1.34, .8, 16), teal, x, 2.7, z);
+        for (const y of [2.25, 3.15, 5.15]) mesh(new THREE.CylinderGeometry(1.37, 1.37, .12, 16), gold, x, y, z);
+        for (let a = 0; a < 4; a++) {
+          const w = bx(.34, 1.05, .08, mm(0x2a1c10, .7), x + Math.sin(a * Math.PI / 2) * 1.27, 4.2, z + Math.cos(a * Math.PI / 2) * 1.27); w.rotation.y = a * Math.PI / 2;
+          const f = bx(.5, .12, .1, gold, x + Math.sin(a * Math.PI / 2) * 1.28, 4.78, z + Math.cos(a * Math.PI / 2) * 1.28); f.rotation.y = a * Math.PI / 2;
+        }
+        mesh(new THREE.CylinderGeometry(1.65, 1.45, .25, 16), mm(SAND_D, .9), x, 6.02, z);
+        torus(1.6, .05, gold, x, 6.3, z).rotation.x = Math.PI / 2;
+        for (let a = 0; a < 16; a++) mesh(new THREE.CylinderGeometry(.04, .04, .5, 4), gold, x + Math.sin(a * Math.PI / 8) * 1.58, 6.28, z + Math.cos(a * Math.PI / 8) * 1.58);
+        mesh(new THREE.CylinderGeometry(.95, 1.05, 1.3, 16), sand, x, 6.78, z);
+        for (let a = 0; a < 4; a++) { const w = bx(.3, .7, .06, mm(0xffe9a0, .3, 0, 0xffc860, .7), x + Math.sin(a * Math.PI / 2) * .98, 6.8, z + Math.cos(a * Math.PI / 2) * .98); w.rotation.y = a * Math.PI / 2; }
+        mesh(new THREE.CylinderGeometry(1.08, 1.08, .12, 16), gold, x, 7.45, z);
+        onionDome(1.08, x, 7.5, z, teal);
+        mesh(new THREE.CylinderGeometry(.03, .06, .9, 8), gold, x, 9.95, z);
+        crescent(x, 10.6, z, .32);
+      }
+      // مصراعا الخشب المنقوش
+      for (let i = 0; i < leafX.length; i++) {
+        const s = i ? 1 : -1, L = leafX[i], X = (u: number) => -s * u, pw = W - .55;
+        for (const zf of [-1, 1]) {
+          const z = zf * .1;
+          for (const y of [1.0, 2.65]) {
+            bx(pw, 1.5, .05, mm(0x3a2312, .8), X(W / 2), y, z, L);
+            for (const dy of [-.75, .75]) bx(pw + .06, .06, .07, gold, X(W / 2), y + dy, z + zf * .01, L);
+            for (const dx of [-1, 1]) bx(.06, 1.56, .07, gold, X(W / 2 + dx * pw / 2), y, z + zf * .01, L);
+          }
+          star(.8, gold, X(W / 2), 1.82, z + zf * .02, L); torus(.5, .045, gold, X(W / 2), 1.82, z + zf * .02, L);
+          for (const u of [.35, W - .35]) for (const y of [.35, 1.82, 3.3]) mesh(new THREE.SphereGeometry(.075, 8, 6), gold, X(u), y, z + zf * .03, L);
+        }
+        torus(.22, .035, mm(0x8a5a2b, .4, .5), X(W - .4), 1.45, .16, L); mesh(new THREE.CylinderGeometry(.09, .09, .04, 10).rotateX(Math.PI / 2), gold, X(W - .4), 1.45, .13, L);
+      }
+      urns([-(8.3), 8.3]);
+    }
+  };
+  let gateSignTexCache: THREE.CanvasTexture | null = null;
+  const gateSignTex = () => {
+    if (gateSignTexCache) return gateSignTexCache;
+    const c = document.createElement('canvas'); c.width = 1024; c.height = 270; const g = c.getContext('2d')!;
+    g.fillStyle = '#ffe9a0'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.direction = 'rtl'; g.font = 'bold 120px sans-serif';
+    g.shadowColor = 'rgba(0,0,0,.6)'; g.shadowBlur = 8; g.fillText('حياة المزارع العراقي', 512, 140);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return (gateSignTexCache = t);
   };
   setGate(0);
 
