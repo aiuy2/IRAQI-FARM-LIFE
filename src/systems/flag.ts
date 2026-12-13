@@ -80,6 +80,8 @@ export class FlagPole {
   private artW = 1;
   private artStart = 0;     // بداية القماش (نسبة من عرض الصورة) — قبلها السارية ثابتة
   private unlocked = false;
+  private place: 'gate' | 'house' = 'gate';
+  private houseTop: THREE.Vector3 | null = null;
   private id = DEFAULT_FLAG;
   private yaw = 0;
   private t = 0;
@@ -100,6 +102,10 @@ export class FlagPole {
     this.unlocked = v; this.group.visible = v;
     if (v) this.apply();
   }
+  get flagPlace() { return this.place; }
+  setPlace(p: 'gate' | 'house') { this.place = p; }
+  /** سطح البيت (null إذا البيت ما انبنى) — تنصب عليه السارية لما يختار اللاعب «فوق البيت» */
+  setHouseTop(v: THREE.Vector3 | null) { this.houseTop = v; }
   setFlag(id: string) { this.id = id; if (this.unlocked) this.apply(); }
   customUrl() { return loadCustom(); }
 
@@ -213,6 +219,8 @@ export class FlagPole {
   update(dt: number, camX: number, camZ: number) {
     if (!this.unlocked) return;
     this.t += dt;
+    if (this.place === 'house' && this.houseTop) { this.group.position.copy(this.houseTop); this.group.scale.setScalar(.55); }
+    else { this.group.position.copy(FLAG_POS); this.group.scale.setScalar(1); }
     const want = Math.atan2(camX - this.group.position.x, camZ - this.group.position.z);
     let d = want - this.yaw; d = Math.atan2(Math.sin(d), Math.cos(d));
     this.yaw += d * Math.min(1, dt * 2.5);
@@ -244,13 +252,18 @@ export class FlagPole {
 
 // ---------- نافذة الاختيار ----------
 let panel: HTMLDivElement | null = null;
-export function openFlagPanel(pole: FlagPole, onPick: (id: string) => void) {
+export function openFlagPanel(pole: FlagPole, onPick: (id: string) => void, onPlace?: (p: 'gate' | 'house') => boolean) {
   panel?.remove();
   const p = panel = document.createElement('div'); p.id = 'flagPanel'; p.dir = 'rtl';
   const cur = () => pole.flagId;
   p.innerHTML = `
     <div class="fl-head"><b>🚩 علم المزرعة</b><button class="fl-close" aria-label="إغلاق">✕</button></div>
     <div class="fl-body">
+      <div class="fl-sec">📍 مكان العلم</div>
+      <div class="fl-place">
+        <button class="fl-pl" data-pl="gate">🚪<small>فوق باب المزرعة</small></button>
+        <button class="fl-pl" data-pl="house">🏠<small>فوق البيت</small></button>
+      </div>
       <div class="fl-sec">📷 صورتك</div>
       <div class="fl-row">
         <label class="fl-up">📷 اختيار صورة من الجهاز<input type="file" accept="image/*" hidden></label>
@@ -298,6 +311,13 @@ export function openFlagPanel(pole: FlagPole, onPick: (id: string) => void) {
       pick(CUSTOM_ID); showCustom();
     } catch { custom.textContent = '⚠ ما كدرت أقرأ هاي الصورة'; }
   });
+  const markPl = () => p.querySelectorAll<HTMLElement>('.fl-pl').forEach(b => b.classList.toggle('on', b.dataset.pl === pole.flagPlace));
+  p.querySelectorAll<HTMLElement>('.fl-pl').forEach(b => b.addEventListener('click', () => {
+    const v = b.dataset.pl as 'gate' | 'house';
+    if (!onPlace || onPlace(v)) pole.setPlace(v);
+    markPl();
+  }));
+  markPl();
   q('.fl-close').addEventListener('click', () => { p.remove(); panel = null; });
   mark();
 }

@@ -1676,6 +1676,8 @@ export function createWorld(scene: THREE.Scene) {
     get doorOpen() { return doorOpen; },
     toggleDoor() { /* الباب صار أوتوماتيكي */ },
     /** موقع الجربايه (السرير) داخل البيت */
+    /** سطح البيت لنصب العلم عليه (null إذا البيت غير مبني) */
+    get houseTop() { return houseLevel >= 1 ? new THREE.Vector3(house.position.x, houseLevel >= 3 ? 3.15 : 3.1, house.position.z) : null; },
     get bedPos() { return new THREE.Vector3(HOUSE_POS.x - 2.5, 0, HOUSE_POS.z - 2.0); },
     nearBed(x: number, z: number) {
       return houseLevel >= 1 && moving !== 'house' && Math.abs(x - (HOUSE_POS.x - 2.5)) < 1.4 && Math.abs(z - (HOUSE_POS.z - 2.0)) < 0.9;
