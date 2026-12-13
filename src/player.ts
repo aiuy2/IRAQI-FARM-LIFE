@@ -86,7 +86,8 @@ function shapeHead(g: THREE.BufferGeometry, beard = false) {
 export function createPlayer(scene: THREE.Scene) {
   const group = new THREE.Group();
   const rig = new THREE.Group(); group.add(rig);
-  rig.scale.setScalar(PLAYER_HEIGHT / DESIGN_H);
+  const K = PLAYER_HEIGHT / DESIGN_H;
+  rig.scale.set(K * 1.1, K, K * 1.1);                 // أعرض شوي حتى ما تطلع نحيفة مثل العود
 
   // ───── خامات ─────
   const weave = noiseTexture(64, 128, 40, 2, [16, 12]);
@@ -139,21 +140,21 @@ export function createPlayer(scene: THREE.Scene) {
     }
     return BODY[BODY.length - 1][0];
   };
-  const ZB = 0.58;                                         // عمق الصدر نسبةً للعرض
+  const ZB = 0.68;                                         // عمق الصدر نسبةً للعرض
   const bodyGeo = lathe(BODY, 40); ripple(bodyGeo, 0.012, 7, 0.98, 1.58);
   add(torso, bodyGeo, cloth, 0, 0, 0, 1, 1, ZB);
 
   // ذيل الدشداشة (مفصول عند الخصر حتى يتحرك مع المشي)
   const skirt = joint(torso, 0, 1.0);
-  const skirtGeo = lathe([[0.285, -0.74], [0.262, -0.55], [0.235, -0.34], [0.212, -0.12], [0.205, 0]], 44);
-  ripple(skirtGeo, 0.02, 9, -0.74, 0, 1.2);
-  add(skirt, skirtGeo, cloth, 0, 0, 0, 1, 1, 0.64);
-  add(skirt, new THREE.TorusGeometry(0.285, 0.006, 6, 44), clothTrim, 0, -0.738, 0, 1, 0.64, 1).rotation.x = Math.PI / 2;   // حافة الذيل
+  const skirtGeo = lathe([[0.33, -0.8], [0.3, -0.6], [0.262, -0.38], [0.225, -0.14], [0.208, 0]], 44);
+  ripple(skirtGeo, 0.02, 9, -0.8, 0, 1.2);
+  add(skirt, skirtGeo, cloth, 0, 0, 0, 1, 1, 0.74);
+  add(skirt, new THREE.TorusGeometry(0.33, 0.006, 6, 44), clothTrim, 0, -0.798, 0, 1, 0.74, 1).rotation.x = Math.PI / 2;   // حافة الذيل
 
   // صدرية مفتوحة من الأمام
   const vestGeo = lathe([[0.202, 0.99], [0.213, 1.1], [0.227, 1.24], [0.236, 1.34], [0.244, 1.43], [0.216, 1.495], [0.14, 1.53]], 40, 0.42, Math.PI * 2 - 0.84);
   ripple(vestGeo, 0.006, 6, 0.99, 1.53);
-  add(torso, vestGeo, vestM, 0, 0, 0, 1, 1, 0.6);
+  add(torso, vestGeo, vestM, 0, 0, 0, 1, 1, 0.7);
 
   // خط الأزرار + أزرار
   const bys = [1.47, 1.39, 1.31, 1.23, 1.15, 1.07];
@@ -167,16 +168,16 @@ export function createPlayer(scene: THREE.Scene) {
     }
   }
   // حزام جلد + إبزيم
-  add(torso, tube(0.215, 0.215, 0.05, 36), leather, 0, 0.995, 0, 1, 1, 0.62);
-  add(torso, new THREE.BoxGeometry(0.045, 0.036, 0.012), gold, 0, 0.995, 0.215 * 0.62 + 0.004);
+  add(torso, tube(0.215, 0.215, 0.05, 36), leather, 0, 0.995, 0, 1, 1, 0.72);
+  add(torso, new THREE.BoxGeometry(0.045, 0.036, 0.012), gold, 0, 0.995, 0.215 * 0.72 + 0.004);
 
   // رقبة + ياقة
-  add(torso, tube(0.05, 0.058, 0.11, 18), skin, 0, 1.555);
+  add(torso, tube(0.056, 0.064, 0.11, 18), skin, 0, 1.555);
   add(torso, new THREE.CylinderGeometry(0.07, 0.082, 0.04, 30, 1, true), cloth, 0, 1.54, 0, 1, 1, 0.88);
 
   // ═════════ الرأس ═════════
   const head = joint(torso, 0, 1.58);          // يدور حول الرقبة
-  const skull = joint(head, 0, 0.09);
+  const skull = joint(head, 0, 0.105); skull.scale.setScalar(1.12);     // رأس أكبر شوي = نسبة طبيعية
   const headG = ball(1, 40, 30); shapeHead(headG);
   add(skull, headG, skin);
 
@@ -253,22 +254,22 @@ export function createPlayer(scene: THREE.Scene) {
   };
   // ═════════ ذراع بمفصلين (كتف + كوع) ═════════
   const arm = (s: number) => {
-    const shoulder = joint(torso, s * 0.245, 1.43);
-    add(shoulder, ball(0.07, 16, 12), cloth, 0, 0, 0, 1, 1.05, 1);
-    add(shoulder, tube(0.064, 0.054, 0.3, 16), cloth, 0, -0.15);
+    const shoulder = joint(torso, s * 0.222, 1.43);
+    add(shoulder, ball(0.078, 16, 12), cloth, 0, 0, 0, 1, 1.05, 1);
+    add(shoulder, tube(0.07, 0.059, 0.3, 16), cloth, 0, -0.15);
     const elbow = joint(shoulder, 0, -0.3);
-    add(elbow, ball(0.054, 12, 10), cloth);
-    add(elbow, tube(0.054, 0.045, 0.29, 16), cloth, 0, -0.145);
-    add(elbow, tube(0.049, 0.049, 0.04, 16), clothTrim, 0, -0.275);              // كفّ الكم
-    const hand = joint(elbow, 0, -0.3);
+    add(elbow, ball(0.059, 12, 10), cloth);
+    add(elbow, tube(0.059, 0.05, 0.29, 16), cloth, 0, -0.145);
+    add(elbow, tube(0.055, 0.055, 0.04, 16), clothTrim, 0, -0.275);              // كفّ الكم
+    const hand = joint(elbow, 0, -0.3); hand.scale.setScalar(1.25);
     buildHand(hand, s);
-    shoulder.rotation.z = s * 0.08;
+    shoulder.rotation.z = s * 0.04;
     return { shoulder, elbow };
   };
   // ═════════ رجل: ورك + ركبة + كاحل + حذاء ═════════
   const leg = (s: number) => {
     const hip = joint(rig, s * 0.09, 0.93);
-    add(hip, tube(0.085, 0.066, 0.46, 16), pants, 0, -0.22);
+    add(hip, tube(0.09, 0.07, 0.46, 16), pants, 0, -0.22);
     const knee = joint(hip, 0, -0.44);
     add(knee, ball(0.066, 12, 10), pants);
     add(knee, tube(0.064, 0.044, 0.43, 16), pants, 0, -0.215);
@@ -328,7 +329,7 @@ export function createPlayer(scene: THREE.Scene) {
       seated = on; shadow.visible = !on && !sleeping;
       if (!on) {
         for (const l of [legL, legR]) { l.hip.rotation.set(0, 0, 0); l.knee.rotation.set(0, 0, 0); l.ankle.rotation.set(0, 0, 0); }
-        armL.shoulder.rotation.set(0, 0, -0.08); armR.shoulder.rotation.set(0, 0, 0.08);
+        armL.shoulder.rotation.set(0, 0, -0.04); armR.shoulder.rotation.set(0, 0, 0.04);
         armL.elbow.rotation.set(0, 0, 0); armR.elbow.rotation.set(0, 0, 0);
         torso.rotation.set(0, 0, 0); head.rotation.set(0, 0, 0); skirt.rotation.set(0, 0, 0);
       }
