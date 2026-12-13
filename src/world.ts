@@ -1001,7 +1001,7 @@ export function createWorld(scene: THREE.Scene) {
   scene.add(box(1.6, 0.5, 0.12, 0xffffff, LOT_X0 + 4, 3.2, LOT_Z1 + 1.5));
 
   const LANE = LANE_OFF;
-  // ---------- السيارات والفلكة والبقالة والناس (systems/traffic.ts) ----------
+  // ---------- شاحنة المحاصيل (systems/traffic.ts) ----------
   const traffic = createTraffic({ scene, ROAD_Z, ROAD_W, WRAP, LANE, LOT_X0, LOT_X1, LOT_Z1, BAYS, BAY_Z, GATE_Z, marketFront: () => new THREE.Vector3(MARKET_POS.x, 0, MARKET_POS.z + (marketLv >= 4 ? 5.4 : 2.6)) });
 
   // ---------- البئر والمضخة والخزان (مجموعة واحدة قابلة للنقل) ----------
@@ -1689,7 +1689,7 @@ export function createWorld(scene: THREE.Scene) {
       const gd = Math.hypot(x, z - GATE_Z);
       gateOpen += (((gd < 9 || traffic.gatePed) ? 1 : 0) - gateOpen) * Math.min(1, dt * 3);
       leaves[0].rotation.y = -gateOpen * 1.7; leaves[1].rotation.y = gateOpen * 1.7;
-      traffic.update(dt, x, z);
+      traffic.update(dt);
       tickWorkers(dt, x, z);
       // الباب أوتوماتيكي: ينفتح عند الاقتراب منه، وينقفل لمن يدخل البيت أو يبتعد
       const dd = Math.hypot(x - HOUSE_POS.x, z - (HOUSE_POS.z + 3));
@@ -1769,6 +1769,8 @@ export function createWorld(scene: THREE.Scene) {
     startMove(kind: PlaceKind) { moving = kind; footprint.visible = true; },
     endMove() { moving = null; footprint.visible = false; },
     clampTarget,
+    callTruck: (onLoaded: () => void) => traffic.call(onLoaded),
+    get truckBusy() { return traffic.busy; },
     setPosition,
     /** هل يصلح وضع المبنى هنا؟ (لا تداخل مع مبنى آخر ولا مع محاصيل) */
     canPlace(kind: PlaceKind, x: number, z: number, cropsIn: (x0: number, x1: number, z0: number, z1: number) => boolean) {

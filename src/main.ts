@@ -554,12 +554,19 @@ const actions: Record<string, () => void> = {
     message(parts.length ? `تم الحصاد: ${parts.join('، ')}.` : 'لا يوجد محصول ناضج قريب منك.');
   },
   sell() {
-    if (dist(MARKET_POS) > tool.sellRange()) return message('اذهب إلى السوق (برّه الحائط قرب البوابة) لبيع المحاصيل.');
-    let total = 0;
-    for (const t of CROP_ORDER) { total += state.inventory[t] * CROPS[t].unitPrice; state.inventory[t] = 0; }
-    if (!total) return message('لا توجد محاصيل للبيع. احصد أولاً.');
-    const bonus = (MARKET_BONUS[state.estate.market] ?? 0) + tool.sellBonus(); total = Math.round(total * (1 + bonus));
-    state.money += total; message(`تم بيع المحاصيل بمبلغ ${fmt(total)} د.ع.${bonus ? ` (زيادة +${Math.round(bonus * 100)}%)` : ''}`);
+    if (world.truckBusy) return message('الشاحنة بالطريق، انتظرها 🚚');
+    const has = CROP_ORDER.some(t => state.inventory[t] > 0);
+    if (!has) return message('لا توجد محاصيل للبيع. احصد أولاً.');
+    $('#side').classList.add('hidden');
+    world.callTruck(() => {   // الشاحنة خلصت التحميل: ناخذ المحاصيل ونكتب المبلغ
+      let total = 0;
+      for (const t of CROP_ORDER) { total += state.inventory[t] * CROPS[t].unitPrice; state.inventory[t] = 0; }
+      if (!total) return message('الشاحنة ما لقت محاصيل.');
+      const bonus = (MARKET_BONUS[state.estate.market] ?? 0) + tool.sellBonus(); total = Math.round(total * (1 + bonus));
+      state.money += total; save(false); updateHud();
+      message(`🚚 الشاحنة أخذت المحاصيل ودفعت ${fmt(total)} د.ع.${bonus ? ` (زيادة +${Math.round(bonus * 100)}%)` : ''}`);
+    });
+    message('تم طلب الشاحنة 🚚 — جاية للسوق.');
   },
   build: startUpgrade,
   move() {
