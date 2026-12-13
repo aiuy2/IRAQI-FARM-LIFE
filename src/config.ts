@@ -1,4 +1,4 @@
-export type CropKind = 'veg' | 'palm' | 'citrus' | 'rose' | 'flower' | 'herb';
+export type CropKind = 'veg' | 'palm' | 'citrus' | 'rose' | 'flower' | 'herb' | 'tree';
 export type CropType = string;   // معرّف الصنف (tomato / palm_barhi / citrus_orange / rose_red ...)
 
 export interface CropDef {
@@ -17,6 +17,7 @@ export interface CropDef {
   maxHarvests: number;   // عدد الحصادات قبل أن يموت النبات
   color?: number;        // لون الثمرة / الوردة (للأصناف)
   fruitScale?: number;   // حجم الثمرة (البوملي أكبر والكمكوات أصغر)
+  spread?: number;       // نصف قطر تاج الشجرة (متر) — للأشجار الكبيرة فقط، يحدد المسافة بينها
   decor?: boolean;       // للزينة فقط: تظهر كاملة فوراً، بدون سقي ولا نمو ولا حصاد ولا دخل
 }
 
@@ -65,6 +66,19 @@ const ROSES: [string, string, number][] = [
   ['3d', 'الورد الجوري المجسم', 0xb71c1c]
 ];
 
+// [المعرّف, اسم الصنف بالمتجر, الإيموجي, لون الزهر, نصف قطر التاج بالمتر] — مرتبة من الأرخص للأغلى
+const TREES: [string, string, string, number, number][] = [
+  ['sidr', 'السدر', '🌳', 0x9ccc65, 2.0], ['tamarisk', 'الأثل', '🌳', 0xf8bbd0, 1.7], ['ficus', 'الفيكس', '🌳', 0x2e7d32, 2.1],
+  ['cypress', 'السرو', '🌲', 0x1f4d2b, 0.9], ['eucalyptus', 'الكالبتوس', '🌳', 0x86b0a0, 1.5], ['olive', 'الزيتون', '🌳', 0xb2bc90, 1.7],
+  ['oleander', 'الدفلى الشجرية', '🌸', 0xf06292, 1.4],
+  ['bg_pink', 'الجهنمية الوردية', '🌸', 0xf06292, 2.0], ['bg_purple', 'الجهنمية البنفسجية', '🌸', 0xb2158b, 2.0],
+  ['bg_red', 'الجهنمية الحمراء', '🌺', 0xd32f2f, 2.0], ['bg_orange', 'الجهنمية البرتقالية', '🌺', 0xff7043, 2.0],
+  ['bg_white', 'الجهنمية البيضاء', '🌼', 0xf5f5f0, 2.0], ['willow', 'الصفصاف الباكي', '🌳', 0xa3c75a, 2.0],
+  ['frangi_white', 'الفرانجيباني الأبيض', '🌼', 0xfffdf0, 1.6], ['frangi_pink', 'الفرانجيباني الوردي', '🌸', 0xf48fb1, 1.6],
+  ['cassia', 'الكاسيا الذهبية', '🌼', 0xffd600, 1.9], ['bg_gold', 'الجهنمية الذهبية', '🌼', 0xffb300, 2.0],
+  ['bg_royal', 'الجهنمية الملكية', '🌸', 0xe91e8c, 2.0], ['jacaranda', 'الجاكراندا', '🌸', 0x9575cd, 2.1], ['flame', 'البونسيانا الملكية', '🌺', 0xe53935, 2.4]
+];
+
 const palmPrices = ladder(PALMS.length, 10000, 80000, 500);   // أرخص نخلة 10,000 ← أغلى نخلة 80,000
 PALMS.forEach(([k, name, color], i) => {
   const id = `palm_${k}`, cost = palmPrices[i];
@@ -84,6 +98,15 @@ ROSES.forEach(([k, name, color], i) => {
   const id = `rose_${k}`, cost = rosePrices[i];
   CROPS[id] = { id, kind: 'rose', name, icon: '🌹', product: 'وردة', seedCost: cost, growSeconds: 100, thirst: 1 / 200, litres: 25,
     yieldAmount: 8, unitPrice: round10(cost * 0.15), fruitSeconds: 120, maxHarvests: 6, color, decor: true };
+  CROP_BY_NAME[name] = id;
+});
+
+const treePrices = ladder(TREES.length, 6000, 60000, 500);    // أرخص شجرة 6,000 ← أغلى شجرة 60,000
+TREES.forEach(([k, name, icon, color, spread], i) => {
+  const id = `tree_${k}`, cost = treePrices[i];
+  // أشجار كبيرة للزينة: تظهر كاملة فوراً، ما تحتاج سگي ولا حصاد (مثل الورد)
+  CROPS[id] = { id, kind: 'tree', name, icon, product: 'شجرة', seedCost: cost, growSeconds: 1, thirst: 0, litres: 1,
+    yieldAmount: 0, unitPrice: 0, fruitSeconds: 1, maxHarvests: 1, color, spread, decor: true };
   CROP_BY_NAME[name] = id;
 });
 
