@@ -3,7 +3,7 @@ import { CROPS, type CropType } from '../config';
 import { TANK_POS, type World } from '../world';
 import type { CropSave } from './save';
 import { buildBloomPlant, setWindTime } from './flowers';
-import { buildTree, setTreeWindTime } from './trees';
+import { buildTree, buildCitrus, setTreeWindTime } from './trees';
 
 const PALM_SPACING = 4;   // المسافة بين نخلة ونخلة (متر) — تكفي لسعف النخلة وهي كبيرة
 const PLANT_REACH = 1.6;  // مسافة الزراعة أمام اللاعب
@@ -91,13 +91,9 @@ function buildCrop(type: CropType) {
     const dm = fruitMat ?? mat.date;
     addFruit(geo.dates, dm, 0.3, 1.65, 0.1); addFruit(geo.dates, dm, -0.25, 1.6, -0.2); addFruit(geo.dates, dm, 0, 1.55, 0.3);
   } else if (def.kind === 'citrus') {
-    // شجرة حمضيات: جذع قصير + تاج أخضر مدوّر + ثمار بلون الصنف
-    const trunk = new THREE.Mesh(geo.ctrunk, mat.trunk); trunk.position.y = 0.55; body.add(trunk);
-    addLeaf(geo.canopy, mat.leaf, 0, 1.55, 0).scale.set(1, 0.85, 1);
-    for (let i = 0; i < 8; i++) {
-      const a = i * 0.85, f = addFruit(geo.fruit, fruitMat!, Math.cos(a) * 0.72, 1.2 + (i % 3) * 0.3, Math.sin(a) * 0.72);
-      f.scale.setScalar(def.fruitScale ?? 1);
-    }
+    // شجرة حمضيات واقعية (systems/trees.ts): جذع ملتوي، أغصان متعرجة، أوراق لامعة تتحرك بالريح، وثمار حقيقية معلّقة
+    const cm = buildCitrus(def);
+    body.add(cm.wood); body.add(cm.leaf); leaves.push(cm.leaf); fruits.add(cm.fruit);
   } else if (def.kind === 'tree') {
     // أشجار كبيرة للزينة (الجهنمية، الجاكراندا، الصفصاف ...): مجسمات واقعية (systems/trees.ts)
     body.add(buildTree(def));
@@ -374,7 +370,7 @@ export class FarmSystems {
     const dry = c.water < 0.12;
     if (force || dry !== c.dry) {
       c.dry = dry;
-      for (const l of c.leaves) l.material = dry ? mat.dry : (isPalm(c.type) ? mat.palmLeaf : mat.leaf);
+      for (const l of c.leaves) l.material = dry ? mat.dry : (l.userData.mat ?? (isPalm(c.type) ? mat.palmLeaf : mat.leaf));
     }
   }
 

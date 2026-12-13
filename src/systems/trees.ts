@@ -43,7 +43,8 @@ const tilt = (n: THREE.Vector3, ang: number, az: number) => {
 
 type ColFn = THREE.Color | ((x: number, y: number, z: number) => THREE.Color);
 class Acc {
-  parts: THREE.BufferGeometry[] = [];
+  parts: Record<string, THREE.BufferGeometry[]> = {};
+  bucket = 'all';   // all | wood | leaf | fruit — لتفصيل المجسم إلى أجزاء (الحمضيات)
   add(g: THREE.BufferGeometry, m: THREE.Matrix4, color?: ColFn, smooth = false) {
     let geo = g.clone();
     geo.deleteAttribute('uv'); geo.deleteAttribute('normal');
@@ -61,7 +62,7 @@ class Acc {
     }
     geo.applyMatrix4(m);
     if (!smooth) geo.computeVertexNormals();   // أوراق وبتلات: وجه مسطح
-    this.parts.push(geo);
+    (this.parts[this.bucket] ??= []).push(geo);
   }
 }
 
@@ -102,7 +103,7 @@ function starGeo(n: number, len: number, wid: number, c0: THREE.Color, c1: THREE
     const az = (k / n) * TAU, d = V(Math.cos(az) * Math.sin(open), Math.cos(open), Math.sin(az) * Math.sin(open));
     a.add(pet, place(V(), d, 1, 0), (_x, y) => mix(c0, c1, y / len));
   }
-  return mergeGeometries(a.parts, false) as THREE.BufferGeometry;
+  return mergeGeometries(a.parts.all, false) as THREE.BufferGeometry;
 }
 
 // ---------------------------------------------------------------------------
@@ -117,6 +118,7 @@ interface Style {
   blobR: number; flat: number; push: number; rough: number; core: number; sub: number;
   leafA: number; leafB: number; leafLen: number; leafWid: number; leafN: number; leafDroop: number; leafUp: number;
   column?: { n: number; h: number };
+  split?: boolean;                 // جذع / أوراق / ثمار كمجسمات منفصلة (الحمضيات)
   bloom?: Bloom;
 }
 const DEF: Style = {
@@ -201,13 +203,40 @@ const STYLES: Record<string, Partial<Style>> = {
   }
 };
 
+/** شجرة حمضيات: جذع ملتوي قصير + أغصان متعرجة + أوراق لامعة كثيفة */
+const CIT: Partial<Style> = {
+  split: true, h: 2.6, bark: 0x6a4a30, trunkH: 0.8, trunkR: 0.1, lean: 0.18, twist: 0.8, depth: 3, kids: [3, 3, 2], spread: 1.0, lenTop: 0.8, lenK: 0.72,
+  rK: 0.6, wob: 0.6, lift: 0.12, droop: 0.12, fill: true, blobR: 0.36, flat: 0.85, push: 0.3, rough: 0.18, sub: 1,
+  leafA: 0x1b5e2a, leafB: 0x3f8f3a, leafLen: 0.2, leafWid: 0.085, leafN: 34, leafUp: 0.1, leafDroop: 0.15
+};
+type FruitKind = 'round' | 'lemon' | 'flat' | 'lime';
+const FRUIT_KIND: Record<string, FruitKind> = { lemon: 'lemon', turunj: 'lemon', sweetlemon: 'lemon', lime: 'lime', yousfi: 'flat', mandarin: 'flat' };
+/** ثمرة حمضيات: كرة ناعمة بتشويه خفيف + حلمة الليمون + انخفاض عند العنق + مسام الجلد */
+function fruitGeo(kind: FruitKind, R: number) {
+  const g = new THREE.IcosahedronGeometry(1, 2), p = g.getAttribute('position');
+  const sc = kind === 'lemon' ? [0.8, 1.12, 0.8] : kind === 'flat' ? [1.08, 0.82, 1.08] : kind === 'lime' ? [0.92, 1.0, 0.92] : [1, 0.94, 1];
+  for (let i = 0; i < p.count; i++) {
+    let x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    const ny = y, pore = 1 + (fract(Math.sin(x * 91.3 + y * 47.7 + z * 63.1) * 4375.5) - 0.5) * 0.035;
+    if (kind === 'lemon') { if (ny > 0.86) y += (ny - 0.86) * 1.1; if (ny < -0.9) y -= (-0.9 - ny) * 0.5; }
+    if (ny > 0.85) { const d = 1 - (ny - 0.85) * 0.5; x *= d; z *= d; y -= (ny - 0.85) * 0.25; }   // انخفاض صغير عند العنق
+    p.setXYZ(i, x * sc[0] * pore * R, y * sc[1] * pore * R, z * sc[2] * pore * R);
+  }
+  return g;
+}
+
 interface Tip { p: THREE.Vector3; d: THREE.Vector3; R?: number }
 
-function makeGeometry(def: CropDef): THREE.BufferGeometry {
+function makeGeometry(def: CropDef): Record<string, THREE.BufferGeometry> {
   const key = def.id.replace(/^tree_/, '');
-  const S: Style = { ...DEF, ...(STYLES[key] ?? {}) };
+  const isCit = def.kind === 'citrus';
+  const S: Style = { ...DEF, ...(isCit ? CIT : (STYLES[key] ?? {})) };
+  if (isCit) { const sh = (hash(def.id) % 7) / 7; S.leafA = C(S.leafA).lerp(C(0x2a7a35), sh * 0.4).getHex(); S.leafB = C(S.leafB).lerp(C(0x6fae45), sh * 0.5).getHex(); }
+  const fruitKind: FruitKind = FRUIT_KIND[key.replace(/^citrus_/, '')] ?? 'round';
+  const fruitAnchors: { pos: THREE.Vector3; n: THREE.Vector3 }[] = [];
   const rnd = rngOf(hash(def.id)), acc = new Acc(), tips: Tip[] = [];
   const barkA = C(S.bark), barkB = mix(barkA, C(0x20150d), 0.5);
+  if (S.split) acc.bucket = 'wood';
   const rUnit = () => { const u = rnd() * 2 - 1, a = rnd() * TAU, s = Math.sqrt(1 - u * u); return V(s * Math.cos(a), u, s * Math.sin(a)); };
 
   // ----- الجذع والأغصان -----
@@ -267,6 +296,7 @@ function makeGeometry(def: CropDef): THREE.BufferGeometry {
     if (bl.kind === 'chain') { TETRA = new THREE.TetrahedronGeometry(0.055, 0); STICK = new THREE.CylinderGeometry(0.005, 0.005, 1, 3, 1, true); }
   }
 
+  if (S.split) acc.bucket = 'leaf';
   tips.forEach((t, ti) => {
     const R0 = (t.R ?? S.blobR) * (0.85 + rnd() * 0.35);
     const tone = rnd(), base0 = mix(leafA, leafB, tone);
@@ -289,6 +319,10 @@ function makeGeometry(def: CropDef): THREE.BufferGeometry {
         const dir = tilt(n, (rnd() - 0.5) * 0.9, rnd() * TAU); dir.y -= S.leafDroop; dir.normalize();
         const c0 = mix(mul(base0, 0.6), mul(base0, 1.35), rnd()), c1 = mul(mix(c0, C(0xd8f5a0), 0.15), 1.2);
         acc.add(LEAF, place(sur(n, 0.9 + rnd() * 0.4), dir, 0.8 + rnd() * 0.6, rnd() * TAU), (_x, y) => mix(c0, c1, y / S.leafLen));
+      }
+      if (isCit && sb === 0) for (let q = 0; q < 2; q++) {
+        const n = rUnit(); n.y = n.y * 0.6 - 0.12; n.normalize();
+        const pos = sur(n, 0.74 + rnd() * 0.16); if (pos.y > 0.55) fruitAnchors.push({ pos, n });
       }
       if (!bl) continue;
       const per = Math.round(bl.per * (sb === 0 ? 1 : 0.6));
@@ -323,18 +357,38 @@ function makeGeometry(def: CropDef): THREE.BufferGeometry {
     }
   });
 
-  let g = mergeGeometries(acc.parts, false) as THREE.BufferGeometry;
+  // ----- ثمار الحمضيات: معلّقة داخل الأوراق، لونها من الصنف، مع كأس أخضر وعنق -----
+  if (isCit && fruitAnchors.length) {
+    acc.bucket = 'fruit';
+    const R = 0.115 * (def.fruitScale ?? 1) * (fruitKind === 'lime' ? 0.82 : 1), FG = fruitGeo(fruitKind, R);
+    const cBase = C(def.color ?? 0xf5a623), green = C(0x6f9a2a), CAL = starGeo(5, R * 0.55, R * 0.26, C(0x2f5f22), C(0x4f8a2f), 1.5);
+    const STEM = new THREE.CylinderGeometry(0.007, 0.01, 0.08, 4, 1, true);
+    const pool = fruitAnchors.sort(() => rnd() - 0.5).slice(0, 22);
+    for (const a of pool) {
+      const dir = tilt(Y, rnd() * 0.9, rnd() * TAU), up = dir.clone();
+      const c = mix(cBase, cBase.clone().offsetHSL((rnd() - 0.5) * 0.02, 0, (rnd() - 0.5) * 0.08), 1);
+      const center = a.pos.clone().addScaledVector(up, -R * 1.05);
+      acc.add(FG, place(center, dir, 0.9 + rnd() * 0.2, rnd() * TAU), (x, y, z) => {
+        const u = y / R, n = fract(Math.sin(x * 211.7 + y * 97.1 + z * 53.3) * 9631.7);
+        const k = mix(c, green, Math.max(0, (u - 0.55) * 0.9) * (fruitKind === 'lime' ? 0.2 : 0.45));
+        return mul(k, 0.9 + n * 0.16 + (u < -0.3 ? 0.04 : 0));
+      }, true);
+      acc.add(CAL, place(center.clone().addScaledVector(up, R * 0.9), up, 1, rnd() * TAU));
+      acc.add(STEM, place(center.clone().addScaledVector(up, R * 1.05 + 0.03), up), C(0x5a6a2a));
+    }
+  }
+
+  const out: Record<string, THREE.BufferGeometry> = {};
+  for (const [k, v] of Object.entries(acc.parts)) if (v.length) out[k] = mergeGeometries(v, false) as THREE.BufferGeometry;
   // ضبط الحجم: الارتفاع المطلوب، وعرض التاج ضمن نصف القطر المسموح (حتى ما تتداخل الأشجار)
-  g.computeBoundingBox();
-  const bb = g.boundingBox!, hh = bb.max.y - bb.min.y;
-  g.translate(0, -bb.min.y, 0);
-  const k = S.h / hh;
-  let rH = 0; const pos = g.getAttribute('position');
-  for (let i = 0; i < pos.count; i++) rH = Math.max(rH, Math.hypot(pos.getX(i), pos.getZ(i)));
-  const maxR = (def.spread ?? 2) * 1.1, kx = Math.min(k, maxR / Math.max(rH, 0.01));
-  g.scale(kx, k, kx);
-  g.computeBoundingSphere();
-  return g;
+  const box = new THREE.Box3(), geos = Object.values(out);
+  for (const g of geos) { g.computeBoundingBox(); box.union(g.boundingBox!); }
+  const k = S.h / (box.max.y - box.min.y);
+  let rH = 0;
+  for (const g of geos) { const pos = g.getAttribute('position'); for (let i = 0; i < pos.count; i++) rH = Math.max(rH, Math.hypot(pos.getX(i), pos.getZ(i))); }
+  const maxR = (def.spread ?? (isCit ? 1.15 : 2)) * 1.1, kx = Math.min(k, maxR / Math.max(rH, 0.01));
+  for (const g of geos) { g.translate(0, -box.min.y, 0); g.scale(kx, k, kx); g.computeBoundingSphere(); }
+  return out;
 }
 
 function fallbackGeometry(def: CropDef): THREE.BufferGeometry {
@@ -342,46 +396,73 @@ function fallbackGeometry(def: CropDef): THREE.BufferGeometry {
   a.add(new THREE.CylinderGeometry(0.12, 0.2, 2, 6), at(V(0, 1, 0)), C(0x6b4a2f));
   a.add(new THREE.IcosahedronGeometry(1.3, 1), at(V(0, 2.8, 0)), C(0x2e7d32));
   for (let i = 0; i < 10; i++) a.add(new THREE.IcosahedronGeometry(0.25, 0), at(V(Math.cos(i) * 1.1, 2.6 + (i % 3) * 0.4, Math.sin(i) * 1.1)), c);
-  return mergeGeometries(a.parts, false) as THREE.BufferGeometry;
+  return mergeGeometries(a.parts.all, false) as THREE.BufferGeometry;
 }
 
 // ---------------------------------------------------------------------------
 //  المادة + ريح ناعمة بالشيدر (الأغصان العالية تتمايل أكثر، والأوراق ترفرف)
 // ---------------------------------------------------------------------------
-const TREE_MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, metalness: 0, side: THREE.DoubleSide });
 const windTime = { value: 0 };
-TREE_MAT.onBeforeCompile = sh => {
-  sh.uniforms.uTime = windTime;
-  sh.vertexShader = sh.vertexShader
-    .replace('#include <common>', '#include <common>\nuniform float uTime;')
-    .replace('#include <begin_vertex>', `#include <begin_vertex>
+/** مادة بألوان رؤوس + ريح بالشيدر: الأغصان العالية تنحني، والأوراق ترفرف بطور مختلف لكل ورقة */
+function windMat(key: string, o: { bend: number; flutter: number; start: number; rough: number }) {
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: o.rough, metalness: 0, side: THREE.DoubleSide });
+  const f = (v: number) => v.toFixed(5);
+  m.onBeforeCompile = sh => {
+    sh.uniforms.uTime = windTime;
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nuniform float uTime;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
     float wv = (modelMatrix[3][0] * 0.8 + modelMatrix[3][2] * 0.6) * 0.35;
-    float th = max(transformed.y - 0.8, 0.0);
+    float th = max(transformed.y - ${f(o.start)}, 0.0);
     float gst = 0.6 + 0.4 * sin(uTime * 0.45 + wv * 0.6);
     float mw = sin(uTime * 1.1 - wv) + 0.4 * sin(uTime * 1.9 - wv * 1.7 + 1.3);
-    float bnd = th * th * 0.0045 * gst;
-    float fx = sin(uTime * 2.2 + transformed.x * 6.0 + transformed.z * 5.0 + wv);
-    float fz = sin(uTime * 1.9 + transformed.z * 6.0 - transformed.x * 4.0 + wv * 1.2 + 1.7);
-    transformed.x += (mw * 0.8 + 0.4) * bnd + fx * 0.012 * th;
-    transformed.z += mw * 0.4 * bnd + fz * 0.012 * th;`);
-};
-TREE_MAT.customProgramCacheKey = () => 'tree-wind-v1';
+    float bnd = th * th * ${f(o.bend)} * gst;
+    float lp = transformed.x * 9.0 + transformed.y * 6.0 + transformed.z * 8.0;
+    float fx = sin(uTime * 3.1 + lp + wv);
+    float fz = sin(uTime * 2.6 + lp * 1.3 + wv * 1.2 + 1.7);
+    transformed.x += (mw * 0.8 + 0.4) * bnd + fx * ${f(o.flutter)} * th * gst;
+    transformed.z += mw * 0.4 * bnd + fz * ${f(o.flutter)} * th * gst;
+    transformed.y += fx * fz * ${f(o.flutter * 0.4)} * th;`);
+  };
+  m.customProgramCacheKey = () => key;
+  return m;
+}
+const TREE_MAT = windMat('tree-wind-v2', { bend: 0.0045, flutter: 0.012, start: 0.8, rough: 0.78 });
+const CIT_LEAF_MAT = windMat('cit-leaf-wind-v1', { bend: 0.016, flutter: 0.022, start: 0.3, rough: 0.5 });
+const CIT_FRUIT_MAT = windMat('cit-fruit-wind-v1', { bend: 0.016, flutter: 0, start: 0.3, rough: 0.4 });
+const CIT_WOOD_MAT = windMat('cit-wood-wind-v1', { bend: 0.016, flutter: 0, start: 0.3, rough: 0.9 });
 /** يُستدعى كل فريم من FarmSystems.update */
 export function setTreeWindTime(t: number) { windTime.value = t; }
 
-const cache = new Map<string, THREE.BufferGeometry>();
-/** يبني مجسم الشجرة الكبيرة لهذا الصنف (جذرها عند y=0) */
-export function buildTree(def: CropDef): THREE.Mesh {
+const cache = new Map<string, Record<string, THREE.BufferGeometry>>();
+function geometries(def: CropDef) {
   let g = cache.get(def.id);
   if (!g) {
     try {
       g = makeGeometry(def);
-      const p = g.getAttribute('position');
-      if (!p || !Number.isFinite(p.getX(0)) || !Number.isFinite(g.boundingSphere?.radius ?? NaN)) throw new Error('هندسة غير صالحة');
-    } catch (e) { console.warn('trees: فشل بناء الشجرة، نستعمل شجرة بسيطة', def.id, e); g = fallbackGeometry(def); }
+      const first = Object.values(g)[0], p = first.getAttribute('position');
+      if (!p || !Number.isFinite(p.getX(0)) || !Number.isFinite(first.boundingSphere?.radius ?? NaN)) throw new Error('هندسة غير صالحة');
+    } catch (e) { console.warn('trees: فشل بناء الشجرة، نستعمل شجرة بسيطة', def.id, e); g = { all: fallbackGeometry(def) }; }
     cache.set(def.id, g);
   }
-  const m = new THREE.Mesh(g, TREE_MAT);
+  return g;
+}
+/** يبني مجسم الشجرة الكبيرة لهذا الصنف (جذرها عند y=0) */
+export function buildTree(def: CropDef): THREE.Mesh {
+  const m = new THREE.Mesh(geometries(def).all ?? Object.values(geometries(def))[0], TREE_MAT);
   m.castShadow = false;
   return m;
+}
+/** شجرة حمضيات: جذع ملتوي + أوراق تتحرك بالريح + ثمار حقيقية (تُخفى عند الحصاد) */
+export function buildCitrus(def: CropDef) {
+  const g = geometries(def);
+  if (!g.wood || !g.leaf) {   // احتياط: مجسم بسيط
+    const all = new THREE.Mesh(g.all ?? Object.values(g)[0], TREE_MAT);
+    return { wood: all, leaf: new THREE.Mesh(new THREE.BufferGeometry(), TREE_MAT), fruit: new THREE.Mesh(new THREE.BufferGeometry(), TREE_MAT) };
+  }
+  const wood = new THREE.Mesh(g.wood, CIT_WOOD_MAT), leaf = new THREE.Mesh(g.leaf, CIT_LEAF_MAT);
+  const fruit = new THREE.Mesh(g.fruit ?? new THREE.BufferGeometry(), CIT_FRUIT_MAT);
+  leaf.userData.mat = CIT_LEAF_MAT;   // يرجّعها farm.ts بعد الجفاف
+  for (const m of [wood, leaf, fruit]) m.castShadow = false;
+  return { wood, leaf, fruit };
 }

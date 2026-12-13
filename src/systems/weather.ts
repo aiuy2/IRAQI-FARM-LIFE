@@ -371,7 +371,9 @@ export class Atmosphere {
     const sm = m as THREE.MeshStandardMaterial;
     if (!sm.isMeshStandardMaterial || sm.transparent || sm.userData.snowPatched) return;
     sm.userData.snowPatched = true;
-    sm.onBeforeCompile = (shader: any) => {
+    const prevCompile = sm.onBeforeCompile, prevKey = sm.customProgramCacheKey;   // نحافظ على شيدر المادة الأصلي (مثل ريح الأشجار) ونضيف الثلج فوقه
+    sm.onBeforeCompile = (shader: any, renderer: any) => {
+      prevCompile.call(sm, shader, renderer);
       shader.uniforms.uSnow = this.snowU;
       shader.uniforms.uHouse = this.houseU;
       shader.vertexShader = shader.vertexShader
@@ -394,7 +396,7 @@ float snN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.80, 0.84, 0.92), cov * 0.94);
   }`);
     };
-    sm.customProgramCacheKey = () => 'snowpatch';
+    sm.customProgramCacheKey = () => 'snowpatch|' + prevKey.call(sm);
     sm.needsUpdate = true;
   }
 
