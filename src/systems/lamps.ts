@@ -48,6 +48,7 @@ export class Lamps {
   private poolMat: THREE.MeshBasicMaterial;
   private haloMat: THREE.PointsMaterial;
   private lights: THREE.PointLight[] = [];
+  private dayOff = true;
   private cur: number[] = [];      // العمود المربوط بكل ضوء حالياً
   private want: number[] = [];     // العمود المطلوب
   private level: number[] = [];    // سطوع الضوء 0..1 (انتقال ناعم)
@@ -103,7 +104,7 @@ export class Lamps {
     scene.add(halos);
 
     // أضواء حقيقية: تنتقل لأقرب أعمدة للاعب (عددها ثابت حتى ما يثقل)
-    const K = quality === 'high' ? 6 : quality === 'medium' ? 4 : 3;
+    const K = quality === 'high' ? 4 : quality === 'medium' ? 3 : 2;   // كل ضوء حقيقي يُحسب لكل بكسل بالمشهد، فقللناها
     this.baseK = K;
     for (let i = 0; i < K + 2; i++) {   // +2 احتياط للمستويات المطوّرة
       const L = new THREE.PointLight(0xffe0b0, 0, 24, 2);
@@ -134,9 +135,11 @@ export class Lamps {
       for (let i = 0; i < act; i++) { if (top.includes(this.cur[i])) { top.splice(top.indexOf(this.cur[i]), 1); this.want[i] = this.cur[i]; } else free.push(i); }
       free.forEach((li, j) => { this.want[li] = top[j] ?? -1; });
     }
+    // نهاراً (المصابيح مطفية) نشيل الأضواء الحقيقية بالكامل من الشيدرات — توفير كبير على الهاتف
+    if (this.dayOff ? k > 0.04 : k < 0.015) this.dayOff = !this.dayOff;
     for (let i = 0; i < this.lights.length; i++) {
       const L = this.lights[i];
-      if (i >= act) { L.visible = false; L.intensity = 0; this.level[i] = 0; this.cur[i] = -1; this.want[i] = -1; continue; }
+      if (i >= act || this.dayOff) { L.visible = false; L.intensity = 0; this.level[i] = 0; this.cur[i] = -1; this.want[i] = -1; continue; }
       L.visible = true; L.distance = 24 + lv * 4;
       if (this.cur[i] !== this.want[i]) {
         this.level[i] -= dt * 4;
