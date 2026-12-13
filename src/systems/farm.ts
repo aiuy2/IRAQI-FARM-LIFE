@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CROPS, type CropType } from '../config';
+import { CROPS, isFruitTreeKind, type CropType } from '../config';
 import { TANK_POS, type World } from '../world';
 import type { CropSave } from './save';
 import { buildBloomPlant, setWindTime } from './flowers';
@@ -12,13 +12,13 @@ const LIMIT = 43.6;   // حتى الحائط (وجهه الداخلي عند 44.
 
 const isPalm = (t: CropType) => CROPS[t].kind === 'palm';
 const isTree = (t: CropType) => CROPS[t].kind === 'tree';
-const treeRad = (t: CropType) => { const d = CROPS[t]; return d.kind === 'tree' ? (d.spread ?? 2) : d.kind === 'palm' ? 1.6 : d.kind === 'citrus' ? 1.1 : 0.75; };
+const treeRad = (t: CropType) => { const d = CROPS[t]; return d.kind === 'tree' ? (d.spread ?? 2) : d.kind === 'palm' ? 1.6 : isFruitTreeKind(d.kind) ? 1.1 : 0.75; };
 const isBloom = (t: CropType) => { const k = CROPS[t].kind; return k === 'rose' || k === 'flower' || k === 'herb' || k === 'tree'; };
 const dripOff = (t: CropType) => CROPS[t].kind === 'tree' ? 1.05 : 0.62;   // بعد القطّارة عن النبتة (الشجرة أبعد عن الجذع)
 const colorMats = new Map<number, THREE.MeshStandardMaterial>();
 const colorMat = (c: number) => { let m = colorMats.get(c); if (!m) { m = new THREE.MeshStandardMaterial({ color: c, roughness: 0.8 }); colorMats.set(c, m); } return m; };
 // المسافة المطلوبة بين نبتتين
-const spacing = (a: CropType, b: CropType) => (isTree(a) || isTree(b)) ? Math.max(2.2, (treeRad(a) + treeRad(b)) * 0.85) : (isPalm(a) && isPalm(b)) ? PALM_SPACING - 0.05 : (CROPS[a].kind === 'citrus' || CROPS[b].kind === 'citrus') ? 2.2 : 1.5;
+const spacing = (a: CropType, b: CropType) => (isTree(a) || isTree(b)) ? Math.max(2.2, (treeRad(a) + treeRad(b)) * 0.85) : (isPalm(a) && isPalm(b)) ? PALM_SPACING - 0.05 : (isFruitTreeKind(CROPS[a].kind) || isFruitTreeKind(CROPS[b].kind)) ? 2.2 : 1.5;
 
 const M = (color: number) => new THREE.MeshStandardMaterial({ color, roughness: 1 });
 const mat = {
@@ -90,8 +90,8 @@ function buildCrop(type: CropType) {
     }
     const dm = fruitMat ?? mat.date;
     addFruit(geo.dates, dm, 0.3, 1.65, 0.1); addFruit(geo.dates, dm, -0.25, 1.6, -0.2); addFruit(geo.dates, dm, 0, 1.55, 0.3);
-  } else if (def.kind === 'citrus') {
-    // شجرة حمضيات واقعية (systems/trees.ts): جذع ملتوي، أغصان متعرجة، أوراق لامعة تتحرك بالريح، وثمار حقيقية معلّقة
+  } else if (isFruitTreeKind(def.kind)) {
+    // شجرة مثمرة واقعية (حمضيات / فواكه) (systems/trees.ts): جذع ملتوي، أغصان متعرجة، أوراق لامعة تتحرك بالريح، وثمار حقيقية معلّقة
     const cm = buildCitrus(def);
     body.add(cm.wood); body.add(cm.leaf); leaves.push(cm.leaf); fruits.add(cm.fruit);
   } else if (def.kind === 'tree') {
@@ -279,7 +279,7 @@ export class FarmSystems {
   /** هل في نبتة تمنع الحركة إلى (x,z)؟ (يستعمل في المشي التلقائي فقط؛ يسمح بالابتعاد إذا أنت قريب) */
   blockedAt(x: number, z: number, fromX: number, fromZ: number) {
     return this.crops.some(c => {
-      const r = isTree(c.type) ? 0.7 : (isPalm(c.type) || CROPS[c.type].kind === 'citrus') ? 0.9 : 0.75;
+      const r = isTree(c.type) ? 0.7 : (isPalm(c.type) || isFruitTreeKind(CROPS[c.type].kind)) ? 0.9 : 0.75;
       const dn = Math.hypot(c.x - x, c.z - z);
       return dn < r && dn < Math.hypot(c.x - fromX, c.z - fromZ);
     });
@@ -353,7 +353,7 @@ export class FarmSystems {
         if (c.growth < 1) {
           c.growth = Math.min(1, c.growth + dt * this.mods.growth / def.growSeconds);
           if (c.growth >= 1 && c.harvests === 0) c.fruit = 1;   // أول نضج
-        } else if (c.fruit < 1) c.fruit = Math.min(1, c.fruit + dt * (isPalm(c.type) || def.kind === 'citrus' ? this.mods.treeRegrow : 1) / def.fruitSeconds);  // الثمر يرجع والنبات بحجمه
+        } else if (c.fruit < 1) c.fruit = Math.min(1, c.fruit + dt * (isPalm(c.type) || isFruitTreeKind(def.kind) ? this.mods.treeRegrow : 1) / def.fruitSeconds);  // الثمر يرجع والنبات بحجمه
       }
       this.refresh(c, false);
     }

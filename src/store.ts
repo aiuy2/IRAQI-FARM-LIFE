@@ -1,4 +1,4 @@
-// ---------- المتجر: أصناف النخيل / الأشجار / الحمضيات / الخضروات / الورود والزهور ----------
+// ---------- المتجر: أصناف النخيل / الأشجار / الحمضيات / الفواكه / الخضروات / الورود والزهور ----------
 // كل صنف: [الاسم, الإيموجي, لون الخلفية, فلتر لون اختياري, مسار صورة اختياري]
 // إذا تريد صورة حقيقية بدل الإيموجي: حط الصورة بمجلد public/store/ وكتب مسارها
 // مثال: ['نخيل البرحي', '🌴', '#c98b3a', '', '/store/barhi.png']
@@ -42,6 +42,13 @@ const citrus: Item[] = [
   ['أبو صرة', '🍊', '#f08a24', 'hue-rotate(-5deg)'], ['الكريب فروت', '🍊', '#ef7a7a', 'hue-rotate(-28deg)'],
   ['البوملي', '🍈', '#b5d96b'], ['الترنج', '🍋', '#d8c24a', 'hue-rotate(20deg)'],
   ['الكمكوات', '🍊', '#ffa94d', 'saturate(1.4)']
+];
+
+// الفواكه: صور مرسومة بالتدرجات (public/store/*.svg) بدل الإيموجي حتى تبين واقعية
+const fruits: Item[] = [
+  ['التين', '🫒', '#6a3f52', '', 'store/fig.svg'], ['العنب', '🍇', '#3b2a6a', '', 'store/grape.svg'],
+  ['الكوجه', '🍑', '#7a1f4a', '', 'store/plum.svg'], ['المشمش', '🍑', '#f2a03a', '', 'store/apricot.svg'],
+  ['الرمان', '🍎', '#c0301f', '', 'store/pomegranate.svg'], ['العرموط', '🍐', '#b9c24a', '', 'store/pear.svg']
 ];
 
 const veg: Item[] = [
@@ -106,6 +113,7 @@ const CATEGORIES: Category[] = [
     { title: '🌳 ثالثاً: أشجار ظل وزينة', items: shadeTrees }
   ] },
   { id: 'citrus', icon: '🍊', name: 'الحمضيات', sections: [{ items: citrus }] },
+  { id: 'fruits', icon: '🍇', name: 'الفواكه', sections: [{ items: fruits }] },
   { id: 'veg', icon: '🥬', name: 'الخضروات', sections: [{ items: veg }] },
   { id: 'flowers', icon: '🌹', name: 'الورود والزهور', sections: [
     { title: '🌹 أولاً: الورود', items: roses },

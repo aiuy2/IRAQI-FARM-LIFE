@@ -209,30 +209,102 @@ const CIT: Partial<Style> = {
   rK: 0.6, wob: 0.6, lift: 0.12, droop: 0.12, fill: true, blobR: 0.36, flat: 0.85, push: 0.3, rough: 0.18, sub: 1,
   leafA: 0x1b5e2a, leafB: 0x3f8f3a, leafLen: 0.2, leafWid: 0.085, leafN: 34, leafUp: 0.1, leafDroop: 0.15
 };
-type FruitKind = 'round' | 'lemon' | 'flat' | 'lime';
+type FruitKind = 'round' | 'lemon' | 'flat' | 'lime' | 'fig' | 'pear' | 'pomegranate' | 'plum' | 'apricot' | 'grape';
 const FRUIT_KIND: Record<string, FruitKind> = { lemon: 'lemon', turunj: 'lemon', sweetlemon: 'lemon', lime: 'lime', yousfi: 'flat', mandarin: 'flat' };
-/** ثمرة حمضيات: كرة ناعمة بتشويه خفيف + حلمة الليمون + انخفاض عند العنق + مسام الجلد */
+
+/** أشجار الفواكه: كل نوع له هيئته الحقيقية (التين عريض الأوراق ومتفرع من الأرض، الرمان شجيرة، العرموط هرمي، العنب كرمة متدلية ...) */
+const FRUIT_STYLES: Record<string, Partial<Style> & { nFruit: number }> = {
+  fig: {   // تين: جذوع رمادية ملساء، تاج عريض مفلطح، أوراق كبيرة مفصصة
+    h: 3.0, bark: 0x9a8f80, nTrunks: 3, trunkSpread: 0.14, trunkH: 0.55, trunkR: 0.075, lean: 0.3, twist: 0.5, spread: 1.15, lenTop: 0.75, lenK: 0.8, lift: 0.04, droop: 0.2,
+    blobR: 0.42, flat: 0.7, push: 0.2, leafA: 0x3e7a28, leafB: 0x6fae3c, leafLen: 0.34, leafWid: 0.17, leafN: 18, leafDroop: 0.35, nFruit: 16
+  },
+  grape: {   // عنب: كرمة بجذع ملتوي وأذرع تمتد وتتدلى، أوراق كبيرة فاتحة، عناقيد معلّقة
+    h: 2.2, bark: 0x6b5a48, nTrunks: 2, trunkSpread: 0.1, trunkH: 0.8, trunkR: 0.06, lean: 0.4, twist: 1.0, spread: 1.35, lenTop: 0.8, lenK: 0.8, lift: 0.0, droop: 0.45, wob: 0.7,
+    blobR: 0.4, flat: 0.5, push: 0.15, leafA: 0x4a9535, leafB: 0x8cc650, leafLen: 0.3, leafWid: 0.19, leafN: 22, leafDroop: 0.5, leafUp: 0.0, nFruit: 14
+  },
+  plum: {   // كوجه: شجرة متوسطة بتاج مستدير، لحاء داكن، أوراق خضراء غامقة
+    h: 3.2, bark: 0x5a4a44, trunkH: 0.95, trunkR: 0.1, lean: 0.12, spread: 0.9, lenTop: 0.85, blobR: 0.37, flat: 0.85,
+    leafA: 0x2f6e2f, leafB: 0x5d9e3d, leafLen: 0.19, leafWid: 0.085, leafN: 34, nFruit: 26
+  },
+  apricot: {   // مشمش: تاج مستدير مفتوح، لحاء بني، أوراق قلبية فاتحة
+    h: 3.4, bark: 0x6e5848, trunkH: 1.05, trunkR: 0.11, lean: 0.14, spread: 1.0, lenTop: 0.9, blobR: 0.4, flat: 0.8,
+    leafA: 0x4a8f38, leafB: 0x7fb84c, leafLen: 0.18, leafWid: 0.1, leafN: 32, nFruit: 24
+  },
+  pomegranate: {   // رمان: شجيرة متعددة السيقان، أوراق صغيرة لامعة ضيقة
+    h: 2.5, bark: 0x7a5a42, nTrunks: 4, trunkSpread: 0.13, trunkH: 0.55, trunkR: 0.045, lean: 0.32, twist: 0.7, spread: 0.85, lenTop: 0.7, lenK: 0.75, rK: 0.62, lift: 0.1,
+    blobR: 0.3, flat: 0.95, push: 0.3, leafA: 0x2c7a2e, leafB: 0x6cc04a, leafLen: 0.15, leafWid: 0.04, leafN: 44, leafUp: 0.15, nFruit: 16
+  },
+  pear: {   // عرموط: شجرة هرمية منتصبة، أوراق داكنة لامعة بيضاوية
+    h: 3.7, bark: 0x6a5a4a, trunkH: 1.2, trunkR: 0.09, lean: 0.04, twist: 0.3, spread: 0.55, lenTop: 0.95, lenK: 0.75, lift: 0.14, droop: 0.04,
+    blobR: 0.34, flat: 1.05, push: 0.3, leafA: 0x1e5a26, leafB: 0x43893c, leafLen: 0.2, leafWid: 0.085, leafN: 34, nFruit: 22
+  }
+};
+const smooth = (a: number, b: number, v: number) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+/** ثمرة: كرة ناعمة بتشويه حسب النوع (حمضيات: حلمة الليمون · كمثرى العرموط · دمعة التين · تاج الرمان · عنقود العنب) */
 function fruitGeo(kind: FruitKind, R: number) {
+  if (kind === 'grape') {   // عنقود: ~30 حبة مرصوصة على شكل مخروط معكوس، معلّق من القمة
+    const parts: THREE.BufferGeometry[] = [], rr = rngOf(777), r = R * 0.34;
+    const layers = [[1, 0], [5, 0.26], [6, 0.46], [6, 0.5], [5, 0.4], [4, 0.28], [2, 0.14], [1, 0]];
+    layers.forEach(([n, rad], li) => {
+      for (let k = 0; k < n; k++) {
+        const a = (k / Math.max(1, n)) * TAU + li * 0.7 + rr() * 0.3, y = R * 1.5 - li * r * 1.5;
+        const g = new THREE.IcosahedronGeometry(r * (0.92 + rr() * 0.16), 1);
+        g.translate(Math.cos(a) * rad * R * 1.05, y + (rr() - 0.5) * r * 0.3, Math.sin(a) * rad * R * 1.05);
+        g.deleteAttribute('uv'); g.deleteAttribute('normal'); parts.push(g.index ? g.toNonIndexed() : g);
+      }
+    });
+    return mergeGeometries(parts, false) as THREE.BufferGeometry;
+  }
   const g = new THREE.IcosahedronGeometry(1, 2), p = g.getAttribute('position');
-  const sc = kind === 'lemon' ? [0.8, 1.12, 0.8] : kind === 'flat' ? [1.08, 0.82, 1.08] : kind === 'lime' ? [0.92, 1.0, 0.92] : [1, 0.94, 1];
+  const sc = kind === 'lemon' ? [0.8, 1.12, 0.8] : kind === 'flat' ? [1.08, 0.82, 1.08] : kind === 'lime' ? [0.92, 1.0, 0.92]
+    : kind === 'pear' ? [0.95, 1.3, 0.95] : kind === 'fig' ? [0.92, 1.1, 0.92] : kind === 'pomegranate' ? [1.04, 0.96, 1.04]
+    : kind === 'plum' ? [0.95, 1.02, 0.95] : kind === 'apricot' ? [1.0, 0.95, 1.0] : [1, 0.94, 1];
   for (let i = 0; i < p.count; i++) {
     let x = p.getX(i), y = p.getY(i), z = p.getZ(i);
-    const ny = y, pore = 1 + (fract(Math.sin(x * 91.3 + y * 47.7 + z * 63.1) * 4375.5) - 0.5) * 0.035;
+    const ny = y, pore = 1 + (fract(Math.sin(x * 91.3 + y * 47.7 + z * 63.1) * 4375.5) - 0.5) * (kind === 'plum' || kind === 'apricot' ? 0.012 : 0.035);
     if (kind === 'lemon') { if (ny > 0.86) y += (ny - 0.86) * 1.1; if (ny < -0.9) y -= (-0.9 - ny) * 0.5; }
-    if (ny > 0.85) { const d = 1 - (ny - 0.85) * 0.5; x *= d; z *= d; y -= (ny - 0.85) * 0.25; }   // انخفاض صغير عند العنق
+    if (kind === 'pear') {   // كمثرى: قاعدة عريضة وعنق ضيق ممدود
+      const t = smooth(-0.1, 1, ny), w = 1 - 0.62 * t * t; x *= w; z *= w; if (ny > 0.35) y += (ny - 0.35) * 0.55;
+    }
+    if (kind === 'fig') {    // تينة: دمعة مقلوبة، الجزء السفلي ممتلئ والعنق مدبب
+      const w = 1 - 0.5 * smooth(0, 1, ny); x *= w; z *= w; if (ny < -0.88) y += (ny + 0.88) * 0.8;   // «عين» التينة تحت
+    }
+    if (kind === 'pomegranate') {   // كتفان مسطحان أعلى الرمانة تحمل التاج
+      if (ny > 0.78) { y = 0.78 + (ny - 0.78) * 0.35; const d = 1 - (ny - 0.78) * 0.5; x *= d; z *= d; }
+    }
+    if (kind === 'plum') {   // خط التحام خفيف على جانب الثمرة
+      const d = Math.abs(x) < 0.12 && z > 0 ? 0.035 * (1 - Math.abs(x) / 0.12) : 0; x *= 1 - d; z *= 1 - d * 1.5;
+    }
+    if (kind === 'apricot' && Math.abs(x) < 0.1 && z > 0) { const d = 0.04 * (1 - Math.abs(x) / 0.1); z *= 1 - d; }
+    if (kind !== 'pear' && kind !== 'fig' && kind !== 'pomegranate' && ny > 0.85) { const d = 1 - (ny - 0.85) * 0.5; x *= d; z *= d; y -= (ny - 0.85) * 0.25; }   // انخفاض صغير عند العنق
     p.setXYZ(i, x * sc[0] * pore * R, y * sc[1] * pore * R, z * sc[2] * pore * R);
   }
   return g;
+}
+/** لون الثمرة حسب النوع: تدرجات حقيقية (احمرار جانب المشمش، زهر الكوجه البودري، عنق التين الأخضر ...) */
+function fruitColor(kind: FruitKind, base: THREE.Color, x: number, y: number, z: number, R: number, n: number): THREE.Color {
+  const u = y / R, green = C(0x6f9a2a);
+  switch (kind) {
+    case 'fig': return mul(mix(mix(base, C(0x8a7a3a), smooth(0.1, 0.95, u) * 0.75), C(0x2a1424), smooth(-0.2, -0.95, u) * 0.4), 0.9 + n * 0.2);
+    case 'pear': return mul(mix(mix(base, C(0xe8d84a), smooth(-1, 0.4, u) * 0.35), C(0xc0603a), smooth(0.2, 1, x / R) * 0.28 * smooth(-0.6, 0.2, u)), 0.92 + n * 0.14);
+    case 'pomegranate': return mul(mix(mix(base, C(0xe85a2a), smooth(0.2, 1, x / R + 0.2) * 0.4), C(0x6a1810), smooth(0.3, 1, -u) * 0.35), 0.92 + n * 0.16);
+    case 'plum': return mul(mix(mix(base, C(0x9aa8d0), 0.22 * (0.6 + n * 0.8)), C(0x3a0f2a), smooth(0.2, 1, -u) * 0.3), 0.95 + n * 0.1);
+    case 'apricot': return mul(mix(mix(base, C(0xffc860), smooth(-1, 0.5, -x / R) * 0.55), C(0xd9442a), smooth(0.1, 1, x / R) * 0.5), 0.95 + n * 0.1);
+    case 'grape': return mul(mix(base, C(0x8b7ab8), 0.2 + n * 0.25 + smooth(0.2, 1, (x + z) / R) * 0.15), 0.9 + n * 0.25);
+    default: return mul(mix(base, green, Math.max(0, (u - 0.55) * 0.9) * (kind === 'lime' ? 0.2 : 0.45)), 0.9 + n * 0.16 + (u < -0.3 ? 0.04 : 0));
+  }
 }
 
 interface Tip { p: THREE.Vector3; d: THREE.Vector3; R?: number }
 
 function makeGeometry(def: CropDef): Record<string, THREE.BufferGeometry> {
   const key = def.id.replace(/^tree_/, '');
-  const isCit = def.kind === 'citrus';
-  const S: Style = { ...DEF, ...(isCit ? CIT : (STYLES[key] ?? {})) };
+  const isFruitSp = def.kind === 'fruit', spKey = def.id.replace(/^fruit_/, '');
+  const isCit = def.kind === 'citrus' || isFruitSp;   // شجرة مثمرة (حمضيات أو فواكه)
+  const S: Style = { ...DEF, ...(isFruitSp ? { ...CIT, ...(FRUIT_STYLES[spKey] ?? {}) } : isCit ? CIT : (STYLES[key] ?? {})) };
+  const nFruit = isFruitSp ? (FRUIT_STYLES[spKey]?.nFruit ?? 22) : 22;
   if (isCit) { const sh = (hash(def.id) % 7) / 7; S.leafA = C(S.leafA).lerp(C(0x2a7a35), sh * 0.4).getHex(); S.leafB = C(S.leafB).lerp(C(0x6fae45), sh * 0.5).getHex(); }
-  const fruitKind: FruitKind = FRUIT_KIND[key.replace(/^citrus_/, '')] ?? 'round';
+  const fruitKind: FruitKind = isFruitSp ? (spKey as FruitKind) : (FRUIT_KIND[key.replace(/^citrus_/, '')] ?? 'round');
   const fruitAnchors: { pos: THREE.Vector3; n: THREE.Vector3 }[] = [];
   const rnd = rngOf(hash(def.id)), acc = new Acc(), tips: Tip[] = [];
   const barkA = C(S.bark), barkB = mix(barkA, C(0x20150d), 0.5);
@@ -357,24 +429,27 @@ function makeGeometry(def: CropDef): Record<string, THREE.BufferGeometry> {
     }
   });
 
-  // ----- ثمار الحمضيات: معلّقة داخل الأوراق، لونها من الصنف، مع كأس أخضر وعنق -----
+  // ----- الثمار: معلّقة داخل الأوراق، لونها من الصنف، مع كأس وعنق حسب النوع -----
   if (isCit && fruitAnchors.length) {
     acc.bucket = 'fruit';
     const R = 0.115 * (def.fruitScale ?? 1) * (fruitKind === 'lime' ? 0.82 : 1), FG = fruitGeo(fruitKind, R);
-    const cBase = C(def.color ?? 0xf5a623), green = C(0x6f9a2a), CAL = starGeo(5, R * 0.55, R * 0.26, C(0x2f5f22), C(0x4f8a2f), 1.5);
-    const STEM = new THREE.CylinderGeometry(0.007, 0.01, 0.08, 4, 1, true);
-    const pool = fruitAnchors.sort(() => rnd() - 0.5).slice(0, 22);
+    const cBase = C(def.color ?? 0xf5a623);
+    const crown = fruitKind === 'pomegranate';
+    const hasCalyx = !isFruitSp || crown;   // الحمضيات والرمان لهم كأس؛ التين/الكمثرى/الكوجه/المشمش بعنق فقط
+    const CAL = hasCalyx ? (crown ? starGeo(6, R * 0.5, R * 0.17, C(0x7a2a14), C(0xa83a1c), 0.5) : starGeo(5, R * 0.55, R * 0.26, C(0x2f5f22), C(0x4f8a2f), 1.5)) : undefined;
+    const STEM = new THREE.CylinderGeometry(0.007, 0.01, fruitKind === 'grape' ? 0.14 : 0.08, 4, 1, true);
+    const pool = fruitAnchors.sort(() => rnd() - 0.5).slice(0, nFruit);
+    const hang = fruitKind === 'grape' ? 0.25 : fruitKind === 'fig' || fruitKind === 'pear' ? 0.5 : 0.9;
     for (const a of pool) {
-      const dir = tilt(Y, rnd() * 0.9, rnd() * TAU), up = dir.clone();
+      const dir = tilt(Y, rnd() * hang, rnd() * TAU), up = dir.clone();
       const c = mix(cBase, cBase.clone().offsetHSL((rnd() - 0.5) * 0.02, 0, (rnd() - 0.5) * 0.08), 1);
-      const center = a.pos.clone().addScaledVector(up, -R * 1.05);
+      const center = a.pos.clone().addScaledVector(up, fruitKind === 'grape' ? -R * 1.55 : -R * 1.05);
       acc.add(FG, place(center, dir, 0.9 + rnd() * 0.2, rnd() * TAU), (x, y, z) => {
-        const u = y / R, n = fract(Math.sin(x * 211.7 + y * 97.1 + z * 53.3) * 9631.7);
-        const k = mix(c, green, Math.max(0, (u - 0.55) * 0.9) * (fruitKind === 'lime' ? 0.2 : 0.45));
-        return mul(k, 0.9 + n * 0.16 + (u < -0.3 ? 0.04 : 0));
+        const n = fract(Math.sin(x * 211.7 + y * 97.1 + z * 53.3) * 9631.7);
+        return fruitColor(fruitKind, c, x, y, z, R, n);
       }, true);
-      acc.add(CAL, place(center.clone().addScaledVector(up, R * 0.9), up, 1, rnd() * TAU));
-      acc.add(STEM, place(center.clone().addScaledVector(up, R * 1.05 + 0.03), up), C(0x5a6a2a));
+      if (CAL) acc.add(CAL, place(center.clone().addScaledVector(up, R * (crown ? 0.78 : 0.9)), up, 1, rnd() * TAU));
+      acc.add(STEM, place(center.clone().addScaledVector(up, fruitKind === 'grape' ? R * 1.75 : R * 1.05 + 0.03), up), C(isFruitSp && fruitKind !== 'pomegranate' ? 0x6a5a30 : 0x5a6a2a));
     }
   }
 

@@ -1,4 +1,4 @@
-export type CropKind = 'veg' | 'palm' | 'citrus' | 'rose' | 'flower' | 'herb' | 'tree';
+export type CropKind = 'veg' | 'palm' | 'citrus' | 'fruit' | 'rose' | 'flower' | 'herb' | 'tree';
 export type CropType = string;   // معرّف الصنف (tomato / palm_barhi / citrus_orange / rose_red ...)
 
 export interface CropDef {
@@ -32,6 +32,9 @@ export const CROPS: Record<CropType, CropDef> = {
 /** اسم الصنف بالمتجر ← معرّف الصنف (حتى يعرف المتجر شنو يزرع) */
 export const CROP_BY_NAME: Record<string, CropType> = { 'الطماطم': 'tomato', 'الخيار': 'cucumber', 'الباذنجان': 'eggplant' };
 
+/** شجرة مثمرة (حمضيات أو فواكه): تُبنى بنفس المجسم الواقعي وتثمر وتُحصد بنفس الطريقة */
+export const isFruitTreeKind = (k: CropKind) => k === 'citrus' || k === 'fruit';
+
 // ---------- الأصناف: مرتبة من الأرخص إلى الأغلى (السعر يطلع تلقائياً من السلم) ----------
 // سلم أسعار: n صنف من lo إلى hi، مقرّب لأقرب step (كل صنف يطلع بسعر مختلف)
 const ladder = (n: number, lo: number, hi: number, step: number) =>
@@ -57,6 +60,11 @@ const CITRUS: [string, string, string, number, number][] = [
   ['sweetlemon', 'الليمون الحلو', '🍋', 0xf7e58a, 1], ['abusurra', 'أبو صرة', '🍊', 0xf08a24, 1.1], ['mandarin', 'المندرين', '🍊', 0xffb347, 0.95],
   ['clementine', 'الكلمنتينا', '🍊', 0xff8c1a, 0.85], ['grapefruit', 'الكريب فروت', '🍊', 0xef7a7a, 1.35], ['kumquat', 'الكمكوات', '🍊', 0xffa94d, 0.55],
   ['pomelo', 'البوملي', '🍈', 0xb5d96b, 1.7]
+];
+// [المعرّف, اسم الصنف بالمتجر, الإيموجي, لون الثمرة, حجم الثمرة] — الفواكه (مرتبة من الأرخص للأغلى)
+const FRUITS: [string, string, string, number, number][] = [
+  ['fig', 'التين', '🫒', 0x6a3f52, 1.05], ['grape', 'العنب', '🍇', 0x3b2a6a, 1.0], ['plum', 'الكوجه', '🍑', 0x7a1f4a, 0.8],
+  ['apricot', 'المشمش', '🍑', 0xf2a03a, 0.9], ['pomegranate', 'الرمان', '🍎', 0xc0301f, 1.15], ['pear', 'العرموط', '🍐', 0xb9c24a, 1.2]
 ];
 // [المعرّف, اسم الصنف بالمتجر, لون الوردة]
 const ROSES: [string, string, number][] = [
@@ -91,6 +99,13 @@ CITRUS.forEach(([k, name, icon, color, fruitScale], i) => {
   const id = `citrus_${k}`, cost = citrusPrices[i];
   CROPS[id] = { id, kind: 'citrus', name, icon, product: name.replace(/^ال/, ''), seedCost: cost, growSeconds: 150, thirst: 1 / 300, litres: 50,
     yieldAmount: 10, unitPrice: round10(cost * 0.1), fruitSeconds: 1200, maxHarvests: 9999, color, fruitScale };
+  CROP_BY_NAME[name] = id;
+});
+const fruitPrices = ladder(FRUITS.length, 6000, 15000, 250);   // أرخص شجرة فواكه 6,000 ← أغلى شجرة 15,000
+FRUITS.forEach(([k, name, icon, color, fruitScale], i) => {
+  const id = `fruit_${k}`, cost = fruitPrices[i];
+  CROPS[id] = { id, kind: 'fruit', name, icon, product: name.replace(/^ال/, ''), seedCost: cost, growSeconds: 160, thirst: 1 / 300, litres: 50,
+    yieldAmount: 10, unitPrice: round10(cost * 0.1), fruitSeconds: 1300, maxHarvests: 9999, color, fruitScale };
   CROP_BY_NAME[name] = id;
 });
 const rosePrices = ladder(ROSES.length, 1000, 6000, 50);       // أرخص وردة 1,000 ← أغلى وردة 6,000
