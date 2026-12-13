@@ -546,7 +546,7 @@ interface Parker { car: Car | null; agent: Agent | null; phase: 'idle' | 'in' | 
 
 export function createTraffic(o: TrafficOpts) {
   const { scene, ROAD_Z, ROAD_W, WRAP, LANE, LOT_X0, LOT_X1, LOT_Z1, BAYS, BAY_Z, GATE_Z, marketFront } = o;
-  const NORTH = ROAD_Z - LANE, SOUTH = ROAD_Z + LANE, CX = (LOT_X0 + LOT_X1) / 2, XC = -4;   // XC = مكان معبر المشاة
+  const NORTH = ROAD_Z - LANE, SOUTH = ROAD_Z + LANE, CX = (LOT_X0 + LOT_X1) / 2, XC = CX;   // XC = مكان معبر المشاة (مقابل الكراج)
   const mir = ([x, z]: V2): V2 => [2 * CX - x, 2 * ROAD_Z - z];   // الكراج بالجهة المقابلة (انعكاس حول الشارع)
   const blocks: { x0: number; x1: number; z0: number; z1: number; h: number }[] = [];
   const V = (x: number, z: number) => new THREE.Vector3(x, 0, z);
@@ -587,6 +587,7 @@ export function createTraffic(o: TrafficOpts) {
   {
     const flat = (w: number, d: number, x: number, z: number) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshBasicMaterial({ color: 0xf1efe6 })); m.rotation.x = -Math.PI / 2; m.position.set(x, .014, z); scene.add(m); };
     for (let z = ROAD_Z - ROAD_W / 2 + .7; z < ROAD_Z + ROAD_W / 2 - .3; z += .95) flat(3.4, .5, XC, z);   // خطوط العبور (زيبرا)
+    const pad = new THREE.Mesh(new THREE.BoxGeometry(6.4, .18, 1.0), std(0xb8b2a4, .9)); pad.position.set(XC, .09, ROAD_Z + ROAD_W / 2 + .5); scene.add(pad);   // رصيف المعبر جهة الكراج
     flat(.3, ROAD_W / 2 - .6, XC - 3.2, SOUTH); flat(.3, ROAD_W / 2 - .6, XC + 3.2, NORTH);                 // خطوط التوقف
     const post = (x: number, z: number, face: number, ped: boolean) => {
       const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = face; scene.add(g);
@@ -750,7 +751,7 @@ export function createTraffic(o: TrafficOpts) {
             // الزبون يمشي على الرصيف لين قدام السوق (برّه الحائط) ويشتري من هناك
             const mf = marketFront(), idx = pk.released - 1, cxo = XC + .6 + idx * .55, zS = ROAD_Z + ROAD_W / 2 + .6, zN = ROAD_Z - ROAD_W / 2 - .6;
             q.stand.set(mf.x + [0, .8, -.8][idx], 0, mf.z);   // الزبون يمشي للمعبر، ينتظر الإشارة، يعبر ويشتري من السوق
-            q.path = [inner, out, V(out.x, 79.4 - idx * .5), V(10, 78.0 - idx * .4), V(cxo, zS), V(cxo, zN), V(q.stand.x, zN - .8 - idx * .4), q.stand.clone()]; q.i = 1; q.speed = 1.5 + rnd() * .3;
+            q.path = [inner, out, V(out.x, 79.4 - idx * .5), V(cxo, 78.2 - idx * .3), V(cxo, zS), V(cxo, zN), V(q.stand.x, zN - .8 - idx * .4), q.stand.clone()]; q.i = 1; q.speed = 1.5 + rnd() * .3;
             q.p.g.position.copy(inner); q.yaw = Math.atan2(out.x - inner.x, out.z - inner.z); q.p.g.rotation.y = q.yaw; q.p.g.visible = true; q.st = 'toShop'; pk.t = 1.0;
           }
           if (pk.released >= pk.occ.length) { pk.stage = 2; pk.t = 1.2; }

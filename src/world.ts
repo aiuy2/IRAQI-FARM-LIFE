@@ -36,7 +36,7 @@ export const PUMP_POS = new THREE.Vector3(-19.2, 0, -38.6);
 export const TANK_POS = new THREE.Vector3(-17, 0, -40);
 export const HOUSE_POS = new THREE.Vector3(-35, 0, -41.74);
 // السوق برّه الحائط بصف الحائط الخارجي، وجهه للشارع حيث يوقف الزبائن
-export const MARKET_DEFAULT: [number, number] = [10, 47.85];   // ملاصق للحائط من برّه
+export const MARKET_DEFAULT: [number, number] = [40, 47.85];   // زاوية المزرعة الأمامية من برّه، قريب من المعبر
 const MARKET_Z_GRAND = 50;                                    // السوق الكبير أعمق فيبعد شوي عن الحائط
 export const MARKET_POS = new THREE.Vector3(MARKET_DEFAULT[0], 0, MARKET_DEFAULT[1]);
 
