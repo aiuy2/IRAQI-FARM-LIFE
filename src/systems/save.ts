@@ -27,7 +27,6 @@ export type SaveData = {
   poles?: { x: number; z: number; r: number; c: number }[];   // أعمدة الإنارة المشتراة (الموقع · الاتجاه · اللون)
   poleColor?: number;      // آخر لون اختاره اللاعب لعمود جديد
   flag?: string;           // العلم المختار: c:IQ دولة · a:اسم علم خاص · u:custom صورة اللاعب
-  flagPlace?: string;      // مكان العلم: gate فوق باب المزرعة · house فوق البيت
   marketV?: number;        // نسخة مكان السوق (لإعادته للحائط مرة وحدة)
   marketName?: string;     // اسم السوق على اللوحة
   places?: Partial<Record<'house' | 'well' | 'market', [number, number]>>; // أماكن البيت والبئر والسوق

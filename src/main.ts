@@ -77,7 +77,6 @@ const state = {
   estate: Object.fromEntries(ESTATE_KINDS.map(k => [k, clampLv(saved.estate?.[k], ESTATE[k].tiers.length - 1)])) as Record<EstateKind, number>,   // تطوير السوق/البوابة/الحائط/الإضاءة
   estateMax: Object.fromEntries(ESTATE_KINDS.map(k => [k, Math.max(clampLv(saved.estate?.[k], ESTATE[k].tiers.length - 1), clampLv(saved.estateMax?.[k], ESTATE[k].tiers.length - 1))])) as Record<EstateKind, number>,   // أعلى مستوى اشتراه اللاعب (يقدر يرجع لأي مستوى أقل منه)
   flag: (typeof saved.flag === 'string' && saved.flag ? saved.flag : DEFAULT_FLAG) as string,   // العلم المختار
-  flagPlace: (saved.flagPlace === 'house' ? 'house' : 'gate') as 'gate' | 'house',   // مكان العلم: فوق الباب أو فوق البيت
   paverSel: null as string | null,   // آخر رصيف اشتراه اللاعب (زر «قطعة ثانية»)
   inventory: { ...Object.fromEntries(CROP_ORDER.map(t => [t, 0])), ...Object.fromEntries(Object.entries(saved.inventory ?? {}).filter(([k, v]) => CROPS[k] && Number.isFinite(v))) } as Record<CropType, number>
 };
@@ -117,7 +116,6 @@ const applyEstate = (k: EstateKind) => {
   world.setEstate(k, state.estate[k]);
   if (k === 'gate') { flagPole.setFlag(state.flag); flagPole.setUnlocked(state.estateMax.gate >= FLAG_UNLOCK_GATE_LEVEL); }
 };
-flagPole.setPlace(state.flagPlace);
 ESTATE_KINDS.forEach(applyEstate);
 atm.scan();
 
@@ -488,7 +486,7 @@ function collect(): SaveData {
     crops: farm.serialize(), pavers: pavers.serialize(), poles: poles.serialize(), poleColor: state.poleColor, inventory: state.inventory, pumpOn: state.pumpOn,
     tankLevel: state.tankLevel, pumpLevel: state.pumpLevel, tankColor: state.tankColor,
     dripOwned: state.dripOwned, dripOn: state.dripOn, weather: atm.serialize(),
-    time: state.time, day: state.day, estate: state.estate, estateMax: state.estateMax, marketName: world.marketName, flag: state.flag, flagPlace: state.flagPlace
+    time: state.time, day: state.day, estate: state.estate, estateMax: state.estateMax, marketName: world.marketName, flag: state.flag
   };
 }
 function save(manual: boolean) {
@@ -616,10 +614,7 @@ const actions: Record<string, () => void> = {
   flag() {
     $('#side').classList.add('hidden');
     if (!flagPole.isUnlocked) return message('🚩 خاصية العلم تنفتح من شراء «بوابة حديد مزخرف» (المستوى 3) من تطوير باب المزرعة.');
-    openFlagPanel(flagPole, id => { state.flag = id; flagPole.setFlag(id); save(false); message('تم تغيير العلم 🚩'); }, pl => {
-      if (pl === 'house' && !world.houseTop) { message('ابنِ البيت أول حتى تنصب العلم فوقه 🏠'); return false; }
-      state.flagPlace = pl; save(false); message(pl === 'house' ? 'انتقل العلم فوق البيت 🏠🚩' : 'رجع العلم فوق باب المزرعة 🚪🚩'); return true;
-    });
+    openFlagPanel(flagPole, id => { state.flag = id; flagPole.setFlag(id); save(false); message('تم تغيير العلم 🚩'); });
   },
   door() { world.toggleDoor(); message(world.doorOpen ? 'انفتح الباب، تفضل.' : 'انسد الباب.'); },
   seeds() { plantStore.openPlant(); },
@@ -894,7 +889,7 @@ function animate() {
   player.animate(dt, auto ? 1 : moving ? (running ? 1 : power * 0.7) : 0);
 
   world.update(dt, player.position.x, player.position.z, player.sleeping);
-  flagPole.setHouseTop(world.houseTop); flagPole.setGateLevel(state.estate.gate);
+  flagPole.setGateLevel(state.estate.gate);
   flagPole.update(dt, camera.position.x, camera.position.z);
   const inHouse = player.sleeping || world.inside(player.position.x, player.position.z);   // النايم داخل البيت دائماً: الطوابق العلوية تختفي ويبقى ظاهر
   const basePitch = inHouse ? Math.max(cameraPitch, 1.05) : cameraPitch;

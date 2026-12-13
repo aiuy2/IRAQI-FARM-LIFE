@@ -196,10 +196,6 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #263b2a; fon
 #flagPanel .fl-art .fl-card img { height: 84px; }
 #flagPanel .fl-card .fl-emoji { font-size: 38px; line-height: 56px; }
 #flagPanel .fl-card small { font-size: 11px; line-height: 1.25; text-align: center; }
-#flagPanel .fl-place { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-#flagPanel .fl-pl { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 4px; font-size: 30px; border: 2px solid transparent; border-radius: 12px; background: rgba(255,255,255,.08); color: #fff; }
-#flagPanel .fl-pl small { font-size: 12px; }
-#flagPanel .fl-pl.on { border-color: #ffd54a; background: rgba(255, 213, 74, .18); }
 #flagPanel .fl-card.on { border-color: #ffd54a; background: rgba(255, 213, 74, .18); }
 
 /* ---------- أعمدة الإنارة: اختيار اللون ---------- */
