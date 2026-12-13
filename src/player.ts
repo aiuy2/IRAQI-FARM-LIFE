@@ -14,11 +14,16 @@ function shemaghTexture() {
   return t;
 }
 
+// ألوان الملابس — غيّر هذي الأرقام حتى تبدّل اللبس
+const THOBE_COLOR = 0x4e6a86;   // الدشداشة (أزرق رمادي)
+const VEST_COLOR = 0xcbb48a;    // الصدرية (رملي)
+const PANTS_COLOR = 0x39414b;   // البنطلون (رمادي غامق)
+
 export function createPlayer(scene: THREE.Scene) {
   const group = new THREE.Group();
   const mat = (color: number, roughness = 0.85) => new THREE.MeshStandardMaterial({ color, roughness });
-  const cloth = mat(0xd9d2c0), skin = mat(0xb07a52, 0.7), vest = mat(0x4a3b2a);
-  const dark = mat(0x1c1512), leather = mat(0x5a3a22), pants = mat(0xbdb6a4);
+  const cloth = mat(THOBE_COLOR), skin = mat(0xb07a52, 0.7), vest = mat(VEST_COLOR, 0.95);
+  const dark = mat(0x1c1512), leather = mat(0x5a3a22), pants = mat(PANTS_COLOR);
   const shemagh = new THREE.MeshStandardMaterial({ map: shemaghTexture(), roughness: 1, side: THREE.DoubleSide });
   cloth.side = vest.side = THREE.DoubleSide;
 
@@ -77,11 +82,25 @@ export function createPlayer(scene: THREE.Scene) {
     add(shoulder, ball(0.085), cloth);
     add(shoulder, tube(0.08, 0.065, 0.32), cloth, 0, -0.16);
     const elbow = joint(shoulder, 0, -0.32);
-    add(elbow, tube(0.065, 0.055, 0.28), cloth, 0, -0.13);
+    add(elbow, tube(0.065, 0.052, 0.32), cloth, 0, -0.15);                 // الكم يوصل للرسغ
+    add(elbow, tube(0.05, 0.05, 0.035), cloth, 0, -0.3);                   // طرف الكم
     const hand = joint(elbow, 0, -0.33);
-    add(hand, new THREE.BoxGeometry(0.075, 0.09, 0.032), skin, 0, -0.045);
-    for (let i = 0; i < 4; i++) add(hand, new THREE.CapsuleGeometry(0.0105, 0.06, 3, 6), skin, (i - 1.5) * 0.02, -0.12).rotation.x = 0.2;
-    add(hand, new THREE.CapsuleGeometry(0.012, 0.045, 3, 6), skin, -s * 0.045, -0.055, 0.015).rotation.z = s * 0.6;
+    add(hand, tube(0.037, 0.033, 0.09), skin, 0, 0.0);                      // الرسغ (يسدّ الفراغ بين الكم واليد)
+    add(hand, new THREE.BoxGeometry(0.036, 0.095, 0.086), skin, 0, -0.058); // الكف (عريض باتجاه الجسم)
+    add(hand, new THREE.SphereGeometry(0.02, 10, 8), skin, 0, -0.012, 0, 0.9, 1.6, 2.1);   // ظهر الكف
+    add(hand, new THREE.SphereGeometry(0.02, 10, 8), skin, 0, -0.105, 0, 0.9, 0.7, 2.3);   // مفاصل الأصابع
+    const lens = [0.05, 0.058, 0.054, 0.043];
+    for (let i = 0; i < 4; i++) {
+      const L = lens[i], r = 0.0118 - i * 0.0004;
+      const f1 = joint(hand, 0, -0.105); f1.position.z = (i - 1.5) * 0.021; f1.rotation.z = -s * (0.2 + i * 0.06);
+      add(f1, new THREE.CapsuleGeometry(r, L, 3, 8), skin, 0, -(L / 2 + r));
+      const f2 = joint(f1, 0, -(L + 2 * r)); f2.rotation.z = -s * 0.45;
+      add(f2, new THREE.CapsuleGeometry(r * 0.92, L * 0.75, 3, 8), skin, 0, -(L * 0.375 + r * 0.92));
+    }
+    const th = joint(hand, -s * 0.006, -0.035); th.position.z = 0.045; th.rotation.x = -0.5; th.rotation.z = -s * 0.3;
+    add(th, new THREE.CapsuleGeometry(0.0135, 0.04, 3, 8), skin, 0, -0.03);
+    const th2 = joint(th, 0, -0.058); th2.rotation.x = -0.35;
+    add(th2, new THREE.CapsuleGeometry(0.0122, 0.03, 3, 8), skin, 0, -0.022);
     shoulder.rotation.z = s * 0.08;
     return { shoulder, elbow };
   };
@@ -98,9 +117,7 @@ export function createPlayer(scene: THREE.Scene) {
   const armL = arm(-1), armR = arm(1), legL = leg(-1), legR = leg(1);
 
   // ظل دائري خفيف تحت القدمين
-  const shadow = add(group, new THREE.CircleGeometry(0.4, 20),
-    new THREE.MeshBasicMaterial({ color: 0, transparent: true, opacity: 0.25, depthWrite: false }), 0, 0.03);
-  shadow.rotation.x = -Math.PI / 2;
+  const shadow = new THREE.Object3D();   // الظل الدائري تحت القدمين انلغى (يبقى ظل الشمس الطبيعي)
 
   scene.add(group);
   const position = new THREE.Vector3(0, 0, 8);
