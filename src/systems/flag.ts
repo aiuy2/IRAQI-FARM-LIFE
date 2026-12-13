@@ -66,9 +66,10 @@ function readImage(file: File): Promise<string> {
 
 // ---------- السارية ----------
 const POLE_H = 10;
-// السارية فوق الحائط الشمالي بالنص (x=0): ارتفاع قمة الحائط حسب مستواه 0..3 (مع التاج والعمود والكرة الذهبية)
-const WALL_TOPS = [1.2, 1.55, 2.38, 3.1];
-const WALL_Z_POLE = -45;
+// السارية فوق حائط جهة البوابة (z=45)، بنص القطعة الغربية (x=-24، بين الأعمدة): ارتفاع قمة الحائط + تاجه حسب مستواه 0..3
+const WALL_TOPS = [1.2, 1.55, 1.85, 2.15];
+const WALL_X_POLE = -24;
+const WALL_Z_POLE = 45;
 const FLAG_SCALE = .4;
 
 export class FlagPole {
@@ -93,7 +94,7 @@ export class FlagPole {
 
   constructor(scene: THREE.Scene) {
     this.loader.setCrossOrigin('anonymous');
-    this.group.position.set(0, WALL_TOPS[0], WALL_Z_POLE); this.group.visible = false;
+    this.group.position.set(WALL_X_POLE, WALL_TOPS[0], WALL_Z_POLE); this.group.visible = false;
     this.group.add(this.holder); scene.add(this.group);
   }
 
@@ -218,7 +219,7 @@ export class FlagPole {
   update(dt: number, camX: number, camZ: number) {
     if (!this.unlocked) return;
     this.t += dt;
-    this.group.position.set(0, WALL_TOPS[this.wallLv], WALL_Z_POLE); this.group.scale.setScalar(FLAG_SCALE);
+    this.group.position.set(WALL_X_POLE, WALL_TOPS[this.wallLv], WALL_Z_POLE); this.group.scale.setScalar(FLAG_SCALE);
     const want = Math.atan2(camX - this.group.position.x, camZ - this.group.position.z);
     let d = want - this.yaw; d = Math.atan2(Math.sin(d), Math.cos(d));
     this.yaw += d * Math.min(1, dt * 2.5);
