@@ -70,7 +70,7 @@ const POLE_H = 10;
 const WALL_TOPS = [1.2, 1.55, 1.85, 2.15];
 const WALL_X_POLE = -24;
 const WALL_Z_POLE = 45;
-const FLAG_SCALE = .4;
+const FLAG_SCALE = .55;
 
 export class FlagPole {
   readonly group = new THREE.Group();
@@ -118,7 +118,7 @@ export class FlagPole {
   }
   private tex(url: string, onLoad: (t: THREE.Texture) => void, onFail?: () => void) {
     const hit = this.texCache.get(url); if (hit) return onLoad(hit);
-    this.loader.load(url, t => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; this.texCache.set(url, t); onLoad(t); }, undefined, () => onFail?.());
+    this.loader.load(url, t => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; this.texCache.set(url, t); onLoad(t); }, undefined, () => onFail?.());
   }
   private clear() {
     for (const g of [this.holder]) for (const c of [...g.children]) { g.remove(c); c.traverse(o => { const m = o as THREE.Mesh; m.geometry?.dispose(); }); }
@@ -225,7 +225,7 @@ export class FlagPole {
     this.yaw += d * Math.min(1, dt * 2.5);
     const T = this.t, o = [0, 0, 0];
     // زاوية بسيطة عن الكاميرا حتى تبين الطيّات والعمق، ومعها تمايل خفيف مع الهواء
-    this.holder.rotation.y = this.yaw + .38 + .05 * Math.sin(T * .8);
+    this.holder.rotation.y = this.yaw + .12 + .03 * Math.sin(T * .8);
     if (this.cloth && this.clothBase) {
       const pos = this.cloth.geometry.attributes.position as THREE.BufferAttribute, b = this.clothBase, W = this.clothW;
       for (let i = 0; i < pos.count; i++) {
