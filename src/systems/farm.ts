@@ -68,8 +68,8 @@ function buildCrop(type: CropType) {
     // حوض النخلة: حافة ترابية دائرية + ماء يتجمع داخله + قطرات التنقيط
     const berm = new THREE.Mesh(geo.berm, mat.berm); berm.rotation.x = Math.PI / 2; berm.position.y = 0.13; berm.scale.set(1, 1, 0.8); group.add(berm);
     pool = new THREE.Mesh(geo.pool, mat.pool); pool.rotation.x = -Math.PI / 2; pool.position.y = 0.14; pool.visible = false; group.add(pool);
-    drops = [0, 1].map(() => { const d = new THREE.Mesh(geo.drop, mat.drop); d.visible = false; group.add(d); return d; });
   }
+  if (!def.decor) drops = [0, 1].map(() => { const d = new THREE.Mesh(geo.drop, mat.drop); d.visible = false; group.add(d); return d; });
   const addLeaf = (g: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number) => {
     const mesh = new THREE.Mesh(g, m); mesh.position.set(x, y, z); body.add(mesh); leaves.push(mesh); return mesh;
   };
@@ -124,13 +124,13 @@ export class FarmSystems {
   setDrip(on: boolean) { this.dripOn = on; }
   /** معاملات الأدوات: سرعة النمو، وسرعة رجوع ثمر النخيل والحمضيات (1 = بدون أداة) */
   mods = { growth: 1, treeRegrow: 1 };
-  get palmCount() { return this.crops.reduce((n, c) => n + (isPalm(c.type) ? 1 : 0), 0); }
+  get palmCount() { return this.crops.reduce((n, c) => n + (CROPS[c.type].decor ? 0 : 1), 0); }   // كل المزروعات مربوطة بالتنقيط
 
   /** ري بالتنقيط: كل النخيل المربوطة بالخط تاخذ ماء من الخزان ببطء. يرجع اللترات المستهلكة */
   drip(dt: number, available: number) {
     let used = 0;
     for (const c of this.crops) {
-      if (!isPalm(c.type) || c.water >= 0.99) continue;
+      if (CROPS[c.type].decor || c.water >= 0.99) continue;
       const def = CROPS[c.type];
       const give = Math.min(DRIP_LPS * dt, (1 - c.water) * def.litres, available - used);
       if (give <= 0) break;
@@ -205,7 +205,7 @@ export class FarmSystems {
     this.pipesDirty = false;
     for (const o of [...this.pipes.children]) this.pipes.remove(o);
     this.buildBloomHose();
-    const palms = this.crops.filter(c => isPalm(c.type));
+    const palms = this.crops.filter(c => !CROPS[c.type].decor);   // كل نبتة تنربط بخط التنقيط تلقائياً
     if (!palms.length) return;
     const TOL = 0.45, MAXD = 4.6;
     const parent = palms.map((_, i) => i);
@@ -223,7 +223,7 @@ export class FarmSystems {
       if (bx >= 0) edges.push([i, bx]);
       if (bz >= 0) edges.push([i, bz]);
     });
-    palms.forEach((c, i) => { c.ex = (hasZ[i] || !hasX[i]) ? 0.9 : 0; c.ez = (hasX[i] || !hasZ[i]) ? 0.9 : 0; });
+    palms.forEach((c, i) => { const off = isPalm(c.type) ? 0.9 : 0.5; c.ex = (hasZ[i] || !hasX[i]) ? off : 0; c.ez = (hasX[i] || !hasZ[i]) ? off : 0; });
     const pt = (i: number, y = 0.07) => new THREE.Vector3(palms[i].x + palms[i].ex, y, palms[i].z + palms[i].ez);
     const up = new THREE.Vector3(0, 1, 0);
     const seg = (a: THREE.Vector3, b: THREE.Vector3, r: number) => {

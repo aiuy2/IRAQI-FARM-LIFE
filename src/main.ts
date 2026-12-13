@@ -171,9 +171,9 @@ const waterShop = {
     }));
     rows.push(state.dripOwned
       ? { id: 'drip', name: 'منظومة التنقيط', emoji: '💦', bg: '#2f7fa8', price: 0, status: 'owned',
-          desc: state.dripOn ? 'شغّالة ✅ تسقي النخيل والورد تلقائياً' : 'متوقفة ⏸ اضغط لتشغيلها', btn: state.dripOn ? '⏸ إيقاف' : '▶ تشغيل' }
+          desc: state.dripOn ? 'شغّالة ✅ تسقي كل مزروعاتك تلقائياً' : 'متوقفة ⏸ اضغط لتشغيلها', btn: state.dripOn ? '⏸ إيقاف' : '▶ تشغيل' }
       : { id: 'drip', name: 'منظومة التنقيط', emoji: '💦', bg: '#2f7fa8', price: DRIP_COST, status: 'available',
-          desc: `ري موفّر للماء: تسقي النخيل والورد تلقائياً وتصرف ${Math.round(DRIP_TANK_FACTOR * 100)}% بس من الماء` });
+          desc: `ري موفّر للماء: تسقي كل مزروعاتك تلقائياً وتصرف ${Math.round(DRIP_TANK_FACTOR * 100)}% بس من الماء` });
     return rows;
   },
   buy(id: string) {
@@ -480,7 +480,7 @@ function plantCrop(id: CropType) {
   if (r === 'ok') {
     atm.scan(); state.money -= def.seedCost;
     if (def.decor) { save(false); message(`تم وضع ${def.name} قدامك 🌸 (للزينة فقط، ما تحتاج سگي ولا حصاد).`); }
-    else message(`تمت زراعة ${def.name}. اسقها بالري وانتظر النضج.`);
+    else message(state.dripOwned && state.dripOn ? `تمت زراعة ${def.name} وانربطت بالتنقيط تلقائياً.` : `تمت زراعة ${def.name}. اسقها بالري وانتظر النضج.`);
   }
   else if (r === 'occupied') message('هذا المكان مزروع بالفعل، ابتعد خطوة وجرب مرة ثانية (النخلة تحتاج 4 أمتار من النخلة اللي گبلها).');
   else if (r === 'paved') message('ما تگدر تزرع على الممر أو الرصيف، ابتعد عنه شوي وازرع بالتراب.');
