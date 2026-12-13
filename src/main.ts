@@ -134,9 +134,6 @@ function updateHud() {
   $('#clock').textContent = `اليوم ${state.day} — ${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')} ${atm.icon} ${atm.tempC}°`;
   $('#season').textContent = `${atm.season.icon} ${atm.season.name}`;
   document.querySelector<HTMLButtonElement>('[data-action="quality"]')!.textContent = `🎨 الرسوميات: ${QUALITY_NAMES[quality]}`;
-  const sumKind = (...ks: string[]) => CROP_ORDER.reduce((n, t) => n + (ks.includes(CROPS[t].kind) ? state.inventory[t] : 0), 0);
-  const otherVeg = CROP_ORDER.reduce((n, t) => n + (CROPS[t].kind === 'veg' && !['tomato', 'cucumber', 'eggplant'].includes(t) ? state.inventory[t] : 0), 0);
-  $('#inv').textContent = `🍅${state.inventory.tomato}  🥒${state.inventory.cucumber}  🍆${state.inventory.eggplant}  🥬${otherVeg}  🌴${sumKind('palm')}  🍊${sumKind('citrus')}  🌹${sumKind('rose')}  🌼${sumKind('flower', 'herb')}`.replace(/\s+🌹0/, '').replace(/\s+🌼0/, '');
   $('#house').textContent = buildEndsAt ? `🔨 مستوى ${world.houseLevel + 1} · باقي ${timeLeft()}` : `🏠 ${HOUSE_NAMES[world.houseLevel]}`;
   const buildBtn = document.querySelector<HTMLButtonElement>('[data-action="build"]')!;
   const cost = world.nextHouseCost();

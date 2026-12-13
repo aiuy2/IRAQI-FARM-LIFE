@@ -5,9 +5,10 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #263b2a; fon
 #hud { position: fixed; inset: 0; pointer-events: none; padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left)); }
 #hud button { pointer-events: auto; }
 .top { width: 100%; text-shadow: 0 1px 3px #000; }
-.brand { font-weight: 700; font-size: 15px; height: 40px; display: flex; align-items: center; margin-bottom: 4px; }
-.stats { display: flex; flex-wrap: wrap; gap: 4px 6px; font-size: 12px; }
-.stats span:not(:empty) { background: rgba(15, 30, 20, .6); padding: 3px 8px; border-radius: 10px; }
+.brand { display: none; }   /* العنوان انشال حتى يطلع عداد الماء واليوم لفوق */
+.stats { display: block; font-size: 12px; }
+.stats::before { content: ''; float: left; width: 142px; height: 40px; }   /* مكان زر القائمة والمتجر */
+.stats span:not(:empty) { display: inline-block; margin: 0 0 4px 6px; background: rgba(15, 30, 20, .6); padding: 3px 8px; border-radius: 10px; }
 .hidden { display: none !important; }
 #menuToggle { position: fixed; top: max(8px, env(safe-area-inset-top)); left: max(8px, env(safe-area-inset-left)); width: 44px; height: 40px; border: 0; border-radius: 12px; font-size: 20px; color: #fff; background: rgba(38, 80, 52, .9); }
 #message { position: fixed; top: calc(max(8px, env(safe-area-inset-top)) + 112px); right: 8px; max-width: 70vw; font-size: 12px; background: rgba(15, 30, 20, .7); border-radius: 10px; padding: 5px 10px; }
