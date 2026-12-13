@@ -167,28 +167,6 @@ export class FarmSystems {
         seg(prev, p, r); prev = p;
       }
     };
-    // الممر الترابي بالنص (|x| < 2.5): الصوندا ما تعبره أبداً، كل جهة (يسار/يمين) إلها خرطوم لحالها
-    // الجهة اللي بيها الخزان تنربط منه، والجهة الثانية تنربط من حافة الممر (الأنبوب يعبر تحت الممر)
-    const PATH_EDGE = 2.9;
-    for (const side of [-1, 1]) {
-      const idx = pts.map((_, i) => i).filter(i => (pts[i].x < 0 ? -1 : 1) === side);
-      if (!idx.length) continue;
-      const src = Math.sign(TANK_POS.x || -1) === side ? new THREE.Vector3(TANK_POS.x, 0.05, TANK_POS.z) : new THREE.Vector3(side * PATH_EDGE, 0.05, TANK_POS.z);
-      let first = idx[0], bd = Infinity;
-      for (const i of idx) { const d = Math.abs(pts[i].x - src.x) + Math.abs(pts[i].z - src.z); if (d < bd) { bd = d; first = i; } }
-      const corner = new THREE.Vector3(pts[first].x, 0.05, src.z);
-      seg(src, corner, 0.05); seg(corner, pts[first], 0.05);   // الأنبوب الرئيسي (L)
-      const done = new Set<number>([first]);
-      while (done.size < idx.length) {
-        let bi = -1, bj = -1, best = Infinity;
-        for (const i of done) for (const j of idx) {
-          if (done.has(j)) continue;
-          const d = pts[i].distanceTo(pts[j]);
-          if (d < best) { best = d; bi = i; bj = j; }
-        }
-        hose(pts[bi], pts[bj], 0.032); done.add(bj);
-      }
-    }
     // قطّارة + قطرات عند كل نبتة
     pts.forEach((p, i) => {
       const stub = new THREE.Mesh(geo.stub, mat.pipe); stub.position.set(p.x, 0.2, p.z); this.pipes.add(stub);
@@ -205,26 +183,10 @@ export class FarmSystems {
     this.pipesDirty = false;
     for (const o of [...this.pipes.children]) this.pipes.remove(o);
     this.buildBloomHose();
-    const palms = this.crops.filter(c => !CROPS[c.type].decor);   // كل نبتة تنربط بخط التنقيط تلقائياً
-    if (!palms.length) return;
-    const TOL = 0.45, MAXD = 4.6;
-    const parent = palms.map((_, i) => i);
-    const find = (i: number): number => (parent[i] === i ? i : (parent[i] = find(parent[i])));
-    const hasX = palms.map(() => false), hasZ = palms.map(() => false);
-    const edges: [number, number][] = [];
-    palms.forEach((a, i) => {
-      let bx = -1, bxd = MAXD + 1, bz = -1, bzd = MAXD + 1;
-      palms.forEach((b, j) => {
-        if (i === j) return;
-        const dx = b.x - a.x, dz = b.z - a.z;
-        if (Math.abs(dz) < TOL && Math.abs(dx) <= MAXD) { hasX[i] = hasX[j] = true; if (dx > 0 && dx < bxd) { bxd = dx; bx = j; } }
-        if (Math.abs(dx) < TOL && Math.abs(dz) <= MAXD) { hasZ[i] = hasZ[j] = true; if (dz > 0 && dz < bzd) { bzd = dz; bz = j; } }
-      });
-      if (bx >= 0) edges.push([i, bx]);
-      if (bz >= 0) edges.push([i, bz]);
-    });
-    palms.forEach((c, i) => { const off = isPalm(c.type) ? 0.9 : 0.5; c.ex = (hasZ[i] || !hasX[i]) ? off : 0; c.ez = (hasX[i] || !hasZ[i]) ? off : 0; });
-    const pt = (i: number, y = 0.07) => new THREE.Vector3(palms[i].x + palms[i].ex, y, palms[i].z + palms[i].ez);
+    const nodes = this.crops.filter(c => !CROPS[c.type].decor || isBloom(c.type));   // كل نبتة وشجرة ووردة على صونده واحدة متصلة
+    if (!nodes.length) return;
+    nodes.forEach(c => { if (!CROPS[c.type].decor) { c.ex = isPalm(c.type) ? 0.9 : 0.5; c.ez = 0; } });
+    const P = nodes.map(c => isBloom(c.type) ? new THREE.Vector3(c.x, 0.07, c.z + 0.62) : new THREE.Vector3(c.x + c.ex, 0.07, c.z + c.ez));
     const up = new THREE.Vector3(0, 1, 0);
     const seg = (a: THREE.Vector3, b: THREE.Vector3, r: number) => {
       const dir = b.clone().sub(a); const len = dir.length(); if (len < 0.01) return;
@@ -233,26 +195,30 @@ export class FarmSystems {
       m.quaternion.setFromUnitVectors(up, dir.normalize());
       m.scale.set(r, len, r); this.pipes.add(m);
     };
-    for (const [i, j] of edges) { seg(pt(i), pt(j), 0.035); parent[find(i)] = find(j); }
-    // قطّارة عند كل نخلة
-    palms.forEach((_, i) => {
-      const p = pt(i);
-      const stub = new THREE.Mesh(geo.stub, mat.pipe); stub.position.set(p.x, 0.22, p.z); this.pipes.add(stub);
-      const cap = new THREE.Mesh(geo.capS, mat.cap); cap.position.set(p.x, 0.38, p.z); this.pipes.add(cap);
-    });
-    // الأنبوب الرئيسي من الخزان إلى أقرب نخلة بكل خط
-    const best = new Map<number, number>();
-    palms.forEach((_, i) => {
-      const r = find(i), p = pt(i);
-      const d = Math.abs(p.x - TANK_POS.x) + Math.abs(p.z - TANK_POS.z);
-      const cur = best.get(r);
-      if (cur === undefined) best.set(r, i);
-      else { const q = pt(cur); if (d < Math.abs(q.x - TANK_POS.x) + Math.abs(q.z - TANK_POS.z)) best.set(r, i); }
-    });
-    for (const i of best.values()) {
-      const p = pt(i, 0.06), a = new THREE.Vector3(TANK_POS.x, 0.06, TANK_POS.z), corner = new THREE.Vector3(p.x, 0.06, TANK_POS.z);
-      seg(a, corner, 0.055); seg(corner, p, 0.055);
+    // الأنبوب يعبر تحت الممر الترابي بالنص (ما يبين فوقه)
+    const EDGE = 2.9, atX = (a: THREE.Vector3, b: THREE.Vector3, x: number) => a.clone().lerp(b, (x - a.x) / (b.x - a.x));
+    const link = (a: THREE.Vector3, b: THREE.Vector3, r: number) => {
+      if (a.x * b.x < 0) {
+        if (Math.abs(a.x) > EDGE) seg(a, atX(a, b, Math.sign(a.x) * EDGE), r);
+        if (Math.abs(b.x) > EDGE) seg(atX(a, b, Math.sign(b.x) * EDGE), b, r);
+      } else seg(a, b, r);
+    };
+    // شجرة واحدة متصلة (أقرب نبتة تلو الأخرى) تبدأ من الخزان بأنبوب رئيسي واحد
+    const T = new THREE.Vector3(TANK_POS.x, 0.06, TANK_POS.z);
+    const inTree = nodes.map(() => false), dist = nodes.map((_, i) => Math.abs(P[i].x - T.x) + Math.abs(P[i].z - T.z)), from = nodes.map(() => -1);
+    for (let n = 0; n < nodes.length; n++) {
+      let b = -1; for (let i = 0; i < nodes.length; i++) if (!inTree[i] && (b < 0 || dist[i] < dist[b])) b = i;
+      inTree[b] = true;
+      if (n === 0) { const corner = new THREE.Vector3(P[b].x, 0.06, T.z); link(T, corner, 0.055); link(corner, new THREE.Vector3(P[b].x, 0.06, P[b].z), 0.055); dist.fill(Infinity); }
+      else link(P[from[b]], P[b], 0.04);
+      for (let j = 0; j < nodes.length; j++) if (!inTree[j]) { const d = P[b].distanceTo(P[j]); if (d < dist[j]) { dist[j] = d; from[j] = b; } }
     }
+    // قطّارة عند كل نبتة وشجرة (الورد إلها قطّاراتها بالأعلى)
+    nodes.forEach((c, i) => {
+      if (isBloom(c.type)) return;
+      const stub = new THREE.Mesh(geo.stub, mat.pipe); stub.position.set(P[i].x, 0.22, P[i].z); this.pipes.add(stub);
+      const cap = new THREE.Mesh(geo.capS, mat.cap); cap.position.set(P[i].x, 0.38, P[i].z); this.pipes.add(cap);
+    });
   }
 
   /** يُربط من main: هل النقطة فوق رصيف/بلاط؟ (ممنوع الزراعة فوق الأرصفة) */
