@@ -42,8 +42,31 @@ const tilt = (n: THREE.Vector3, ang: number, az: number) => {
 };
 
 type ColFn = THREE.Color | ((x: number, y: number, z: number) => THREE.Color);
+/** تنعيم إضاءة الأوراق: الوجه يُوجَّه للخارج وتُمزج normal الورقة مع الاتجاه الشعاعي من مركز التاج، فتظهر الشجرة كتلة مجسّمة ناعمة بدل أوجه حادة */
+function softenNormals(geo: THREE.BufferGeometry, c: THREE.Vector3, k: number) {
+  const pos = geo.getAttribute('position') as THREE.BufferAttribute, col = geo.getAttribute('color') as THREE.BufferAttribute | undefined;
+  const nrm = new Float32Array(pos.count * 3), a = V(), b = V(), d = V(), fn = V(), o = V(), r = V();
+  for (let i = 0; i + 2 < pos.count; i += 3) {
+    a.fromBufferAttribute(pos, i); b.fromBufferAttribute(pos, i + 1); d.fromBufferAttribute(pos, i + 2);
+    fn.crossVectors(b.clone().sub(a), d.clone().sub(a)).normalize();
+    o.copy(a).add(b).add(d).multiplyScalar(1 / 3).sub(c);
+    if (fn.dot(o) < 0) {   // اقلب اتجاه المثلث ليواجه الخارج
+      pos.setXYZ(i + 1, d.x, d.y, d.z); pos.setXYZ(i + 2, b.x, b.y, b.z);
+      if (col) { const cr = col.getX(i + 1), cg = col.getY(i + 1), cb = col.getZ(i + 1); col.setXYZ(i + 1, col.getX(i + 2), col.getY(i + 2), col.getZ(i + 2)); col.setXYZ(i + 2, cr, cg, cb); }
+      fn.negate();
+    }
+    for (let j = 0; j < 3; j++) {
+      r.set(pos.getX(i + j) - c.x, pos.getY(i + j) - c.y, pos.getZ(i + j) - c.z).normalize();
+      r.multiplyScalar(k).addScaledVector(fn, 1 - k).normalize();
+      nrm[(i + j) * 3] = r.x; nrm[(i + j) * 3 + 1] = r.y; nrm[(i + j) * 3 + 2] = r.z;
+    }
+  }
+  geo.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
+}
+
 class Acc {
   parts: Record<string, THREE.BufferGeometry[]> = {};
+  soft: { c: THREE.Vector3; k: number } | null = null;   // تنعيم الإضاءة للأوراق (مركز التاج)
   bucket = 'all';   // all | wood | leaf | fruit — لتفصيل المجسم إلى أجزاء (الحمضيات)
   add(g: THREE.BufferGeometry, m: THREE.Matrix4, color?: ColFn, smooth = false) {
     let geo = g.clone();
@@ -61,7 +84,7 @@ class Acc {
       geo.setAttribute('color', new THREE.BufferAttribute(arr, 3));
     }
     geo.applyMatrix4(m);
-    if (!smooth) geo.computeVertexNormals();   // أوراق وبتلات: وجه مسطح
+    if (!smooth) { geo.computeVertexNormals(); if (this.soft) softenNormals(geo, this.soft.c, this.soft.k); }   // أوراق وبتلات: وجه مسطح (أو منعّم للأوراق)
     (this.parts[this.bucket] ??= []).push(geo);
   }
 }
@@ -87,8 +110,8 @@ function mk(pos: number[]) {
 }
 /** ورقة: قاعدة عند 0 وطرف عند +Y، عرق وسطي بارز (٤ مثلثات) */
 function leafGeo(len: number, wid: number, fold = 0.18) {
-  const f = wid * fold, B = [0, 0, 0], L = [-wid, len * 0.42, 0], R = [wid, len * 0.42, 0], T = [0, len, -f * 0.5], M = [0, len * 0.5, f];
-  if (len < 0.3) return mk([...B, ...L, ...R, ...L, ...T, ...R]);   // ورقة صغيرة: مثلثان فقط (خفيفة)
+  const f = wid * fold * 1.25, B = [0, 0, 0], L = [-wid, len * 0.42, -f * 0.3], R = [wid, len * 0.42, -f * 0.3], T = [0, len, -f * 0.5 - len * 0.14], M = [0, len * 0.5, f];
+  if (len < 0.15) return mk([...B, ...L, ...R, ...L, ...T, ...R]);   // ورقة صغيرة جداً: مثلثان فقط (خفيفة)
   return mk([...B, ...L, ...M, ...B, ...M, ...R, ...L, ...T, ...M, ...M, ...T, ...R]);
 }
 /** قنابة الجهنمية: ورقة ملوّنة رقيقة مقعّرة (٤ مثلثات) */
@@ -312,10 +335,16 @@ function makeGeometry(def: CropDef): Record<string, THREE.BufferGeometry> {
   const rUnit = () => { const u = rnd() * 2 - 1, a = rnd() * TAU, s = Math.sqrt(1 - u * u); return V(s * Math.cos(a), u, s * Math.sin(a)); };
 
   // ----- الجذع والأغصان -----
-  const limb = (a: THREE.Vector3, b: THREE.Vector3, r0: number, r1: number) => {
+  const limb = (a: THREE.Vector3, b: THREE.Vector3, r0: number, r1: number, trunk = false) => {
     const d = b.clone().sub(a), len = d.length(); if (len < 0.01) return;
-    acc.add(new THREE.CylinderGeometry(r1, r0, len, 8, 1, true), place(a.clone().addScaledVector(d, 0.5), d),
-      (_x, y) => mix(barkB, barkA, 0.5 + (y / len) * 0.7), true);
+    const tint = 0.9 + 0.2 * fract(Math.sin(a.x * 12.9898 + a.y * 78.233 + a.z * 37.719) * 43758.5453);
+    const fr = trunk ? 9 : 5;
+    acc.add(new THREE.CylinderGeometry(r1, r0, len, trunk ? 10 : 7, trunk ? 3 : 1, true), place(a.clone().addScaledVector(d, 0.5), d),
+      (x, y, z) => {   // لحاء: أخاديد طولية + تفاوت لون + عتمة عند القاعدة
+        const ang = Math.atan2(z, x), t = y / len, groove = 0.8 + 0.28 * (0.5 + 0.5 * Math.sin(ang * fr + t * 2.5 + a.x * 3));
+        const n = 0.93 + 0.14 * fract(Math.sin(ang * 31.7 + t * 57.3 + a.z * 9.1) * 9631.7);
+        return mul(mix(barkB, barkA, 0.5 + t * 0.7), groove * n * tint);
+      }, true);
   };
   const branch = (p: THREE.Vector3, d: THREE.Vector3, len: number, r: number, depth: number) => {
     const segs = depth === 0 ? 4 : 3, step = len / segs;
@@ -327,7 +356,7 @@ function makeGeometry(def: CropDef): Record<string, THREE.BufferGeometry> {
       dir.normalize();
       const nxt = cur.clone().addScaledVector(dir, step); if (nxt.y < 0.25) nxt.y = 0.25;
       const f0 = 1 - 0.45 * (s / segs), f1 = 1 - 0.45 * ((s + 1) / segs);
-      limb(cur, nxt, r * f0 * (depth === 0 && s === 0 ? 1.3 : 1), r * f1);
+      limb(cur, nxt, r * f0 * (depth === 0 && s === 0 ? 1.3 : 1), r * f1, depth === 0);
       cur = nxt;
       if (S.fill && depth === S.depth && s === 1) tips.push({ p: cur.clone(), d: dir.clone() });   // كتلة إضافية بنص الغصن الأخير
     }
@@ -386,12 +415,16 @@ function makeGeometry(def: CropDef): Record<string, THREE.BufferGeometry> {
       }, true);
       // أوراق كثيفة تبرز خارج الكتلة (حافة ممزقة مثل الشجر الحقيقي)
       const nl = Math.round(S.leafN * (sb === 0 ? 1 : 0.6));
+      acc.soft = { c: center.clone(), k: 0.6 };
       for (let i = 0; i < nl; i++) {
         const n = rUnit(); n.y = n.y * 0.7 + S.leafUp; n.normalize();
         const dir = tilt(n, (rnd() - 0.5) * 0.9, rnd() * TAU); dir.y -= S.leafDroop; dir.normalize();
-        const c0 = mix(mul(base0, 0.6), mul(base0, 1.35), rnd()), c1 = mul(mix(c0, C(0xd8f5a0), 0.15), 1.2);
+        const ao = 0.74 + 0.4 * smooth(-0.7, 0.8, n.y), yel = rnd() < 0.12 ? C(0xb7b84a) : null;   // الأوراق السفلية أغمق، وقليل منها مصفرّ
+        let c0 = mix(mul(base0, 0.6), mul(base0, 1.35), rnd()); if (yel) c0 = mix(c0, yel, 0.45); c0 = mul(c0, ao);
+        const c1 = mul(mix(c0, C(0xd8f5a0), 0.18), 1.22);
         acc.add(LEAF, place(sur(n, 0.9 + rnd() * 0.4), dir, 0.8 + rnd() * 0.6, rnd() * TAU), (_x, y) => mix(c0, c1, y / S.leafLen));
       }
+      acc.soft = null;
       if (isCit && sb === 0) for (let q = 0; q < 2; q++) {
         const n = rUnit(); n.y = n.y * 0.6 - 0.12; n.normalize();
         const pos = sur(n, 0.74 + rnd() * 0.16); if (pos.y > 0.55) fruitAnchors.push({ pos, n });
@@ -478,12 +511,19 @@ function fallbackGeometry(def: CropDef): THREE.BufferGeometry {
 //  المادة + ريح ناعمة بالشيدر (الأغصان العالية تتمايل أكثر، والأوراق ترفرف)
 // ---------------------------------------------------------------------------
 const windTime = { value: 0 };
+/** شدة ضوء النهار (0 ليلاً … 1 نهاراً) لتوهّج الأوراق الشفافة — يضبطها main.ts كل فريم */
+export const foliageLight = { value: 1 };
+export function setFoliageLight(v: number) { foliageLight.value = Math.max(0, Math.min(1, v)); }
 /** مادة بألوان رؤوس + ريح بالشيدر: الأغصان العالية تنحني، والأوراق ترفرف بطور مختلف لكل ورقة */
-export function windMat(key: string, o: { bend: number; flutter: number; start: number; rough: number }) {
-  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: o.rough, metalness: 0, side: THREE.DoubleSide });
+export function windMat(key: string, o: { bend: number; flutter: number; start: number; rough: number; sss?: number; coat?: number }) {
+  const base: THREE.MeshStandardMaterialParameters = { vertexColors: true, roughness: o.rough, metalness: 0, side: THREE.DoubleSide };
+  const m: THREE.MeshStandardMaterial = o.coat
+    ? new THREE.MeshPhysicalMaterial({ ...base, clearcoat: o.coat, clearcoatRoughness: 0.28 })   // ثمار لامعة (طبقة شمعية)
+    : new THREE.MeshStandardMaterial(base);
   const f = (v: number) => v.toFixed(5);
   m.onBeforeCompile = sh => {
     sh.uniforms.uTime = windTime;
+    if (o.sss) addTranslucency(sh, o.sss);
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nuniform float uTime;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
@@ -499,12 +539,37 @@ export function windMat(key: string, o: { bend: number; flutter: number; start: 
     transformed.z += mw * 0.4 * bnd + fz * ${f(o.flutter)} * th * gst;
     transformed.y += fx * fz * ${f(o.flutter * 0.4)} * th;`);
   };
-  m.customProgramCacheKey = () => key;
+  m.customProgramCacheKey = () => `${key}-s${o.sss ?? 0}-c${o.coat ?? 0}`;
   return m;
 }
-const TREE_MAT = windMat('tree-wind-v2', { bend: 0.0045, flutter: 0.012, start: 0.8, rough: 0.78 });
-const CIT_LEAF_MAT = windMat('cit-leaf-wind-v1', { bend: 0.016, flutter: 0.022, start: 0.3, rough: 0.5 });
-const CIT_FRUIT_MAT = windMat('cit-fruit-wind-v1', { bend: 0.016, flutter: 0, start: 0.3, rough: 0.4 });
+/** شفافية الأوراق والبتلات (ضوء ينفذ منها): توهّج أخضر دافئ عند الحواف وفي الجهة المظلمة، يخفت ليلاً */
+export function addTranslucency(sh: any, k: number) {
+  sh.uniforms.uSss = foliageLight;
+  sh.fragmentShader = sh.fragmentShader
+    .replace('#include <common>', '#include <common>\nuniform float uSss;')
+    .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+    float sssF = pow(1.0 - abs(dot(normalize(vViewPosition), normalize(normal))), 2.2);
+    totalEmissiveRadiance += diffuseColor.rgb * uSss * (${(k * 0.3).toFixed(4)} + ${k.toFixed(4)} * sssF);`);
+}
+/** ظل تلامس ناعم تحت الشجرة/النبتة (قرص شعاعي شفاف) — يثبّت النبات بالأرض */
+let _csTex: THREE.CanvasTexture | null = null, _csMat: THREE.MeshBasicMaterial | null = null, _csGeo: THREE.PlaneGeometry | null = null;
+export function contactShadow(radius: number, opacity = 0.42): THREE.Mesh {
+  if (!_csTex) {
+    const cv = document.createElement('canvas'); cv.width = cv.height = 128;
+    const cx = cv.getContext('2d')!, g = cx.createRadialGradient(64, 64, 4, 64, 64, 64);
+    g.addColorStop(0, 'rgba(0,0,0,1)'); g.addColorStop(0.55, 'rgba(0,0,0,0.55)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+    cx.fillStyle = g; cx.fillRect(0, 0, 128, 128);
+    _csTex = new THREE.CanvasTexture(cv);
+    _csMat = new THREE.MeshBasicMaterial({ map: _csTex, transparent: true, depthWrite: false, opacity, fog: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    _csGeo = new THREE.PlaneGeometry(1, 1); _csGeo.rotateX(-Math.PI / 2);
+  }
+  const m = new THREE.Mesh(_csGeo!, _csMat!);
+  m.scale.set(radius * 2, 1, radius * 2); m.position.y = 0.03; m.renderOrder = 1; m.userData.noShadow = true;
+  return m;
+}
+const TREE_MAT = windMat('tree-wind-v3', { bend: 0.0045, flutter: 0.012, start: 0.8, rough: 0.74, sss: 0.4 });
+const CIT_LEAF_MAT = windMat('cit-leaf-wind-v2', { bend: 0.016, flutter: 0.022, start: 0.3, rough: 0.42, sss: 0.5 });
+const CIT_FRUIT_MAT = windMat('cit-fruit-wind-v2', { bend: 0.016, flutter: 0, start: 0.3, rough: 0.34, coat: 0.45 });
 const CIT_WOOD_MAT = windMat('cit-wood-wind-v1', { bend: 0.016, flutter: 0, start: 0.3, rough: 0.9 });
 /** يُستدعى كل فريم من FarmSystems.update */
 export function setTreeWindTime(t: number) { windTime.value = t; }

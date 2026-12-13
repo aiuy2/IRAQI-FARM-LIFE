@@ -148,10 +148,10 @@ const leafCol = (c0: Col, c1: Col, v = 1, vein?: Col) => (x: number, y: number) 
 //  المواد (ريح بالشيدر مشتركة مع الأشجار)
 // ---------------------------------------------------------------------------
 const PALM_TRUNK_MAT = windMat('palm-trunk-v1', { bend: 0.0008, flutter: 0, start: 2.0, rough: 0.95 });
-const PALM_FROND_MAT = windMat('palm-frond-v1', { bend: 0.008, flutter: 0.02, start: 2.4, rough: 0.55 });
+const PALM_FROND_MAT = windMat('palm-frond-v2', { bend: 0.008, flutter: 0.02, start: 2.4, rough: 0.5, sss: 0.4 });
 const PALM_DATE_MAT = windMat('palm-date-v1', { bend: 0.008, flutter: 0, start: 2.4, rough: 0.45 });
-const VEG_LEAF_MAT = windMat('veg-leaf-v1', { bend: 0.05, flutter: 0.03, start: 0.0, rough: 0.55 });
-const VEG_FRUIT_MAT = windMat('veg-fruit-v1', { bend: 0.05, flutter: 0, start: 0.0, rough: 0.38 });
+const VEG_LEAF_MAT = windMat('veg-leaf-v2', { bend: 0.05, flutter: 0.03, start: 0.0, rough: 0.46, sss: 0.55 });
+const VEG_FRUIT_MAT = windMat('veg-fruit-v2', { bend: 0.05, flutter: 0, start: 0.0, rough: 0.3, coat: 0.55 });
 const VEG_PROP_MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0 });
 
 // ===========================================================================

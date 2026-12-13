@@ -7,6 +7,7 @@
 //  حتى تبقى اللعبة خفيفة على الهواتف.
 // ============================================================================
 import * as THREE from 'three';
+import { addTranslucency } from './trees';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { CropDef } from '../config';
 
@@ -627,7 +628,7 @@ FLOWERS['الخزامى'] = x => HERBS['اللافندر'](x);
 // ---------------------------------------------------------------------------
 //  التجميع النهائي: مجسم واحد لكل صنف (يتشارك بين كل النباتات المزروعة منه)
 // ---------------------------------------------------------------------------
-const FLORA_MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0, side: THREE.DoubleSide });
+const FLORA_MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0, side: THREE.DoubleSide });
 const cache = new Map<string, THREE.BufferGeometry>();
 
 // ---------------------------------------------------------------------------
@@ -637,6 +638,7 @@ const cache = new Map<string, THREE.BufferGeometry>();
 const windTime = { value: 0 };
 FLORA_MAT.onBeforeCompile = sh => {
   sh.uniforms.uTime = windTime;
+  addTranslucency(sh, 0.6);   // البتلات والأوراق تسمح بنفاذ الضوء
   sh.vertexShader = sh.vertexShader
     .replace('#include <common>', '#include <common>\nuniform float uTime;')
     .replace('#include <begin_vertex>', `#include <begin_vertex>
@@ -654,7 +656,7 @@ FLORA_MAT.onBeforeCompile = sh => {
     transformed.z += mainW * 0.4 * bend + sz * 0.045 * (wh + rad);
     transformed.y -= abs(mainW) * bend * 0.12;`);
 };
-FLORA_MAT.customProgramCacheKey = () => 'flora-wind-v2';
+FLORA_MAT.customProgramCacheKey = () => 'flora-wind-v3';
 /** يُستدعى كل فريم من FarmSystems.update */
 export function setWindTime(t: number) { windTime.value = t; }
 

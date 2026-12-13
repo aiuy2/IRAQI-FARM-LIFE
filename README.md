@@ -87,3 +87,11 @@ This is a starter scaffold, **not a finished realistic game**. Models, animation
 
 ## Device performance
 Start with low polygon counts, capped pixel ratio, instanced repeated trees, baked lighting, compressed textures (KTX2), and chunk-based loading. Avoid loading a whole large open world at once.
+
+## تحديث الواقعية (الأشجار / الحمضيات / الفواكه / الخضار / الورد)
+- تنعيم إضاءة الأوراق (normals شعاعية من مركز التاج) فتظهر الشجرة كتلة مجسّمة ناعمة بدل أوجه حادة.
+- أوراق مطوية بانحناء عند الطرف + تظليل سفلي أغمق (AO) + أوراق مصفرّة قليلة.
+- لحاء بأخاديد طولية وتفاوت لون وجذوع أكثر كثافة.
+- شفافية الأوراق والبتلات (ضوء ينفذ منها) تخفت تلقائياً بالليل.
+- ثمار وخضروات لامعة بطبقة شمعية (clearcoat).
+- ظل تلامس ناعم تحت كل شجرة ونبتة لتثبيتها بالأرض.

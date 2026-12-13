@@ -4,6 +4,7 @@ import { createWorld, PUMP_POS, MARKET_POS, HOUSE_POS, type PlaceKind } from './
 import { createPlayer } from './player';
 import { loadGame, saveGame, type SaveData } from './systems/save';
 import { FarmSystems, type Crop } from './systems/farm';
+import { setFoliageLight } from './systems/trees';
 import { HouseUpgrade } from './systems/houseUpgrade';
 import { Lamps } from './systems/lamps';
 import { FlagPole, openFlagPanel, FLAG_UNLOCK_GATE_LEVEL, DEFAULT_FLAG } from './systems/flag';
@@ -933,6 +934,7 @@ function animate() {
   if (state.time >= 1) { state.time -= 1; state.day++; }
   atm.houseLevel = world.houseLevel;
   atm.update(dt, state.time, state.day, player.position, inHouse);
+  setFoliageLight(hemi.intensity / 2.0 - 0.18);
   if (atm.season.name !== lastSeason) {   // الموسم يتغير لوحده: صيف ↔ شتاء
     if (lastSeason) message(atm.season.isWinter ? 'دخل فصل الشتاء ❄️ — الأجواء أبرد والنهار أقصر شوية.' : 'دخل فصل الصيف ☀️ — حر ونهار طويل.');
     lastSeason = atm.season.name;
