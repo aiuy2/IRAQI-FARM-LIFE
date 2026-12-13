@@ -37,7 +37,7 @@ const makeRenderer = () => {
   throw err;
 };
 const renderer = makeRenderer();
-renderer.setPixelRatio(Math.min(devicePixelRatio, quality === 'high' ? 2 : 1.5));
+renderer.setPixelRatio(Math.min(devicePixelRatio, quality === 'high' ? 1.75 : quality === 'medium' ? 1.25 : 1));   // دقة أقل = أسرع بكثير عند الاقتراب من الأشجار
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = quality !== 'low';
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
