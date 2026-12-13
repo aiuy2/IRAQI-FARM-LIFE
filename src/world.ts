@@ -1050,29 +1050,46 @@ export function createWorld(scene: THREE.Scene) {
     const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; return tex;
   });
   // ---------- نداء البائعين بالصوت (بدل الفقاعات النصية) ----------
+  // 1) إذا موجود ملف صوتي حقيقي (public/sounds/vendor.mp3) بصوت رجل عراقي، يشغّله
+  // 2) وإلا يستخدم صوت الجهاز العربي (رجل، نبرة غليظة) كبديل
   const SHOUTS = [
     'طماطة، خيار، بتيتة، باذنجان، رطب، وكافة الخضروات والفواكه الطازجة!',
-    'يا طماطة يا خيار! بتيتة وباذنجان ورطب، وكافة الخضروات والفواكه الطازجة!',
+    'يا طماطة يا خيار! بتيتة وباذنجان ورطب، وكل الخضرة والفواكه الطازجة، تعال عمي تعال!',
     'تعالوا تعالوا! طماطة، خيار، بتيتة، باذنجان، رطب، وكافة الخضروات والفواكه الطازجة!'
   ];
-  let shouting = false, shoutTimer = 4, shoutIdx = 0, shoutOff = 0;
+  const SHOUT_FILE = `${import.meta.env.BASE_URL}sounds/vendor.mp3`;
+  let shouting = false, shoutTimer = 4, shoutIdx = 0, shoutOff = 0, fileOk: boolean | null = null;
   const tts: SpeechSynthesis | null = typeof speechSynthesis !== 'undefined' ? speechSynthesis : null;
+  const FEMALE = /female|woman|zariyah|laila|leila|salma|hoda|amira|noura|mariam|مرأة|أنثى/i;
+  const MALE = /male|maged|majed|hamed|naayf|tarik|tareq|ahmed|omar|rashed|zayd|فهد|ذكر/i;
   const pickVoice = () => {
     const vs = tts ? tts.getVoices().filter(v => v.lang.toLowerCase().startsWith('ar')) : [];
-    return vs.find(v => /ar[-_]iq/i.test(v.lang)) ?? vs.find(v => /ar[-_]sa/i.test(v.lang)) ?? vs[0] ?? null;
+    const men = vs.filter(v => !FEMALE.test(v.name));
+    const pool = men.length ? men : vs;
+    return pool.find(v => MALE.test(v.name)) ?? pool.find(v => /ar[-_]iq/i.test(v.lang)) ?? pool.find(v => /ar[-_]sa/i.test(v.lang)) ?? pool[0] ?? null;
   };
-  /** يصيح البائع بصوت عالي: الصوت يخفّ كلما ابتعد اللاعب عن السوق */
-  const shout = (dist: number) => {
-    if (!tts || document.hidden || tts.speaking) return;
+  const vol = (dist: number) => Math.max(.15, Math.min(1, 1 - (dist - 6) / 36));
+  const speakTTS = (v: number) => {
+    if (!tts || tts.speaking) return;
     try {
       const u = new SpeechSynthesisUtterance(SHOUTS[shoutIdx++ % SHOUTS.length]);
-      const v = pickVoice(); if (v) u.voice = v;
-      u.lang = v?.lang ?? 'ar-SA'; u.rate = 1.05; u.pitch = 1.15;
-      u.volume = Math.max(.15, Math.min(1, 1 - (dist - 6) / 36));
-      u.onstart = () => { shouting = true; shoutOff = 9; };
+      const voice = pickVoice(); if (voice) u.voice = voice;
+      u.lang = voice?.lang ?? 'ar-IQ'; u.rate = .98; u.pitch = .75; u.volume = v;   // نبرة رجولية غليظة
+      u.onstart = () => { shouting = true; shoutOff = 10; };
       u.onend = u.onerror = () => { shouting = false; };
       tts.speak(u);
     } catch { /* الصوت غير مدعوم */ }
+  };
+  /** يصيح البائع بصوت عالي: الصوت يخفّ كلما ابتعد اللاعب عن السوق */
+  const shout = (dist: number) => {
+    if (document.hidden || shouting) return;
+    const v = vol(dist);
+    if (fileOk === false) return speakTTS(v);
+    const a = new Audio(SHOUT_FILE); a.volume = v;
+    a.onplaying = () => { fileOk = true; shouting = true; shoutOff = 14; };
+    a.onended = () => { shouting = false; };
+    a.onerror = () => { if (fileOk === null) { fileOk = false; speakTTS(v); } };
+    a.play().catch(() => { if (fileOk === null) { fileOk = false; speakTTS(v); } });
   };
   type MWorker = {
     g: THREE.Group; up: THREE.Group; head: THREE.Group; shR: THREE.Group; elR: THREE.Group; shL: THREE.Group; elL: THREE.Group;
