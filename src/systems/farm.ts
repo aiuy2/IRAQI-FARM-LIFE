@@ -13,7 +13,8 @@ const LIMIT = 43.6;   // حتى الحائط (وجهه الداخلي عند 44.
 const isPalm = (t: CropType) => CROPS[t].kind === 'palm';
 const isTree = (t: CropType) => CROPS[t].kind === 'tree';
 const treeRad = (t: CropType) => { const d = CROPS[t]; return d.kind === 'tree' ? (d.spread ?? 2) : d.kind === 'palm' ? 1.6 : d.kind === 'citrus' ? 1.1 : 0.75; };
-const isBloom = (t: CropType) => { const k = CROPS[t].kind; return k === 'rose' || k === 'flower' || k === 'herb'; };
+const isBloom = (t: CropType) => { const k = CROPS[t].kind; return k === 'rose' || k === 'flower' || k === 'herb' || k === 'tree'; };
+const dripOff = (t: CropType) => CROPS[t].kind === 'tree' ? 1.05 : 0.62;   // بعد القطّارة عن النبتة (الشجرة أبعد عن الجذع)
 const colorMats = new Map<number, THREE.MeshStandardMaterial>();
 const colorMat = (c: number) => { let m = colorMats.get(c); if (!m) { m = new THREE.MeshStandardMaterial({ color: c, roughness: 0.8 }); colorMats.set(c, m); } return m; };
 // المسافة المطلوبة بين نبتتين
@@ -152,8 +153,7 @@ export class FarmSystems {
     this.bloomDrops = [];
     const plants = this.crops.filter(c => isBloom(c.type));
     if (!plants.length) return;
-    const OFF = 0.62;                                   // القطّارة قدّام النبتة
-    const pts = plants.map(c => new THREE.Vector3(c.x, 0.05, c.z + OFF));
+    const pts = plants.map(c => new THREE.Vector3(c.x, 0.05, c.z + dripOff(c.type)));   // القطّارة قدّام النبتة
     const up = new THREE.Vector3(0, 1, 0);
     const seg = (a: THREE.Vector3, b: THREE.Vector3, r: number) => {
       const dir = b.clone().sub(a), len = dir.length(); if (len < 0.01) return;
@@ -192,7 +192,7 @@ export class FarmSystems {
     const nodes = this.crops.filter(c => !CROPS[c.type].decor || isBloom(c.type));   // كل نبتة وشجرة ووردة على صونده واحدة متصلة
     if (!nodes.length) return;
     nodes.forEach(c => { if (!CROPS[c.type].decor) { c.ex = isPalm(c.type) ? 0.9 : 0.5; c.ez = 0; } });
-    const P = nodes.map(c => isBloom(c.type) ? new THREE.Vector3(c.x, 0.07, c.z + 0.62) : new THREE.Vector3(c.x + c.ex, 0.07, c.z + c.ez));
+    const P = nodes.map(c => isBloom(c.type) ? new THREE.Vector3(c.x, 0.07, c.z + dripOff(c.type)) : new THREE.Vector3(c.x + c.ex, 0.07, c.z + c.ez));
     const up = new THREE.Vector3(0, 1, 0);
     const seg = (a: THREE.Vector3, b: THREE.Vector3, r: number) => {
       const dir = b.clone().sub(a); const len = dir.length(); if (len < 0.01) return;
