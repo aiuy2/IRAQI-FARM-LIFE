@@ -111,7 +111,7 @@ function mk(pos: number[]) {
 /** ورقة: قاعدة عند 0 وطرف عند +Y، عرق وسطي بارز (٤ مثلثات) */
 function leafGeo(len: number, wid: number, fold = 0.18) {
   const f = wid * fold * 1.25, B = [0, 0, 0], L = [-wid, len * 0.42, -f * 0.3], R = [wid, len * 0.42, -f * 0.3], T = [0, len, -f * 0.5 - len * 0.14], M = [0, len * 0.5, f];
-  if (len < 0.15) return mk([...B, ...L, ...R, ...L, ...T, ...R]);   // ورقة صغيرة جداً: مثلثان فقط (خفيفة)
+  if (len < 0.3) return mk([...B, ...L, ...R, ...L, ...T, ...R]);   // ورقة صغيرة جداً: مثلثان فقط (خفيفة)
   return mk([...B, ...L, ...M, ...B, ...M, ...R, ...L, ...T, ...M, ...M, ...T, ...R]);
 }
 /** قنابة الجهنمية: ورقة ملوّنة رقيقة مقعّرة (٤ مثلثات) */
@@ -339,7 +339,7 @@ function makeGeometry(def: CropDef): Record<string, THREE.BufferGeometry> {
     const d = b.clone().sub(a), len = d.length(); if (len < 0.01) return;
     const tint = 0.9 + 0.2 * fract(Math.sin(a.x * 12.9898 + a.y * 78.233 + a.z * 37.719) * 43758.5453);
     const fr = trunk ? 9 : 5;
-    acc.add(new THREE.CylinderGeometry(r1, r0, len, trunk ? 10 : 7, trunk ? 3 : 1, true), place(a.clone().addScaledVector(d, 0.5), d),
+    acc.add(new THREE.CylinderGeometry(r1, r0, len, trunk ? 8 : 6, trunk ? 2 : 1, true), place(a.clone().addScaledVector(d, 0.5), d),
       (x, y, z) => {   // لحاء: أخاديد طولية + تفاوت لون + عتمة عند القاعدة
         const ang = Math.atan2(z, x), t = y / len, groove = 0.8 + 0.28 * (0.5 + 0.5 * Math.sin(ang * fr + t * 2.5 + a.x * 3));
         const n = 0.93 + 0.14 * fract(Math.sin(ang * 31.7 + t * 57.3 + a.z * 9.1) * 9631.7);
@@ -516,10 +516,8 @@ export const foliageLight = { value: 1 };
 export function setFoliageLight(v: number) { foliageLight.value = Math.max(0, Math.min(1, v)); }
 /** مادة بألوان رؤوس + ريح بالشيدر: الأغصان العالية تنحني، والأوراق ترفرف بطور مختلف لكل ورقة */
 export function windMat(key: string, o: { bend: number; flutter: number; start: number; rough: number; sss?: number; coat?: number }) {
-  const base: THREE.MeshStandardMaterialParameters = { vertexColors: true, roughness: o.rough, metalness: 0, side: THREE.DoubleSide };
-  const m: THREE.MeshStandardMaterial = o.coat
-    ? new THREE.MeshPhysicalMaterial({ ...base, clearcoat: o.coat, clearcoatRoughness: 0.28 })   // ثمار لامعة (طبقة شمعية)
-    : new THREE.MeshStandardMaterial(base);
+  const base: THREE.MeshStandardMaterialParameters = { vertexColors: true, roughness: o.coat ? Math.min(o.rough, 0.3) : o.rough, metalness: 0, side: THREE.DoubleSide };
+  const m = new THREE.MeshStandardMaterial(base);   // (coat = لمعة خفيفة بخفض الخشونة فقط، بدون MeshPhysical الثقيل)
   const f = (v: number) => v.toFixed(5);
   m.onBeforeCompile = sh => {
     sh.uniforms.uTime = windTime;

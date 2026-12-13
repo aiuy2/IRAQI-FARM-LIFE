@@ -3,7 +3,7 @@ import { CROPS, isFruitTreeKind, type CropType } from '../config';
 import { TANK_POS, type World } from '../world';
 import type { CropSave } from './save';
 import { buildBloomPlant, setWindTime } from './flowers';
-import { buildTree, buildCitrus, setTreeWindTime, contactShadow } from './trees';
+import { buildTree, buildCitrus, setTreeWindTime } from './trees';
 import { buildPalm, buildVeg } from './crops';
 
 const PALM_SPACING = 4;   // المسافة بين نخلة ونخلة (متر) — تكفي لسعف النخلة وهي كبيرة
@@ -103,18 +103,16 @@ function buildCrop(type: CropType) {
     // شجرة مثمرة واقعية (حمضيات / فواكه) (systems/trees.ts): جذع ملتوي، أغصان متعرجة، أوراق لامعة تتحرك بالريح، وثمار حقيقية معلّقة
     const cm = buildCitrus(def);
     body.add(cm.wood); body.add(cm.leaf); leaves.push(cm.leaf); fruits.add(cm.fruit);
-    body.add(contactShadow(1.5));
   } else if (def.kind === 'tree') {
     // أشجار كبيرة للزينة (الجهنمية، الجاكراندا، الصفصاف ...): مجسمات واقعية (systems/trees.ts)
-    body.add(buildTree(def)); body.add(contactShadow(2.2, 0.36));
+    body.add(buildTree(def));
   } else if (def.kind === 'rose' || def.kind === 'flower' || def.kind === 'herb') {
     // ورد وزهور ونباتات عطرية: مجسمات نباتية واقعية (systems/flowers.ts) — مجسم واحد مشترك لكل صنف
-    body.add(buildBloomPlant(def)); body.add(contactShadow(0.6, 0.3));
+    body.add(buildBloomPlant(def));
   } else {
     // خضروات: كل نوع له شكله النباتي الحقيقي (systems/crops.ts)، وإذا فشل نرجع للشكل البسيط
     const vg = buildVeg(def);
     if (vg) {
-      body.add(contactShadow(0.55, 0.3));
       if (vg.foliage) { body.add(vg.foliage); leaves.push(vg.foliage); }
       if (vg.prop) body.add(vg.prop);
       if (vg.fruit) fruits.add(vg.fruit);
