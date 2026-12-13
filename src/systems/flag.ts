@@ -66,9 +66,10 @@ function readImage(file: File): Promise<string> {
 
 // ---------- السارية ----------
 const POLE_H = 10;
-// قمة كل بوابة (حسب مستواها 0..5): تنصب السارية فوق البوابة نفسها
-const GATE_TOPS: [number, number][] = [[-3.55, 4.95], [-3.55, 6.0], [-3.6, 6.25], [-2.95, 4.4], [0, 7.6], [-9.4, 6.85]];
-const GATE_Z_POLE = 45;
+// السارية فوق الحائط الشمالي بالنص (x=0): ارتفاع قمة الحائط حسب مستواه 0..3 (مع التاج والعمود والكرة الذهبية)
+const WALL_TOPS = [1.2, 1.55, 2.38, 3.1];
+const WALL_Z_POLE = -45;
+const FLAG_SCALE = .4;
 
 export class FlagPole {
   readonly group = new THREE.Group();
@@ -82,7 +83,7 @@ export class FlagPole {
   private artW = 1;
   private artStart = 0;     // بداية القماش (نسبة من عرض الصورة) — قبلها السارية ثابتة
   private unlocked = false;
-  private gateLv = 0;
+  private wallLv = 0;
   private id = DEFAULT_FLAG;
   private yaw = 0;
   private t = 0;
@@ -92,7 +93,7 @@ export class FlagPole {
 
   constructor(scene: THREE.Scene) {
     this.loader.setCrossOrigin('anonymous');
-    this.group.position.set(GATE_TOPS[0][0], GATE_TOPS[0][1], GATE_Z_POLE); this.group.visible = false;
+    this.group.position.set(0, WALL_TOPS[0], WALL_Z_POLE); this.group.visible = false;
     this.group.add(this.holder); scene.add(this.group);
   }
 
@@ -103,7 +104,7 @@ export class FlagPole {
     this.unlocked = v; this.group.visible = v;
     if (v) this.apply();
   }
-  setGateLevel(n: number) { this.gateLv = Math.max(0, Math.min(GATE_TOPS.length - 1, Math.floor(n) || 0)); }
+  setWallLevel(n: number) { this.wallLv = Math.max(0, Math.min(WALL_TOPS.length - 1, Math.floor(n) || 0)); }
   setFlag(id: string) { this.id = id; if (this.unlocked) this.apply(); }
   customUrl() { return loadCustom(); }
 
@@ -217,7 +218,7 @@ export class FlagPole {
   update(dt: number, camX: number, camZ: number) {
     if (!this.unlocked) return;
     this.t += dt;
-    { const [gx, gy] = GATE_TOPS[this.gateLv]; this.group.position.set(gx, gy, GATE_Z_POLE); this.group.scale.setScalar(.55); }
+    this.group.position.set(0, WALL_TOPS[this.wallLv], WALL_Z_POLE); this.group.scale.setScalar(FLAG_SCALE);
     const want = Math.atan2(camX - this.group.position.x, camZ - this.group.position.z);
     let d = want - this.yaw; d = Math.atan2(Math.sin(d), Math.cos(d));
     this.yaw += d * Math.min(1, dt * 2.5);
