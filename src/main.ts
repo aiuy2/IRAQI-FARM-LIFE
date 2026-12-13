@@ -122,7 +122,12 @@ atm.scan();
 // ---------- واجهة ----------
 const $ = (id: string) => document.querySelector<HTMLElement>(id)!;
 const fmt = (n: number) => Math.round(n).toLocaleString('en-US');
-function message(text: string) { $('#message').textContent = text; }
+let msgTimer = 0;
+/** ms اختياري: الرسالة تختفي لحالها بعد هالمدة (مثل «تم تشغيل المضخة») */
+function message(text: string, ms = 0) {
+  const el = $('#message'); el.textContent = text; clearTimeout(msgTimer);
+  if (ms > 0) msgTimer = window.setTimeout(() => { if (el.textContent === text) el.textContent = ''; }, ms);
+}
 /** مدى ظهور اسم النبتة وزر التعديل: ما يطلع وانت ماشي على الرصيف، فقط لمن تنزل منه وتقرّب من النبتة */
 const PLANT_REACH = 2.0;
 function plantReach() { return world.onPaver(player.position.x, player.position.z) ? 0 : PLANT_REACH; }
@@ -461,12 +466,12 @@ const dist = (v: THREE.Vector3) => Math.hypot(v.x - player.position.x, v.z - pla
 
 // ---------- الإجراءات ----------
 function togglePump() {
-  if (state.pumpOn) { state.pumpOn = false; world.setPumpOn(false); return message('تم إيقاف المضخة.'); }
+  if (state.pumpOn) { state.pumpOn = false; world.setPumpOn(false); return message('تم إيقاف المضخة ⏹', 2200); }
   if (dist(PUMP_POS) > 7) return message('اقترب من المضخة الكهربائية قرب البئر.');
   if (state.tank >= tankCap()) return message('الخزان ممتلئ.');
   if (state.money < 1) return message('لا يوجد رصيد لفاتورة الكهرباء.');
   state.pumpOn = true; world.setPumpOn(true);
-  message('تشغيل المضخة: تسحب الماء من البئر إلى الخزان (كهرباء 250 د.ع لكل 1000 لتر).');
+  message('تم تشغيل المضخة ✅', 2200);
 }
 let dripWarnAt = 0;
 function runDrip(dt: number) {
