@@ -1681,7 +1681,7 @@ export function createWorld(scene: THREE.Scene) {
     houseGroup: house,
     /** تطوير السوق (0..4) / البوابة / الحائط (0..3) */
     setEstate(kind: 'market' | 'gate' | 'wall', lv: number) {
-      const v = Math.max(0, Math.min(kind === 'market' ? 4 : 3, Math.floor(lv) || 0));
+      const v = Math.max(0, Math.min(kind === 'market' ? 4 : kind === 'gate' ? 5 : 3, Math.floor(lv) || 0));
       if (kind === 'market') setMarket(v); else if (kind === 'gate') setGate(v); else setWall(v);
     },
     /** اسم السوق على اللوحة */
