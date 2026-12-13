@@ -486,22 +486,8 @@ export function createWorld(scene: THREE.Scene) {
     clearG(gateG); leafX.forEach(clearG);
     carpetG.visible = lv >= 3;   // السجادة الحمراء: المستوى 4 وما فوق
     const gold = 0xd4af37, px = GATE_HALF + .55;
-    baseParts.forEach(o => (o.visible = lv < 3)); woodParts.forEach(o => (o.visible = lv < 3));
-    if (lv >= 1 && lv <= 2) for (const s of [-1, 1]) {
-      gateG.add(box(1.2, .14, 1.4, gold, s * px, 2.4, GATE_Z));              // حزام ذهبي
-      gateG.add(cyl(.05, .05, .5, 0x24262a, s * px, 5.2, GATE_Z, 8));       // حامل الفانوس
-      gateG.add(cyl(.22, .22, .5, 0xffe9a0, s * px, 5.5, GATE_Z, 10));       // الفانوس
-      gateG.add(cyl(.28, .06, .18, gold, s * px, 5.84, GATE_Z, 10));
-    }
-    if (lv === 2) for (let i = 0; i < leafX.length; i++) {
-      const s = i ? 1 : -1, w = GATE_HALF - .05;
-      for (let k = 0; k <= 6; k++) {
-        const x = -s * w * k / 6;
-        leafX[i].add(cyl(0, .07, .32, 0x24262a, x, 3.76, 0, 6));            // رماح حديد
-        leafX[i].add(box(.06, 3.6, .22, 0x24262a, x, 1.8, 0));              // قضبان حديد
-      }
-      for (const y of [.9, 2.4]) for (let k = 1; k < 4; k++) { const st = cyl(.09, .09, .22, gold, -s * w * k / 4, y, .1, 8); st.rotation.x = Math.PI / 2; leafX[i].add(st); }
-    }
+    baseParts.forEach(o => (o.visible = lv < 2)); woodParts.forEach(o => (o.visible = lv < 2));
+    if (lv === 1) buildGate2(); else if (lv === 2) buildGate3();
     if (lv === 3) buildGate4(); else if (lv === 4) buildGate5(); else if (lv >= 5) buildGate6();
     setCarpetColor(lv);
   };
@@ -904,6 +890,55 @@ export function createWorld(scene: THREE.Scene) {
       }
       for (const u of [.07, W - .07]) BL.box(.14, 3.6, .2, woodD, X(u), 1.8, 0);
       BL.tor(.22, .035, mm(0x8a5a2b, .4, .5), X(W - .4), 1.45, .16); BL.cyl(.09, .09, .04, gold, X(W - .4), 1.45, .13, 10, Math.PI / 2);
+      BL.flush();
+    }
+    B.flush();
+  };
+
+  // ============ المستوى 2: بوابة بفوانيس — خشب وطابوق دافئ وفوانيس وأعمدة إنارة ============
+  const buildGate2 = () => {
+    const B = mkBatch(gateG), gold = GOLD(), iron = mm(0x24262a, .5, .5), glass = mm(0xffe9a0, .3, 0, 0xffc860, .9), W = GATE_HALF - .05, px = GATE_HALF + .55;
+    const brass = mm(0xb8873a, .35, .7), cap = mm(0x8c7249, .9), wood = tmat(woodTex(), .6);
+    for (const s of [-1, 1]) {
+      const x = s * px;
+      bx(1.2, .14, 1.4, gold, x, 2.4, GATE_Z);
+      mesh(new THREE.ConeGeometry(.95, .7, 4).rotateY(Math.PI / 4), cap, x, 5.3, GATE_Z);   // قلنسوة حجرية
+      B.cyl(.05, .05, .5, iron, x, 5.85, GATE_Z, 8);
+      B.cyl(.24, .24, .55, glass, x, 6.3, GATE_Z, 10); B.cyl(.3, .08, .2, gold, x, 6.7, GATE_Z, 10); B.cyl(.3, .3, .08, gold, x, 6.0, GATE_Z, 10);
+      const lx = s * (px + 1.5);                                                           // عمود إنارة حديد على الجانب
+      B.cyl(.07, .1, 3.4, iron, lx, 1.7, GATE_Z, 8); B.cyl(.2, .26, .3, iron, lx, .15, GATE_Z, 8);
+      B.tor(.2, .03, iron, lx, 3.0, GATE_Z, Math.PI * 2, Math.PI / 2);
+      B.cyl(.2, .2, .5, glass, lx, 3.65, GATE_Z, 10); B.cone(.3, .3, gold, lx, 4.05, GATE_Z, 4, 0, Math.PI / 4); B.sph(.07, gold, lx, 4.25, GATE_Z);
+    }
+    for (let i = 0; i < 2; i++) {                                                           // لمسات نحاسية على الخشب
+      const s = i ? 1 : -1, L = leafX[i], X = (u: number) => -s * u, BL = mkBatch(L);
+      for (const zf of [-1, 1]) for (const y of [.5, 1.8, 3.1]) for (let k = 1; k <= 5; k++) BL.sph(.05, brass, X(W * k / 6), y, zf * .1);
+      BL.tor(.18, .03, brass, X(W - .3), 1.5, .13); BL.flush();
+    }
+    B.flush(); void wood;
+  };
+
+  // ============ المستوى 3: حديد مزخرف — حجر فحمي وحديد أسود وكرات ذهبية (مختلف تماماً عن 2) ============
+  const buildGate3 = () => {
+    const B = mkBatch(gateG), gold = GOLD(), iron = mm(0x101113, .4, .6), stoneC = mm(0x5a5d62, .9), stoneD = mm(0x3c3f44, .9), W = GATE_HALF - .05, px = GATE_HALF + .6;
+    bx(2 * GATE_HALF + 1.4, .1, 2.4, stoneD, 0, .05, GATE_Z);
+    for (const s of [-1, 1]) {
+      const x = s * px;
+      bx(1.7, .5, 1.8, stoneD, x, .25, GATE_Z); bx(1.2, 4.4, 1.35, stoneC, x, 2.7, GATE_Z);
+      for (const zf of [-1, 1]) { B.box(.7, 2.6, .05, stoneD, x, 2.6, GATE_Z + zf * .69); B.box(.8, .06, .07, gold, x, 3.95, GATE_Z + zf * .7); B.box(.8, .06, .07, gold, x, 1.25, GATE_Z + zf * .7); }
+      bx(1.5, .3, 1.65, stoneD, x, 5.0, GATE_Z); bx(1.2, .2, 1.35, gold, x, 5.25, GATE_Z);
+      mesh(new THREE.SphereGeometry(.42, 16, 12), gold, x, 5.78, GATE_Z); B.cone(.07, .5, gold, x, 6.3, GATE_Z, 6);
+    }
+    bx(2 * GATE_HALF + .2, .16, .3, iron, 0, 4.3, GATE_Z);                                  // عارضة حديد علوية
+    for (let k = 0; k <= 12; k++) { const x = -GATE_HALF + k * GATE_HALF / 6; B.cone(.06, .3, gold, x, 4.53, GATE_Z, 5); if (k % 2 === 0) B.tor(.28, .025, iron, x + GATE_HALF / 12 * 0, 4.0, GATE_Z, Math.PI, 0, 0, 0); }
+    B.cyl(.45, .45, .08, gold, 0, 4.85, GATE_Z, 24, Math.PI / 2); B.tor(.5, .04, gold, 0, 4.85, GATE_Z); star(.5, iron, 0, 4.85, GATE_Z + .06);
+    for (let i = 0; i < 2; i++) {
+      const s = i ? 1 : -1, L = leafX[i], X = (u: number) => -s * u, BL = mkBatch(L);
+      for (const y of [.3, 1.0, 2.7, 3.45]) BL.box(W, y === .3 || y === 3.45 ? .22 : .12, .18, iron, X(W / 2), y, 0);
+      for (const u of [.07, W - .07]) BL.box(.14, 3.6, .2, iron, X(u), 1.8, 0);
+      for (let k = 1; k <= 11; k++) { const u = W * k / 12; BL.box(.05, 3.3, .09, iron, X(u), 1.85, 0); BL.cone(.07, .34, iron, X(u), 3.77, 0, 4); BL.sph(.045, gold, X(u), 3.58, 0); }
+      for (let k = 0; k < 4; k++) { const cx = X(W * (k + .5) / 4); BL.tor(.3, .03, iron, cx, 1.85, 0); BL.tor(.15, .025, gold, cx, 1.85, .01); BL.sph(.05, gold, cx, 1.85, .03); }
+      BL.cyl(.25, .25, .06, gold, X(W - .45), 2.15, .1, 20, Math.PI / 2); BL.tor(.15, .03, gold, X(W - .3), 1.3, .12);
       BL.flush();
     }
     B.flush();
