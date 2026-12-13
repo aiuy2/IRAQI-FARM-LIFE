@@ -155,7 +155,7 @@ function leafTextures() {
   mx.restore();
   mx.strokeStyle = 'rgba(0,0,0,0.22)'; mx.lineWidth = 3; shape(mx, 1); mx.stroke();   // حافة أغمق
   const map = new THREE.CanvasTexture(mc), alpha = new THREE.CanvasTexture(ac);
-  map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 2;
+  map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 1;
   return (_leafTex = { map, alpha });
 }
 
@@ -459,7 +459,7 @@ function makeGeometry(def: CropDef): Record<string, THREE.BufferGeometry> {
         return mix(dark, light, 0.45 + h * 0.3 + (n - 0.5) * 0.25);
       }, true);
       // أوراق كثيفة تبرز خارج الكتلة (حافة ممزقة مثل الشجر الحقيقي)
-      const nl = Math.round(S.leafN * (S.leafLen < 0.3 ? 0.8 : 1) * (sb === 0 ? 1 : 0.6));
+      const nl = Math.round(S.leafN * (S.leafLen < 0.3 ? 0.55 : 0.85) * (sb === 0 ? 1 : 0.6));
       acc.soft = { c: center.clone(), k: 0.6 };
       for (let i = 0; i < nl; i++) {
         const n = rUnit(); n.y = n.y * 0.7 + S.leafUp; n.normalize();
@@ -467,7 +467,7 @@ function makeGeometry(def: CropDef): Record<string, THREE.BufferGeometry> {
         const ao = 0.74 + 0.4 * smooth(-0.7, 0.8, n.y), yel = rnd() < 0.12 ? C(0xb7b84a) : null;   // الأوراق السفلية أغمق، وقليل منها مصفرّ
         let c0 = mix(mul(base0, 0.6), mul(base0, 1.35), rnd()); if (yel) c0 = mix(c0, yel, 0.45); c0 = mul(c0, ao);
         const c1 = mul(mix(c0, C(0xd8f5a0), 0.18), 1.22);
-        acc.add(LEAF, place(sur(n, 0.9 + rnd() * 0.4), dir, 0.8 + rnd() * 0.6, rnd() * TAU), (_x, y) => mix(c0, c1, y / S.leafLen), false, true);
+        acc.add(LEAF, place(sur(n, 0.9 + rnd() * 0.4), dir, (0.8 + rnd() * 0.6) * (S.leafLen < 0.3 ? 1.3 : 1.1), rnd() * TAU), (_x, y) => mix(c0, c1, y / S.leafLen), false, true);
       }
       acc.soft = null;
       if (isCit && sb === 0) for (let q = 0; q < 2; q++) {
@@ -592,7 +592,7 @@ export function addTranslucency(sh: any, k: number) {
   sh.fragmentShader = sh.fragmentShader
     .replace('#include <common>', '#include <common>\nuniform float uSss;')
     .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-    float sssF = pow(1.0 - abs(dot(normalize(vViewPosition), normalize(normal))), 2.2);
+    float sssD = 1.0 - abs(dot(normalize(vViewPosition), normal)); float sssF = sssD * sssD;
     totalEmissiveRadiance += diffuseColor.rgb * uSss * (${(k * 0.3).toFixed(4)} + ${k.toFixed(4)} * sssF);`);
 }
 /** ظل تلامس ناعم تحت الشجرة/النبتة (قرص شعاعي شفاف) — يثبّت النبات بالأرض */

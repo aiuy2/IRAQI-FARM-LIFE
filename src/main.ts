@@ -25,7 +25,18 @@ scene.background = new THREE.Color(0x9cc9df);
 scene.fog = new THREE.Fog(0x9cc9df, 55, 150);
 let outside = false;
 const camera = new THREE.PerspectiveCamera(65, innerWidth / innerHeight, 0.1, 340);
-const renderer = new THREE.WebGLRenderer({ antialias: quality === 'high', powerPreference: 'high-performance' });
+// إذا فشل إنشاء WebGL (ذاكرة الكرت ممتلئة أو تبويب عالق) نعيد المحاولة بإعدادات أخف بدل ما تنهار اللعبة
+const makeRenderer = () => {
+  const tries: THREE.WebGLRendererParameters[] = [
+    { antialias: quality === 'high', powerPreference: 'high-performance' },
+    { antialias: false, powerPreference: 'default' },
+    { antialias: false, powerPreference: 'low-power', precision: 'mediump' }
+  ];
+  let err: unknown;
+  for (const o of tries) { try { return new THREE.WebGLRenderer(o); } catch (e) { err = e; } }
+  throw err;
+};
+const renderer = makeRenderer();
 renderer.setPixelRatio(Math.min(devicePixelRatio, quality === 'high' ? 2 : 1.5));
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = quality !== 'low';
