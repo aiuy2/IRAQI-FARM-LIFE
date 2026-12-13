@@ -65,6 +65,7 @@ const state = {
   day: saved.day ?? 1,
   selected: 'tomato' as CropType,
   estate: Object.fromEntries(ESTATE_KINDS.map(k => [k, clampLv(saved.estate?.[k], ESTATE[k].tiers.length - 1)])) as Record<EstateKind, number>,   // تطوير السوق/البوابة/الحائط/الإضاءة
+  estateMax: Object.fromEntries(ESTATE_KINDS.map(k => [k, Math.max(clampLv(saved.estate?.[k], ESTATE[k].tiers.length - 1), clampLv(saved.estateMax?.[k], ESTATE[k].tiers.length - 1))])) as Record<EstateKind, number>,   // أعلى مستوى اشتراه اللاعب (يقدر يرجع لأي مستوى أقل منه)
   flag: (typeof saved.flag === 'string' && saved.flag ? saved.flag : DEFAULT_FLAG) as string,   // العلم المختار
   paverSel: null as string | null,   // آخر رصيف اشتراه اللاعب (زر «قطعة ثانية»)
   inventory: { ...Object.fromEntries(CROP_ORDER.map(t => [t, 0])), ...Object.fromEntries(Object.entries(saved.inventory ?? {}).filter(([k, v]) => CROPS[k] && Number.isFinite(v))) } as Record<CropType, number>
@@ -101,7 +102,7 @@ atm.restore(saved.weather);
 const lamps = new Lamps(scene, quality);
 const applyEstate = (k: EstateKind) => {
   if (k === 'lights') lamps.setLevel(state.estate.lights); else world.setEstate(k, state.estate[k]);
-  if (k === 'gate') { flagPole.setFlag(state.flag); flagPole.setUnlocked(state.estate.gate >= FLAG_UNLOCK_GATE_LEVEL); }
+  if (k === 'gate') { flagPole.setFlag(state.flag); flagPole.setUnlocked(state.estateMax.gate >= FLAG_UNLOCK_GATE_LEVEL); }
 };
 ESTATE_KINDS.forEach(applyEstate);
 atm.scan();
@@ -234,17 +235,23 @@ if (buildEndsAt) upgrade.setBuilding(world.houseLevel + 1);
 const estateShop = (kind: EstateKind) => ({
   money: () => state.money,
   rows: (): ShopRow[] => ESTATE[kind].tiers.map((t, lv) => {
-    const cur = state.estate[kind];
-    return {
-      id: `${kind}:${lv}`, name: `${lv + 1}. ${t.name}`, emoji: ESTATE[kind].icon, bg: ESTATE[kind].bg, price: t.cost, desc: t.desc,
-      status: lv === cur ? 'current' : lv < cur ? 'owned' : lv === cur + 1 ? 'available' : 'locked'
-    } as ShopRow;
+    const cur = state.estate[kind], max = state.estateMax[kind];
+    const base = { id: `${kind}:${lv}`, name: `${lv + 1}. ${t.name}`, emoji: ESTATE[kind].icon, bg: ESTATE[kind].bg, price: t.cost, desc: t.desc };
+    if (lv === cur) return { ...base, status: 'current' } as ShopRow;
+    if (lv <= max) return { ...base, status: 'owned', btn: 'تفعيل' } as ShopRow;   // مملوك: تقدر ترجع له أو تبدّل بأي وقت
+    return { ...base, status: lv === max + 1 ? 'available' : 'locked' } as ShopRow;
   }),
   buy(id: string) {
     const lv = Number(id.split(':')[1]), t = ESTATE[kind].tiers[lv];
-    if (!t || lv !== state.estate[kind] + 1) return message('اشترِ المستويات بالترتيب.');
+    if (!t) return;
+    if (lv <= state.estateMax[kind]) {   // مستوى مملوك: تبديل بدون دفع
+      if (lv === state.estate[kind]) return;
+      state.estate[kind] = lv; applyEstate(kind); save(false); updateHud();
+      return message(`تم تفعيل ${t.name} ✅`);
+    }
+    if (lv !== state.estateMax[kind] + 1) return message('اشترِ المستويات بالترتيب.');
     if (state.money < t.cost) return message(`${t.name} سعره ${fmt(t.cost)} د.ع، رصيدك ما يكفي.`);
-    state.money -= t.cost; state.estate[kind] = lv; applyEstate(kind); save(false); updateHud();
+    state.money -= t.cost; state.estate[kind] = lv; state.estateMax[kind] = lv; applyEstate(kind); save(false); updateHud();
     message(kind === 'gate' && lv === FLAG_UNLOCK_GATE_LEVEL ? `تم شراء ${t.name} ✅ — انفتحت خاصية العلم 🚩 من القائمة ☰` : `تم شراء ${t.name} ✅`);
   }
 });
@@ -363,7 +370,7 @@ function collect(): SaveData {
     crops: farm.serialize(), pavers: pavers.serialize(), inventory: state.inventory, pumpOn: state.pumpOn,
     tankLevel: state.tankLevel, pumpLevel: state.pumpLevel, tankColor: state.tankColor,
     dripOwned: state.dripOwned, dripOn: state.dripOn, weather: atm.serialize(),
-    time: state.time, day: state.day, estate: state.estate, marketName: world.marketName, flag: state.flag
+    time: state.time, day: state.day, estate: state.estate, estateMax: state.estateMax, marketName: world.marketName, flag: state.flag
   };
 }
 function save(manual: boolean) {

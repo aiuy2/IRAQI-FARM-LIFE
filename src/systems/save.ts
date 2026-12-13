@@ -23,6 +23,7 @@ export type SaveData = {
   time?: number;           // 0..1 من اليوم
   day?: number;
   estate?: { market?: number; gate?: number; wall?: number; lights?: number };   // مستويات تطوير المزرعة
+  estateMax?: { market?: number; gate?: number; wall?: number; lights?: number };   // أعلى مستوى مشتراه (للرجوع لمستوى أقل)
   flag?: string;           // العلم المختار: c:IQ دولة · a:اسم علم خاص · u:custom صورة اللاعب
   marketV?: number;        // نسخة مكان السوق (لإعادته للحائط مرة وحدة)
   marketName?: string;     // اسم السوق على اللوحة
