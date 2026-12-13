@@ -321,6 +321,107 @@ export function createWorld(scene: THREE.Scene) {
     leaves.push(leaf);
   }
   scene.add(box(2 * GATE_HALF, 0.02, 19, 0xb9a27a, 0, 0.03, GATE_Z + 9.5));         // امتداد الممر حتى الرصيف
+
+  // ---------- السجادة الحمراء الملكية: من الشارع إلى باب المزرعة ----------
+  {
+    const CW = 3.4, Z0 = 44, Z1 = 64.2, CL = Z1 - Z0, CZ = (Z0 + Z1) / 2;
+    const PX = 150, FR = 36;                                   // بكسل لكل متر + طول الأهداب بالبكسل
+    const cw = Math.round(CW * PX), body = Math.round(CL * PX), ch = body + FR * 2;
+    const cv = document.createElement('canvas'); cv.width = cw; cv.height = ch;
+    const g = cv.getContext('2d')!;
+    const R = (x: number, y: number, w: number, h: number, c: string) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
+    const T = FR;                                              // بداية جسم السجادة
+    R(0, T, cw, body, '#8a0d18');
+    // نسيج الخيوط
+    for (let x = 0; x < cw; x += 3) R(x, T, 1, body, 'rgba(0,0,0,.07)');
+    for (let y = T; y < T + body; y += 3) R(0, y, cw, 1, 'rgba(255,255,255,.02)');
+    // حقل داخلي + شبكة معينات ذهبية خفيفة
+    R(92, T, cw - 184, body, '#9c1321');
+    g.strokeStyle = 'rgba(224,180,70,.22)'; g.lineWidth = 2;
+    for (let y = T - 200; y < T + body + 200; y += 110) {
+      g.beginPath(); g.moveTo(92, y); g.lineTo(cw / 2, y + 110); g.lineTo(cw - 92, y); g.moveTo(92, y + 110); g.lineTo(cw / 2, y); g.lineTo(cw - 92, y + 110); g.stroke();
+    }
+    g.save(); g.beginPath(); g.rect(0, T, cw, body); g.clip();
+    // أطر الحاشية (يمين ويسار)
+    for (const side of [0, 1]) {
+      const X = (x: number, w: number) => side ? cw - x - w : x;
+      R(X(0, 12), T, 12, body, '#d9ae3a'); R(X(12, 6), T, 6, body, '#4a050c');
+      R(X(18, 52), T, 52, body, '#7a0a15'); R(X(70, 6), T, 6, body, '#4a050c');
+      R(X(76, 8), T, 8, body, '#d9ae3a'); R(X(84, 8), T, 8, body, '#4a050c');
+      for (let y = T + 22; y < T + body; y += 44) {                // سلسلة معينات ذهبية
+        const cx = side ? cw - 44 : 44;
+        g.fillStyle = '#e2b84a'; g.beginPath(); g.moveTo(cx, y - 15); g.lineTo(cx + 12, y); g.lineTo(cx, y + 15); g.lineTo(cx - 12, y); g.closePath(); g.fill();
+        g.fillStyle = '#7a0a15'; g.beginPath(); g.arc(cx, y, 4.5, 0, 7); g.fill();
+        g.fillStyle = '#f0d27a'; g.beginPath(); g.arc(cx, y + 22, 3, 0, 7); g.fill();
+      }
+    }
+    // ميداليات مركزية
+    const mx = cw / 2, step = 505, n = Math.floor(body / step);
+    for (let k = 0; k < n; k++) {
+      const my = T + (k + .5) * (body / n);
+      for (let i = 0; i < 16; i++) {                             // بتلات ذهبية حول الميدالية
+        const a = i * Math.PI / 8; g.save(); g.translate(mx, my); g.rotate(a);
+        g.fillStyle = '#d9ae3a'; g.beginPath(); g.ellipse(0, -138, 9, 22, 0, 0, 7); g.fill(); g.restore();
+      }
+      g.fillStyle = '#e2b84a'; g.beginPath(); g.arc(mx, my, 122, 0, 7); g.fill();
+      g.fillStyle = '#5a0710'; g.beginPath(); g.arc(mx, my, 114, 0, 7); g.fill();
+      const rg = g.createRadialGradient(mx, my, 10, mx, my, 104); rg.addColorStop(0, '#e0293b'); rg.addColorStop(1, '#a3121f');
+      g.fillStyle = rg; g.beginPath(); g.arc(mx, my, 104, 0, 7); g.fill();
+      g.fillStyle = '#e2b84a';                                   // نجمة ثمانية
+      g.beginPath(); for (let i = 0; i < 16; i++) { const r = i % 2 ? 40 : 88, a = i * Math.PI / 8 - Math.PI / 2; g.lineTo(mx + Math.cos(a) * r, my + Math.sin(a) * r); } g.closePath(); g.fill();
+      g.fillStyle = '#7a0a15'; g.beginPath(); g.arc(mx, my, 34, 0, 7); g.fill();
+      g.fillStyle = '#f0d27a'; g.beginPath(); g.arc(mx, my, 20, 0, 7); g.fill();
+      g.fillStyle = '#b3121f'; g.beginPath(); g.arc(mx, my, 9, 0, 7); g.fill();
+      // زخرفة بين الميداليات
+      const by = my + body / n / 2;
+      for (const dx of [-60, 0, 60]) {
+        g.fillStyle = '#e2b84a'; g.beginPath(); g.moveTo(mx + dx, by - 26); g.lineTo(mx + dx + 18, by); g.lineTo(mx + dx, by + 26); g.lineTo(mx + dx - 18, by); g.closePath(); g.fill();
+        g.fillStyle = '#7a0a15'; g.beginPath(); g.arc(mx + dx, by, 6, 0, 7); g.fill();
+      }
+    }
+    g.restore();
+    // تظليل الحواف (عمق)
+    const eg = g.createLinearGradient(0, 0, cw, 0);
+    eg.addColorStop(0, 'rgba(0,0,0,.28)'); eg.addColorStop(.12, 'rgba(0,0,0,0)'); eg.addColorStop(.88, 'rgba(0,0,0,0)'); eg.addColorStop(1, 'rgba(0,0,0,.28)');
+    g.fillStyle = eg; g.fillRect(0, T, cw, body);
+    // الأهداب (الأطراف)
+    g.lineCap = 'round'; g.strokeStyle = '#f3e7c6'; g.lineWidth = 4;
+    for (let x = 6; x < cw - 3; x += 9) {
+      g.beginPath(); g.moveTo(x, T + 1); g.quadraticCurveTo(x + 4, T - FR * .5, x + 1, 2); g.stroke();
+      g.beginPath(); g.moveTo(x, T + body - 1); g.quadraticCurveTo(x + 4, T + body + FR * .5, x + 1, ch - 2); g.stroke();
+    }
+    const ctex = new THREE.CanvasTexture(cv); ctex.colorSpace = THREE.SRGBColorSpace; ctex.anisotropy = 8;
+    const top = new THREE.Mesh(new THREE.PlaneGeometry(CW, ch / PX), new THREE.MeshStandardMaterial({
+      map: ctex, roughness: .92, alphaTest: .5, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3
+    }));
+    top.rotation.x = -Math.PI / 2; top.position.set(0, .0915, CZ); scene.add(top);
+    scene.add(box(CW, .05, CL, 0x6e0a14, 0, .065, CZ));          // سمك السجادة
+
+    // أعمدة ذهبية وحبال مخمل أحمر على الجانبين، مع كرات مضيئة
+    const goldM = new THREE.MeshStandardMaterial({ color: 0xd4af37, roughness: .3, metalness: .6, emissive: 0x3a2a05, emissiveIntensity: .3 });
+    const ropeM = new THREE.MeshStandardMaterial({ color: 0xb3121f, roughness: .75, emissive: 0x330305, emissiveIntensity: .4 });
+    const lampM = new THREE.MeshStandardMaterial({ color: 0xffe6a8, roughness: .3, emissive: 0xffb84a, emissiveIntensity: .9 });
+    const gc = document.createElement('canvas'); gc.width = gc.height = 64; const gg = gc.getContext('2d')!;
+    const gr = gg.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,205,110,.9)'); gr.addColorStop(1, 'rgba(255,205,110,0)');
+    gg.fillStyle = gr; gg.fillRect(0, 0, 64, 64);
+    const glowM = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(gc), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: .3 });
+    const PXs = CW / 2 + .55, zs = [46, 50, 54, 58, 62];
+    for (const sx of [-1, 1]) {
+      for (const z of zs) {
+        const x = sx * PXs, y0 = .04;
+        const base = new THREE.Mesh(new THREE.CylinderGeometry(.22, .25, .05, 16), goldM); base.position.set(x, y0 + .025, z); scene.add(base);
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(.04, .05, 1.0, 10), goldM); post.position.set(x, y0 + .55, z); scene.add(post);
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(.07, .02, 6, 12), goldM); ring.rotation.x = Math.PI / 2; ring.position.set(x, y0 + .85, z); scene.add(ring);
+        const ball = new THREE.Mesh(new THREE.SphereGeometry(.1, 14, 10), lampM); ball.position.set(x, y0 + 1.12, z); scene.add(ball);
+        const gl = new THREE.Mesh(new THREE.PlaneGeometry(3, 3), glowM); gl.rotation.x = -Math.PI / 2; gl.position.set(x, .1, z); scene.add(gl);
+      }
+      for (let i = 0; i < zs.length - 1; i++) {                  // حبل مخمل متدلّي
+        const a = zs[i], b = zs[i + 1], x = sx * PXs;
+        const curve = new THREE.CatmullRomCurve3([new THREE.Vector3(x, .9, a), new THREE.Vector3(x, .74, (a + b) / 2), new THREE.Vector3(x, .9, b)]);
+        scene.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 14, .035, 6), ropeM));
+      }
+    }
+  }
   let gateOpen = 0;                                                                  // 0 مغلق .. 1 مفتوح
 
   const clearG = (g: THREE.Object3D) => { for (const c of [...g.children]) { g.remove(c); c.traverse(o => (o as THREE.Mesh).geometry?.dispose()); } };
