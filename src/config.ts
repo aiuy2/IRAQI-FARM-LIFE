@@ -62,10 +62,7 @@ const CITRUS: [string, string, string, number, number][] = [
   ['pomelo', 'البوملي', '🍈', 0xb5d96b, 1.7]
 ];
 // [المعرّف, اسم الصنف بالمتجر, الإيموجي, لون الثمرة, حجم الثمرة] — الفواكه (مرتبة من الأرخص للأغلى)
-const FRUITS: [string, string, string, number, number][] = [
-  ['fig', 'التين', '🫒', 0x6a3f52, 1.05], ['grape', 'العنب', '🍇', 0x3b2a6a, 1.0], ['plum', 'الكوجه', '🍑', 0x7a1f4a, 0.8],
-  ['apricot', 'المشمش', '🍑', 0xf2a03a, 0.9], ['pomegranate', 'الرمان', '🍎', 0xc0301f, 1.15], ['pear', 'العرموط', '🍐', 0xb9c24a, 1.2]
-];
+const FRUITS: [string, string, string, number, number][] = [];   // الفواكه محذوفة من اللعبة (بقيت الحمضيات)
 // [المعرّف, اسم الصنف بالمتجر, لون الوردة]
 const ROSES: [string, string, number][] = [
   ['mini', 'ورد الميني', 0xf06292], ['baladi', 'الورد البلدي', 0xd81b60], ['climbing', 'الورد المتسلق', 0xe57373],

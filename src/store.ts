@@ -44,12 +44,7 @@ const citrus: Item[] = [
   ['الكمكوات', '🍊', '#ffa94d', 'saturate(1.4)']
 ];
 
-// الفواكه: صور مرسومة بالتدرجات (public/store/*.svg) بدل الإيموجي حتى تبين واقعية
-const fruits: Item[] = [
-  ['التين', '🫒', '#6a3f52', '', 'store/fig.svg'], ['العنب', '🍇', '#3b2a6a', '', 'store/grape.svg'],
-  ['الكوجه', '🍑', '#7a1f4a', '', 'store/plum.svg'], ['المشمش', '🍑', '#f2a03a', '', 'store/apricot.svg'],
-  ['الرمان', '🍎', '#c0301f', '', 'store/pomegranate.svg'], ['العرموط', '🍐', '#b9c24a', '', 'store/pear.svg']
-];
+
 
 const veg: Item[] = [
   ['الطماطم', '🍅', '#e74c3c'], ['الخيار', '🥒', '#6fbf4a'], ['الباذنجان', '🍆', '#7d4a9e'],
@@ -113,7 +108,6 @@ const CATEGORIES: Category[] = [
     { title: '🌳 ثالثاً: أشجار ظل وزينة', items: shadeTrees }
   ] },
   { id: 'citrus', icon: '🍊', name: 'الحمضيات', sections: [{ items: citrus }] },
-  { id: 'fruits', icon: '🍇', name: 'الفواكه', sections: [{ items: fruits }] },
   { id: 'veg', icon: '🥬', name: 'الخضروات', sections: [{ items: veg }] },
   { id: 'flowers', icon: '🌹', name: 'الورود والزهور', sections: [
     { title: '🌹 أولاً: الورود', items: roses },
