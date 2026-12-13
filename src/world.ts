@@ -1049,6 +1049,31 @@ export function createWorld(scene: THREE.Scene) {
     g.fillText(t, 160, 38);
     const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; return tex;
   });
+  // ---------- نداء البائعين بالصوت (بدل الفقاعات النصية) ----------
+  const SHOUTS = [
+    'طماطة، خيار، بتيتة، باذنجان، رطب، وكافة الخضروات والفواكه الطازجة!',
+    'يا طماطة يا خيار! بتيتة وباذنجان ورطب، وكافة الخضروات والفواكه الطازجة!',
+    'تعالوا تعالوا! طماطة، خيار، بتيتة، باذنجان، رطب، وكافة الخضروات والفواكه الطازجة!'
+  ];
+  let shouting = false, shoutTimer = 4, shoutIdx = 0, shoutOff = 0;
+  const tts: SpeechSynthesis | null = typeof speechSynthesis !== 'undefined' ? speechSynthesis : null;
+  const pickVoice = () => {
+    const vs = tts ? tts.getVoices().filter(v => v.lang.toLowerCase().startsWith('ar')) : [];
+    return vs.find(v => /ar[-_]iq/i.test(v.lang)) ?? vs.find(v => /ar[-_]sa/i.test(v.lang)) ?? vs[0] ?? null;
+  };
+  /** يصيح البائع بصوت عالي: الصوت يخفّ كلما ابتعد اللاعب عن السوق */
+  const shout = (dist: number) => {
+    if (!tts || document.hidden || tts.speaking) return;
+    try {
+      const u = new SpeechSynthesisUtterance(SHOUTS[shoutIdx++ % SHOUTS.length]);
+      const v = pickVoice(); if (v) u.voice = v;
+      u.lang = v?.lang ?? 'ar-SA'; u.rate = 1.05; u.pitch = 1.15;
+      u.volume = Math.max(.15, Math.min(1, 1 - (dist - 6) / 36));
+      u.onstart = () => { shouting = true; shoutOff = 9; };
+      u.onend = u.onerror = () => { shouting = false; };
+      tts.speak(u);
+    } catch { /* الصوت غير مدعوم */ }
+  };
   type MWorker = {
     g: THREE.Group; up: THREE.Group; head: THREE.Group; shR: THREE.Group; elR: THREE.Group; shL: THREE.Group; elL: THREE.Group;
     held: THREE.Object3D; mouth: THREE.Mesh; lids: THREE.Mesh[]; bubble: THREE.Sprite; ph: number; call: number; blink: number; nextBlink: number;
@@ -1231,10 +1256,15 @@ export function createWorld(scene: THREE.Scene) {
     const ax = anchors.market.x, az = anchors.market.z;
     if (Math.hypot(px - ax, pz - az) > 45) return;   // بعيد: لا نحرّك (توفير للهاتف)
     marketClock += dt;
+    if (shouting && (shoutOff -= dt) <= 0) shouting = false;   // أمان: لا يعلق بوضع النداء
+    if (marketWorkers.length && (shoutTimer -= dt) <= 0) {
+      shoutTimer = 11 + Math.random() * 8;                      // نداء كل 11-19 ثانية
+      shout(Math.hypot(px - ax, pz - az));
+    }
     const T = marketClock, k = Math.min(1, dt * 6), s = Math.sin;
     const to = (o: THREE.Object3D, key: 'x' | 'y' | 'z', v: number, kk = k) => { o.rotation[key] += (v - o.rotation[key]) * kk; };
     for (const w of marketWorkers) {
-      const c = (T + w.ph) % 10, p = T * 3 + w.ph;
+      const c = shouting ? 9 : (T + w.ph) % 10, p = T * 3 + w.ph;
       let rx = 0, rz = 0, re = 0, lx = 0, le = 0, lean = 0, hx = 0, offer = false, calling = false;
       if (c < 4) { rx = -.55 + .15 * s(p); re = -.9 + .3 * s(p + 1); lx = -.5 + .15 * s(p + 2.2); le = -.8 + .25 * s(p + 3); lean = .2; hx = .3; }   // يرتب البضاعة
       else if (c < 7) { rx = -1 + .05 * s(T * 2); rz = .15; re = -.45; lx = -.15; le = -.5; lean = .06; hx = .02; offer = true; }                   // يعرض بضاعة بيده
@@ -1253,7 +1283,7 @@ export function createWorld(scene: THREE.Scene) {
       to(w.g, 'y', yaw * .3, Math.min(1, dt * 3)); to(w.up, 'y', yaw * .2, Math.min(1, dt * 3)); to(w.head, 'y', yaw * .5, Math.min(1, dt * 4));
       const idx = Math.floor((T + w.ph) / 10 + w.call) % CALLS.length;
       (w.bubble.material as THREE.SpriteMaterial).map = callTex[idx];
-      w.bubble.visible = calling && d < 20;
+      w.bubble.visible = false;   // ما نريد فقاعات نص: النداء صار بالصوت
     }
   };
 
