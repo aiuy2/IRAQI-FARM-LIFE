@@ -96,3 +96,6 @@ Start with low polygon counts, capped pixel ratio, instanced repeated trees, bak
 - ثمار وخضروات لامعة بطبقة شمعية (clearcoat).
 - (ظل التلامس أُلغي لتخفيف الحمل على المتصفح)
 - أوراق الأشجار والحمضيات والفواكه صارت كروت بنسيج حقيقي (شكل بيضوي + عرق وسطي + عروق جانبية + حافة ناعمة) بدل المثلثات.
+
+## بناء APK للهاتف
+ارفع المشروع على GitHub، ثم: Actions ← Build Android APK ← Run workflow. بعد ما ينتهي (5–10 دقائق) نزّل الملف من Artifacts (IRAQI-FARM-LIFE-apk) وثبّته على الهاتف.
