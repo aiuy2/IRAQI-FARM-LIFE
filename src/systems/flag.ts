@@ -66,7 +66,9 @@ function readImage(file: File): Promise<string> {
 
 // ---------- السارية ----------
 const POLE_H = 10;
-const FLAG_POS = new THREE.Vector3(-12, 0, 43.4);   // جوّه المزرعة قرب البوابة (الجهة اليسار)
+// قمة كل بوابة (حسب مستواها 0..5): تنصب السارية فوق البوابة نفسها
+const GATE_TOPS: [number, number][] = [[-3.55, 4.95], [-3.55, 6.0], [-3.6, 6.25], [-2.95, 4.4], [0, 7.6], [-9.4, 6.85]];
+const GATE_Z_POLE = 45;
 
 export class FlagPole {
   readonly group = new THREE.Group();
@@ -82,6 +84,7 @@ export class FlagPole {
   private unlocked = false;
   private place: 'gate' | 'house' = 'gate';
   private houseTop: THREE.Vector3 | null = null;
+  private gateLv = 0;
   private id = DEFAULT_FLAG;
   private yaw = 0;
   private t = 0;
@@ -91,7 +94,7 @@ export class FlagPole {
 
   constructor(scene: THREE.Scene) {
     this.loader.setCrossOrigin('anonymous');
-    this.group.position.copy(FLAG_POS); this.group.visible = false;
+    this.group.position.set(GATE_TOPS[0][0], GATE_TOPS[0][1], GATE_Z_POLE); this.group.visible = false;
     this.group.add(this.holder); scene.add(this.group);
   }
 
@@ -106,6 +109,7 @@ export class FlagPole {
   setPlace(p: 'gate' | 'house') { this.place = p; }
   /** سطح البيت (null إذا البيت ما انبنى) — تنصب عليه السارية لما يختار اللاعب «فوق البيت» */
   setHouseTop(v: THREE.Vector3 | null) { this.houseTop = v; }
+  setGateLevel(n: number) { this.gateLv = Math.max(0, Math.min(GATE_TOPS.length - 1, Math.floor(n) || 0)); }
   setFlag(id: string) { this.id = id; if (this.unlocked) this.apply(); }
   customUrl() { return loadCustom(); }
 
@@ -220,7 +224,7 @@ export class FlagPole {
     if (!this.unlocked) return;
     this.t += dt;
     if (this.place === 'house' && this.houseTop) { this.group.position.copy(this.houseTop); this.group.scale.setScalar(.55); }
-    else { this.group.position.copy(FLAG_POS); this.group.scale.setScalar(1); }
+    else { const [gx, gy] = GATE_TOPS[this.gateLv]; this.group.position.set(gx, gy, GATE_Z_POLE); this.group.scale.setScalar(.55); }
     const want = Math.atan2(camX - this.group.position.x, camZ - this.group.position.z);
     let d = want - this.yaw; d = Math.atan2(Math.sin(d), Math.cos(d));
     this.yaw += d * Math.min(1, dt * 2.5);

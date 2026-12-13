@@ -894,7 +894,7 @@ function animate() {
   player.animate(dt, auto ? 1 : moving ? (running ? 1 : power * 0.7) : 0);
 
   world.update(dt, player.position.x, player.position.z, player.sleeping);
-  flagPole.setHouseTop(world.houseTop);
+  flagPole.setHouseTop(world.houseTop); flagPole.setGateLevel(state.estate.gate);
   flagPole.update(dt, camera.position.x, camera.position.z);
   const inHouse = player.sleeping || world.inside(player.position.x, player.position.z);   // النايم داخل البيت دائماً: الطوابق العلوية تختفي ويبقى ظاهر
   const basePitch = inHouse ? Math.max(cameraPitch, 1.05) : cameraPitch;
