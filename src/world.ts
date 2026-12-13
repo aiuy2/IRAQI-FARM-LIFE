@@ -149,33 +149,86 @@ export function createWorld(scene: THREE.Scene) {
   // أرقام عشوائية ثابتة حتى تبقى الأرض نفسها كل مرة
   let seed = 7;
   const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  // خامة أرض مرسومة بالكود: لون أساس + بقع + حصى
-  const soil = (base: string, spots: string[], repeat: number) => {
-    const c = document.createElement('canvas'); c.width = c.height = 256;
+  // ---------- ثيل أخضر واقعي (مثل الثيل الإيطالي) ----------
+  // مربع ثيل متكرر: آلاف الشفرات الدقيقة بدرجات خضرة مختلفة + ظلال عند الجذور
+  const turfMat = (repeat: number) => {
+    const S = 512, c = document.createElement('canvas'); c.width = c.height = S;
     const g = c.getContext('2d')!;
-    g.fillStyle = base; g.fillRect(0, 0, 256, 256);
-    const dot = (color: string, r: number, alpha: number) => {
-      const x = rnd() * 256, y = rnd() * 256;
-      g.fillStyle = color; g.globalAlpha = alpha;
-      for (const ox of [-256, 0, 256]) for (const oy of [-256, 0, 256]) {
-        g.beginPath(); g.arc(x + ox, y + oy, r, 0, Math.PI * 2); g.fill();
-      }
+    g.fillStyle = '#2e6a1b'; g.fillRect(0, 0, S, S);
+    const wrap = (x: number, y: number, m: number, fn: (ox: number, oy: number) => void) => {
+      for (const ox of x < m ? [0, S] : x > S - m ? [-S, 0] : [0])
+        for (const oy of y < m ? [0, S] : y > S - m ? [-S, 0] : [0]) fn(ox, oy);
     };
-    for (let i = 0; i < 90; i++) dot(spots[i % spots.length], 6 + rnd() * 18, 0.22);
-    for (let i = 0; i < 1200; i++) dot(i % 2 ? '#4d3b24' : '#c9b183', 0.6 + rnd() * 1.4, 0.7);
+    // بقع ناعمة بدرجات مختلفة (تكسر التكرار)
+    const patch = ['#3f7d24', '#265c16', '#4f9030', '#356f1f'];
+    for (let i = 0; i < 70; i++) {
+      const x = rnd() * S, y = rnd() * S, r = 25 + rnd() * 55, col = patch[i % patch.length];
+      wrap(x, y, r, (ox, oy) => {
+        const gr = g.createRadialGradient(x + ox, y + oy, 0, x + ox, y + oy, r);
+        gr.addColorStop(0, col + '88'); gr.addColorStop(1, col + '00');
+        g.fillStyle = gr; g.fillRect(x + ox - r, y + oy - r, r * 2, r * 2);
+      });
+    }
+    // شفرات العشب
+    const blades = ['#3b7a20', '#4a8c28', '#5a9e30', '#2a5f17', '#6bae38', '#7db23c', '#97bb45'];
+    const W = [3, 4, 5, 3, 3, 2, 1];   // الأصفر الفاتح قليل
+    const pool: string[] = []; blades.forEach((b, i) => { for (let k = 0; k < W[i]; k++) pool.push(b); });
+    g.lineCap = 'round';
+    for (let i = 0; i < 11000; i++) {
+      const x = rnd() * S, y = rnd() * S, len = 4 + rnd() * 9, lean = (rnd() - .5) * 0.9;
+      const col = pool[Math.floor(rnd() * pool.length)];
+      wrap(x, y, 14, (ox, oy) => {
+        g.beginPath(); g.moveTo(x + ox, y + oy); g.lineTo(x + ox + lean * len, y + oy - len);
+        g.strokeStyle = col; g.globalAlpha = .55 + rnd() * .4; g.lineWidth = .8 + rnd() * 1.1; g.stroke();
+      });
+    }
+    // ظلال داكنة عند جذور الشفرات (عمق)
+    for (let i = 0; i < 1800; i++) {
+      const x = rnd() * S, y = rnd() * S;
+      wrap(x, y, 6, (ox, oy) => {
+        g.beginPath(); g.moveTo(x + ox, y + oy); g.lineTo(x + ox + (rnd() - .5) * 2, y + oy - 2 - rnd() * 3);
+        g.strokeStyle = '#173f0c'; g.globalAlpha = .45; g.lineWidth = 1; g.stroke();
+      });
+    }
+    g.globalAlpha = 1;
     const tex = new THREE.CanvasTexture(c);
     tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(repeat, repeat);
-    tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
-    return new THREE.MeshStandardMaterial({ map: tex, roughness: 1 });
+    tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
+    return new THREE.MeshStandardMaterial({ map: tex, roughness: 1, metalness: 0 });
   };
-  const outer = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), soil('#b8a47a', ['#a58f66', '#c9b68c'], 30));
-  outer.rotation.x = -Math.PI / 2; outer.position.y = -0.12; scene.add(outer);
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(90, 90), soil('#8f7446', ['#6f5330', '#a98d5a', '#66753a'], 8));
-  ground.rotation.x = -Math.PI / 2; ground.position.y = -0.08; scene.add(ground);
+  // طبقة شفافة كبيرة غير متكررة: تدرجات ضوء/ظل + خطوط قصّ العشب (مثل ملاعب الثيل)
+  const turfOverlay = (blotch: [number, number], stripes: number) => {
+    const S = 1024, c = document.createElement('canvas'); c.width = c.height = S;
+    const g = c.getContext('2d')!;
+    for (let i = 0; i < stripes; i++) {
+      g.fillStyle = i % 2 ? 'rgba(190,235,110,.10)' : 'rgba(10,50,10,.09)';
+      g.fillRect(0, i * S / stripes, S, S / stripes + 1);
+    }
+    for (let i = 0; i < 90; i++) {
+      const x = rnd() * S, y = rnd() * S, r = blotch[0] + rnd() * (blotch[1] - blotch[0]);
+      const light = i % 2 === 0, col = light ? '170,215,80' : '12,52,12';
+      const gr = g.createRadialGradient(x, y, 0, x, y, r);
+      gr.addColorStop(0, `rgba(${col},${light ? .16 : .22})`); gr.addColorStop(1, `rgba(${col},0)`);
+      g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2);
+    }
+    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+    return new THREE.MeshStandardMaterial({
+      map: tex, transparent: true, roughness: 1, depthWrite: false,
+      polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2
+    });
+  };
+  const flat = (size: number, mat: THREE.Material, y: number) => {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(size, size), mat);
+    m.rotation.x = -Math.PI / 2; m.position.y = y; scene.add(m); return m;
+  };
+  flat(400, turfMat(130), -0.12);                              // الأرض الخارجية
+  flat(400, turfOverlay([60, 200], 0), -0.115);
+  flat(90, turfMat(40), -0.08);                 // أرض المزرعة
+  flat(90, turfOverlay([35, 120], 18), -0.075);                // خطوط قصّ + تدرج
 
   // خصلات عشب (Instanced حتى ما تثقل الموبايل)
-  const bladeGeo = new THREE.ConeGeometry(0.05, 0.45, 3); bladeGeo.translate(0, 0.2, 0);
-  const TUFTS = 450, BLADES = 4;
+  const bladeGeo = new THREE.ConeGeometry(0.035, 0.5, 3); bladeGeo.translate(0, 0.22, 0);
+  const TUFTS = 1100, BLADES = 5;
   const grass = new THREE.InstancedMesh(bladeGeo, material(0xffffff), TUFTS * BLADES);
   const g = new THREE.Object3D(), tint = new THREE.Color();
   const tufts: [number, number][] = [];
@@ -185,7 +238,7 @@ export function createWorld(scene: THREE.Scene) {
     do { x = rnd() * 86 - 43; z = rnd() * 86 - 43; }
     while (Math.abs(x) < 3 || (x < -13 && z < -29));
     tufts.push([x, z]);
-    tint.set([0x5f7d32, 0x769143, 0x9a9447][i % 3]);
+    tint.set([0x4a8a2a, 0x5da032, 0x78ae3c, 0x3b7a22][i % 4]);
     for (let j = 0; j < BLADES; j++) {
       g.position.set(x + rnd() * 0.3 - 0.15, -0.08, z + rnd() * 0.3 - 0.15);
       g.rotation.set(rnd() * 0.7 - 0.35, rnd() * 3, rnd() * 0.7 - 0.35);
@@ -221,9 +274,8 @@ export function createWorld(scene: THREE.Scene) {
   }
 
   // خطوط الري والممر الترابي
-  for (let z = -35; z <= 35; z += 10) scene.add(box(78, 0.025, 0.12, 0x6e6844, 0, 0.01, z));
   const track = new THREE.Mesh(new THREE.PlaneGeometry(5, 90), material(0xb9a27a));
-  track.rotation.x = -Math.PI / 2; track.position.set(0, 0.015, 0); scene.add(track);
+  track.rotation.x = -Math.PI / 2; track.position.set(0, 0.015, 0); track.visible = false; scene.add(track);   // الممر الترابي مخفي: كله ثيل أخضر
 
   // ---------- البوابة الكبيرة (بنهاية الممر) ----------
   const GATE_Z = 45, GATE_HALF = 3;
