@@ -33,7 +33,7 @@ function buildLamps(): Lamp[] {
   return list;
 }
 
-function radialTex(stops: [number, string][], size = 128) {
+export function radialTex(stops: [number, string][], size = 128) {
   const c = document.createElement('canvas'); c.width = c.height = size;
   const g = c.getContext('2d')!;
   const gr = g.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);

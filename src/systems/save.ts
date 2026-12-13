@@ -24,6 +24,8 @@ export type SaveData = {
   day?: number;
   estate?: { market?: number; gate?: number; wall?: number; lights?: number };   // مستويات تطوير المزرعة
   estateMax?: { market?: number; gate?: number; wall?: number; lights?: number };   // أعلى مستوى مشتراه (للرجوع لمستوى أقل)
+  poles?: { x: number; z: number; r: number; c: number }[];   // أعمدة الإنارة المشتراة (الموقع · الاتجاه · اللون)
+  poleColor?: number;      // آخر لون اختاره اللاعب لعمود جديد
   flag?: string;           // العلم المختار: c:IQ دولة · a:اسم علم خاص · u:custom صورة اللاعب
   marketV?: number;        // نسخة مكان السوق (لإعادته للحائط مرة وحدة)
   marketName?: string;     // اسم السوق على اللوحة

@@ -131,6 +131,7 @@ export interface ShopRow {
   id: string; name: string; emoji: string; bg: string; desc: string; price: number;
   status: 'current' | 'owned' | 'available' | 'locked';
   label?: string;
+  showPrice?: boolean;   // اعرض السعر حتى لو الصف فيه زر (منتج يتكرر شراؤه)
   btn?: string;   // زر فعّال حتى لو مملوك (مثل تشغيل/إيقاف التنقيط)
 }
 export interface TankStyle { color: number | null }
@@ -152,7 +153,7 @@ const TANK_COLORS: [string, number][] = [
   ['أبيض', 0xf2f2f2], ['فضي', 0xb0b7bd], ['رمادي', 0x757575], ['أسود', 0x1c1c1c]
 ];
 export function initStore(onPick: (name: string) => void = () => {}, shop?: WaterShop, getSelected: () => string = () => '', houses?: Pick<WaterShop, 'money' | 'rows' | 'buy'>, pavers?: PaverShop,
-  estate?: Record<string, { icon: string; name: string; shop: Pick<WaterShop, 'money' | 'rows' | 'buy'>; rename?: { get(): string; set(n: string): void }; extra?: { label(): string; run(): void } }>) {
+  estate?: Record<string, { icon: string; name: string; shop: Pick<WaterShop, 'money' | 'rows' | 'buy'>; rename?: { get(): string; set(n: string): void }; extra?: { label(): string; run(): void }; note?: () => string }>) {
   const panel = document.querySelector<HTMLElement>('#store')!;
   const $p = (s: string) => panel.querySelector<HTMLElement>(s)!;
   const home = $p('.store-home'), plantView = $p('.store-plant'), waterView = $p('.store-water'), paintView = $p('.store-paint'), paversView = $p('.store-pavers');
@@ -174,6 +175,7 @@ export function initStore(onPick: (name: string) => void = () => {}, shop?: Wate
     panel.querySelector('.store-paintbtn')!.classList.remove('hidden');
     panel.querySelector('.store-rename')!.classList.add('hidden');
     panel.querySelector('.store-flagbtn')!.classList.add('hidden');
+    panel.querySelector('.store-note')!.classList.add('hidden');
     if (v !== 'plant') override = null;
     home.classList.toggle('hidden', v !== 'home');
     plantView.classList.toggle('hidden', v !== 'plant');
@@ -218,7 +220,7 @@ export function initStore(onPick: (name: string) => void = () => {}, shop?: Wate
       const d = document.createElement('small'); d.textContent = r.desc;
       const pr = document.createElement('small'); pr.className = 'store-price';
       pr.textContent = r.price ? `${fmt(r.price)} د.ع` : 'مجاني';
-      if (r.btn) tx.append(n, d); else tx.append(n, d, pr);   // صف التشغيل/الإيقاف ما يحتاج سعر
+      if (r.btn && !r.showPrice) tx.append(n, d); else tx.append(n, d, pr);   // صف التشغيل/الإيقاف ما يحتاج سعر
       const btn = document.createElement('button');
       btn.className = 'store-buy';
       if (r.status === 'available' || r.btn) {
@@ -298,6 +300,7 @@ export function initStore(onPick: (name: string) => void = () => {}, shop?: Wate
     show('water'); estateKind = kind; fromHouse = true;
     title.textContent = `${e.icon} ${e.name}`;
     $p('.store-paintbtn').classList.add('hidden'); renderWater(e.shop);
+    if (e.note) { const nt = $p('.store-note'); nt.textContent = e.note(); nt.classList.remove('hidden'); }
     if (e.extra) {
       const fb = $p('.store-flagbtn'), x = e.extra; fb.textContent = x.label(); fb.classList.remove('hidden');
       fb.onclick = () => { x.run(); fb.textContent = x.label(); };

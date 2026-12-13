@@ -7,6 +7,7 @@ import { FarmSystems, type Crop } from './systems/farm';
 import { HouseUpgrade } from './systems/houseUpgrade';
 import { Lamps } from './systems/lamps';
 import { FlagPole, openFlagPanel, FLAG_UNLOCK_GATE_LEVEL, DEFAULT_FLAG } from './systems/flag';
+import { Poles, POLE_PRICE, POLE_REFUND, POLE_COLORS, POLE_DEFAULT_COLOR, POLE_LIMIT, type PoleItem, type PoleResult } from './systems/poles';
 import { initStore, type ShopRow, type PaverShop } from './store';
 import { Pavers, PAVERS, PAVER_BY_ID, PAVER_REFUND, paverThumb, PAVER_LIMIT, type PaverItem, type PaverResult } from './systems/pavers';
 import { Atmosphere, QUALITY_NAMES, QUALITY_ORDER, getQuality, setQuality } from './systems/weather';
@@ -42,18 +43,27 @@ const flagPole = new FlagPole(scene);   // سارية العلم (تنفتح م�
 const player = createPlayer(scene);
 const farm = new FarmSystems(scene, world);
 const pavers = new Pavers(scene, world);
-farm.paved = (x, z) => pavers.covers(x, z) || world.onTrack(x, z);   // ممنوع الزراعة على الأرصفة
+const poles = new Poles(scene, world);
+farm.paved = (x, z) => pavers.covers(x, z) || poles.covers(x, z) || world.onTrack(x, z);   // ممنوع الزراعة على الأرصفة
 // وضع التحكم الحر بالأرصفة (وضع جديدة أو نقل قطعة موجودة)
 type PaverEdit = { kind: 'new' | 'move'; t: string; item: PaverItem | null; x: number; z: number; r: number;
   ox: number; oz: number; or: number; ok: boolean; dx: number; dz: number; armDel: boolean };
 let pe: PaverEdit | null = null;
+// وضع تحديد مكان ولون عمود الإنارة (عمود جديد أو تعديل عمود موجود)
+type PoleEdit = { kind: 'new' | 'move'; item: PoleItem; ox: number; oz: number; or: number; oc: number; ok: boolean; dx: number; dz: number; armDel: boolean };
+let ge: PoleEdit | null = null;
 
 // ---------- الحالة والتحميل ----------
 const saved = loadGame();
 const clampLv = (v: unknown, max: number) => Math.max(0, Math.min(max, Math.floor(Number(v)) || 0));
 const tankLv0 = clampLv(saved.tankLevel, TANK_TIERS.length - 1);
+// تطوير الإضاءة القديم (مستويات السطوع) انلغى: نرجع للاعب فلوس اللي اشتراه من المستويات
+const LEGACY_LIGHT_COSTS = [0, 80000, 250000, 600000];
+const legacyLightLv = Math.max(0, Math.min(3, Math.floor(Math.max(Number(saved.estateMax?.lights) || 0, Number(saved.estate?.lights) || 0)) || 0));
+const legacyRefund = LEGACY_LIGHT_COSTS.slice(1, legacyLightLv + 1).reduce((a, b) => a + b, 0);
 const state = {
-  money: saved.money ?? START_MONEY,
+  money: (saved.money ?? START_MONEY) + legacyRefund,
+  poleColor: (Number.isFinite(saved.poleColor) ? saved.poleColor : POLE_DEFAULT_COLOR) as number,
   tankLevel: tankLv0,
   tankColor: (typeof saved.tankColor === 'number' ? saved.tankColor : null) as number | null,
   pumpLevel: clampLv(saved.pumpLevel, PUMP_TIERS.length - 1),
@@ -79,6 +89,7 @@ const upgrade = new HouseUpgrade(scene);
 upgrade.setLevel(world.houseLevel, world.houseGroup);
 farm.restore(saved.crops);
 pavers.restore(saved.pavers);
+poles.restore(saved.poles);
 if (saved.player) player.position.set(saved.player[0], 0, saved.player[2]);
 world.setTankStyle(state.tankColor);
 world.setTankLevel(state.tankLevel);
@@ -101,7 +112,8 @@ const atm = new Atmosphere(scene, camera, renderer, hemi, sun, quality);
 atm.restore(saved.weather);
 const lamps = new Lamps(scene, quality);
 const applyEstate = (k: EstateKind) => {
-  if (k === 'lights') lamps.setLevel(state.estate.lights); else world.setEstate(k, state.estate[k]);
+  if (k === 'lights') return;   // الكهرباء والإنارة صارت متجر منتجات (أعمدة)، ما بيها مستويات
+  world.setEstate(k, state.estate[k]);
   if (k === 'gate') { flagPole.setFlag(state.flag); flagPole.setUnlocked(state.estateMax.gate >= FLAG_UNLOCK_GATE_LEVEL); }
 };
 ESTATE_KINDS.forEach(applyEstate);
@@ -135,7 +147,7 @@ function updateHud() {
   document.querySelectorAll<HTMLButtonElement>('[data-crop]').forEach(b =>
     b.classList.toggle('selected', b.dataset.crop === state.selected));
   $('#seedBtn').textContent = CROPS[state.selected].icon;
-  const free = $('#plantMenu').classList.contains('hidden') && $('#moveBar').classList.contains('hidden') && $('#store').classList.contains('hidden') && !player.sleeping && !pe;
+  const free = $('#plantMenu').classList.contains('hidden') && $('#moveBar').classList.contains('hidden') && $('#store').classList.contains('hidden') && !player.sleeping && !pe && !ge;
   $('#editBtn').classList.toggle('hidden', !(free && farm.nearestCrop(player.position, plantReach())));
   const pd = state.paverSel ? PAVER_BY_ID[state.paverSel] : null;
   $('#paverBar').classList.toggle('hidden', !(pd && free));
@@ -256,6 +268,108 @@ const estateShop = (kind: EstateKind) => ({
   }
 });
 
+
+// ---------- الكهرباء والإنارة: شراء عمود إنارة وتحديد مكانه ولونه ----------
+const POLE_MSG: Record<PoleResult, string> = {
+  ok: '✅ مكان صالح', occupied: '⛔ قريب من عمود ثاني', crop: '⛔ هنا نبتة', bounds: '⛔ خارج حدود الأرض', blocked: '⛔ عائق أو داخل البيت'
+};
+const hex6 = (c: number) => '#' + c.toString(16).padStart(6, '0');
+function poleColorName(c: number) { return POLE_COLORS.find(x => x[1] === c)?.[0] ?? 'لون مخصص'; }
+function poleRefresh() {
+  if (!ge) return;
+  const res = poles.check(ge.item.x, ge.item.z, ge.kind === 'move' ? ge.item : null, (a, b, c, e) => farm.anyIn(a, b, c, e));
+  ge.ok = res === 'ok';
+  poles.showMarker(ge.item.x, ge.item.z, ge.ok);
+  $('#poleInfo').textContent = `💡 عمود إنارة${ge.kind === 'new' ? ` (${fmt(POLE_PRICE)})` : ''} · ${poleColorName(ge.item.c)} · ${POLE_MSG[res]}`;
+  $('#poleOk').textContent = ge.kind === 'new' ? '✓ تثبيت + التالي' : '✓ تثبيت';
+  $('#poleDel').classList.toggle('hidden', ge.kind !== 'move');
+  $('#poleDel').classList.toggle('armed', ge.armDel);
+  $('#poleDel').textContent = ge.armDel ? '⚠️ تأكيد' : '🗑️';
+  document.querySelectorAll<HTMLElement>('#poleColors .pc').forEach(b => b.classList.toggle('on', Number(b.dataset.c) === ge!.item.c));
+  const ci = document.querySelector<HTMLInputElement>('#poleColors input[type=color]'); if (ci) ci.value = hex6(ge.item.c);
+}
+function buildPoleColors() {
+  const box = $('#poleColors'); box.replaceChildren();
+  for (const [name, c] of POLE_COLORS) {
+    const b = document.createElement('button'); b.className = 'pc'; b.dataset.c = String(c); b.title = name; b.setAttribute('aria-label', name);
+    b.style.background = hex6(c);
+    b.addEventListener('click', () => pickPoleColor(c));
+    box.appendChild(b);
+  }
+  const inp = document.createElement('input'); inp.type = 'color'; inp.title = 'لون مخصص (أي لون تريده)'; inp.value = hex6(POLE_DEFAULT_COLOR);
+  inp.addEventListener('input', () => pickPoleColor(parseInt(inp.value.slice(1), 16)));
+  box.prepend(inp);   // اللون المخصص أول شي (يمين) حتى يبين للاعب
+}
+function pickPoleColor(c: number) {
+  if (!ge) return;
+  poles.setColor(ge.item, c); state.poleColor = c; ge.armDel = false; poleRefresh();
+}
+function buyPole() {
+  $('#store').classList.add('hidden');
+  if (state.money < POLE_PRICE) return message(`عمود الإنارة سعره ${fmt(POLE_PRICE)} د.ع، رصيدك ما يكفي.`);
+  const c = poles.cellAhead(player.position, player.facing);
+  startPoleEdit('new', null, Math.max(-POLE_LIMIT, Math.min(POLE_LIMIT, c.x)), Math.max(-POLE_LIMIT, Math.min(POLE_LIMIT, c.z)));
+}
+function startPoleEdit(kind: 'new' | 'move', item: PoleItem | null, x = 0, z = 0) {
+  closePlantMenu(); if (pe) endPaverEdit(true); endPoleEdit(true);
+  const f = snap(player.facing.x, player.facing.z);
+  const it = item ?? poles.beginGhost(x, z, 0, state.poleColor);
+  ge = { kind, item: it, ox: it.x, oz: it.z, or: it.r, oc: it.c, ok: false, dx: f[0], dz: f[1], armDel: false };
+  $('#polePad').classList.remove('hidden'); $('#paverBar').classList.add('hidden'); $('#editBtn').classList.add('hidden');
+  poleRefresh();
+  message(kind === 'new' ? 'حرّك العمود بالأسهم للمكان اللي تريده، اختر لونه، ثم «تثبيت». تگدر تمشي وتدوّر الكاميرا براحتك.' : 'حرّك العمود أو غيّر لونه أو دوّر ذراعه، «تثبيت» للحفظ أو 🗑️ للحذف.');
+}
+function endPoleEdit(restore: boolean) {
+  if (!ge) return;
+  if (ge.kind === 'new') poles.endGhost();
+  else { if (restore) { poles.move(ge.item, ge.ox, ge.oz, ge.or); poles.setColor(ge.item, ge.oc); } poles.hideMarker(); }
+  ge = null; $('#polePad').classList.add('hidden'); updateHud();
+}
+function poleNudge(dir: string) {
+  if (!ge) return;
+  const f = snap(-Math.sin(cameraAngle), -Math.cos(cameraAngle));
+  const rt = snap(Math.cos(cameraAngle), -Math.sin(cameraAngle));
+  const [dx, dz] = dir === 'up' ? f : dir === 'down' ? [-f[0], -f[1]] : dir === 'right' ? rt : [-rt[0], -rt[1]];
+  const nx = ge.item.x + dx, nz = ge.item.z + dz;
+  if (Math.abs(nx) > POLE_LIMIT || Math.abs(nz) > POLE_LIMIT) return message('وصلت حدّ الأرض (الجدار).');
+  poles.move(ge.item, nx, nz, ge.item.r); ge.dx = dx; ge.dz = dz; ge.armDel = false; poleRefresh();
+}
+document.querySelectorAll<HTMLButtonElement>('[data-polepad]').forEach(b => b.addEventListener('click', () => poleNudge(b.dataset.polepad!)));
+$('#poleRot').addEventListener('click', () => { if (ge) { poles.move(ge.item, ge.item.x, ge.item.z, ge.item.r + 1); ge.armDel = false; poleRefresh(); } });
+$('#poleCancel').addEventListener('click', () => endPoleEdit(true));
+$('#poleOk').addEventListener('click', () => {
+  if (!ge) return;
+  if (!ge.ok) return message('المكان غير صالح (أحمر): حرّك العمود لمكان ثاني.');
+  if (ge.kind === 'move') { endPoleEdit(false); save(false); return message('تم تثبيت العمود ✅'); }
+  if (state.money < POLE_PRICE) { endPoleEdit(true); return message(`رصيدك ما يكفي لعمود إنارة (${fmt(POLE_PRICE)} د.ع).`); }
+  const g = ge, c = g.item.c, r = g.item.r;
+  poles.commitGhost(); state.money -= POLE_PRICE; state.poleColor = c; save(false);
+  // العمود التالي: يبعد 4 أمتار باتجاه آخر حركة (حتى تصف الأعمدة بسرعة)، وإذا طلع برا الجدار يبقى بمكانه
+  let nx = g.item.x + g.dx * 4, nz = g.item.z + g.dz * 4;
+  if (Math.abs(nx) > POLE_LIMIT || Math.abs(nz) > POLE_LIMIT) { nx = g.item.x; nz = g.item.z; message('وصلت الجدار، غيّر الاتجاه بالأسهم.'); }
+  else message(`تم تثبيت عمود ✅ (${poles.items.length} أعمدة) — العمود التالي جاهز، أو اضغط «إلغاء» للإنهاء.`);
+  const nxt = poles.beginGhost(nx, nz, r, c);
+  ge = { kind: 'new', item: nxt, ox: nx, oz: nz, or: r, oc: c, ok: false, dx: g.dx, dz: g.dz, armDel: false };
+  poleRefresh(); updateHud();
+});
+$('#poleDel').addEventListener('click', () => {
+  if (!ge || ge.kind !== 'move') return;
+  const back = Math.round(POLE_PRICE * POLE_REFUND);
+  if (!ge.armDel) { ge.armDel = true; poleRefresh(); return message(`اضغط تأكيد للحذف (يرجع لك ${fmt(back)} د.ع).`); }
+  const it = ge.item; poles.hideMarker(); ge = null; $('#polePad').classList.add('hidden');
+  poles.remove(it); state.money += back; save(false); updateHud();
+  message(`تم حذف العمود ورجع لك ${fmt(back)} د.ع.`);
+});
+buildPoleColors();
+const poleShop = {
+  money: () => state.money,
+  rows: (): ShopRow[] => [{
+    id: 'pole', name: 'عمود إنارة', emoji: '💡', bg: '#c9a227', price: POLE_PRICE, status: 'available', btn: 'شراء', showPrice: true,
+    desc: 'عمود بإضاءة تشتغل لحالها بالليل. تختار مكانه ولونه (18 لون + أي لون تريده)، وتقدر تكرر الشراء.'
+  }],
+  buy(id: string) { if (id === 'pole') buyPole(); }
+};
+
 // ---------- الأرصفة: شراء قطعة 1م×1م وتنوضع قدام اللاعب مباشرة ----------
 function buyPaver(id: string) {
   const d = PAVER_BY_ID[id]; if (!d) return;
@@ -283,7 +397,7 @@ function paverRefresh() {
   $('#padDel').textContent = pe.armDel ? '⚠️ تأكيد' : '🗑️';
 }
 function startPaverEdit(kind: 'new' | 'move', t: string, item: PaverItem | null) {
-  closePlantMenu();
+  closePlantMenu(); endPoleEdit(true);
   let x: number, z: number, r = 0;
   const f = snap(player.facing.x, player.facing.z);
   if (item) { x = item.x; z = item.z; r = item.r; }
@@ -355,10 +469,12 @@ const plantStore = initStore(name => {
   updateHud();
 }, waterShop, () => state.selected, houseShop, paverShop,
   Object.fromEntries(ESTATE_KINDS.map(k => [k, {
-    icon: ESTATE[k].icon, name: ESTATE[k].name, shop: estateShop(k),
+    icon: ESTATE[k].icon, name: ESTATE[k].name, shop: k === 'lights' ? poleShop : estateShop(k),
+    note: k === 'lights' ? () => `أعمدتك بالمزرعة: ${poles.items.length}. بعد الشراء تحدد مكان العمود ولونه، وبعدها اضغط على أي عمود بالمزرعة لتغيّر لونه أو تنقله أو تحذفه (يرجع لك نص السعر).` : undefined,
     extra: k === 'gate' ? { label: () => flagPole.isUnlocked ? '🚩 علم المزرعة' : '🔒 🚩 علم المزرعة — يفتح بشراء المستوى 3', run: () => actions.flag() } : undefined,
     rename: k === 'market' ? { get: () => world.marketName, set: (n: string) => { world.setMarketName(n); save(false); message(`تم تغيير اسم السوق إلى «${world.marketName}» ✅`); } } : undefined
-  }])) as Record<EstateKind, { icon: string; name: string; shop: ReturnType<typeof estateShop>; rename?: { get(): string; set(n: string): void }; extra?: { label(): string; run(): void } }>);
+  }])) as Record<EstateKind, { icon: string; name: string; shop: ReturnType<typeof estateShop>; rename?: { get(): string; set(n: string): void }; extra?: { label(): string; run(): void }; note?: () => string }>);
+if (legacyRefund) { save(false); setTimeout(() => message(`انلغى تطوير الإضاءة القديم، ورجعنا لك ${fmt(legacyRefund)} د.ع. صار عندك متجر «الكهرباء والإنارة» لشراء أعمدة إنارة بألوانك 💡`), 800); }
 $('#menuToggle').addEventListener('click', () => $('#side').classList.toggle('hidden'));
 
 // ---------- الحفظ ----------
@@ -367,7 +483,7 @@ function collect(): SaveData {
     money: state.money, waterLitres: Math.round(state.tank),
     player: [player.position.x, player.position.y, player.position.z],
     houseBuilt: world.houseBuilt, houseLevel: world.houseLevel, buildEndsAt, places: world.getPlaces(), marketV: 4,
-    crops: farm.serialize(), pavers: pavers.serialize(), inventory: state.inventory, pumpOn: state.pumpOn,
+    crops: farm.serialize(), pavers: pavers.serialize(), poles: poles.serialize(), poleColor: state.poleColor, inventory: state.inventory, pumpOn: state.pumpOn,
     tankLevel: state.tankLevel, pumpLevel: state.pumpLevel, tankColor: state.tankColor,
     dripOwned: state.dripOwned, dripOn: state.dripOn, weather: atm.serialize(),
     time: state.time, day: state.day, estate: state.estate, estateMax: state.estateMax, marketName: world.marketName, flag: state.flag
@@ -571,12 +687,17 @@ function openPlantMenu(c: Crop) {
 }
 function closePlantMenu() { editing = null; $('#plantMenu').classList.add('hidden'); pmDelete.classList.remove('armed'); }
 function onCanvasTap(cx: number, cy: number) {
-  if (mv || pm || pe || player.sleeping || !$('#store').classList.contains('hidden')) return;
+  if (mv || pm || pe || ge || player.sleeping || !$('#store').classList.contains('hidden')) return;
   const r = canvas.getBoundingClientRect();
   ray.setFromCamera(new THREE.Vector2(((cx - r.left) / r.width) * 2 - 1, -((cy - r.top) / r.height) * 2 + 1), camera);
   const c = farm.pick(ray);
   if (!c) {
     closePlantMenu();
+    const pl = poles.pick(ray);
+    if (pl) {
+      if (Math.hypot(pl.x - player.position.x, pl.z - player.position.z) > 8) return message('قرّب من العمود (أقل من 8 أمتار) حتى تعدّله.');
+      return startPoleEdit('move', pl);
+    }
     const pv = pavers.pick(ray);
     if (!pv) return;
     if (Math.hypot(pv.x - player.position.x, pv.z - player.position.z) > 8) return message('قرّب من القطعة (أقل من 8 أمتار) حتى تحرّكها.');
@@ -818,6 +939,7 @@ function animate() {
   checkBuild();
   upgrade.update(dt, buildEndsAt ? 1 - (buildEndsAt - Date.now()) / (HOUSE_HOURS[world.houseLevel] * 3600000) : 0, inHouse);
   lamps.update(dt, player.position, atm.lampK);
+  poles.update(dt, atm.lampK);
 
   updateMove();
   updatePlantMove();
