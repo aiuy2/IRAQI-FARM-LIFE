@@ -538,7 +538,7 @@ float snN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     this.moon.lookAt(cam);
     this.moonMat.uniforms.uL.value.set(Math.sin(ph), 0, -Math.cos(ph));
     this.moonMat.uniforms.uOpacity.value = moonVis;
-    this.moon.visible = moonVis > 0.01;
+    this.moon.visible = false;   // الليل محذوف
 
     this.starsGroup.position.copy(cam);
     this.stars.rotation.y = (day - 1 + time) * Math.PI * 2;

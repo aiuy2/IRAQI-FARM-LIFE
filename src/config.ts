@@ -267,10 +267,10 @@ export const HOUSE_HOURS = [1, 5, 12, 24, 48, 72, 120, 168, 240, 336];
 export const HOUSE_NAMES = ['أرض فارغة', 'بيت ريفي', 'بيت ريفي + غرفة', 'بيت ريفي + حوش وكرجة', 'بيت بطابق ثاني', 'بيت طابقين + بلكونة',
   'بيت حجر أبيض', 'دار بأعمدة وحديقة', 'قصر ثلاث طوابق', 'قصر بنافورة', 'الفيلا الملكية 👑'];
 
-// ---------- تطوير المزرعة: السوق · بوابة المزرعة · الحائط (+ متجر الكهرباء والإنارة) ----------
+// ---------- تطوير المزرعة: السوق · بوابة المزرعة · الحائط  ----------
 // المستوى 0 = الوضع الأصلي (مجاني)، وكل مستوى يشتريه اللاعب بالترتيب
-export type EstateKind = 'market' | 'gate' | 'wall' | 'lights';
-export const ESTATE_KINDS: EstateKind[] = ['market', 'gate', 'wall', 'lights'];
+export type EstateKind = 'market' | 'gate' | 'wall';
+export const ESTATE_KINDS: EstateKind[] = ['market', 'gate', 'wall'];
 export interface EstateTier { name: string; cost: number; desc: string }
 export const ESTATE: Record<EstateKind, { icon: string; name: string; bg: string; tiers: EstateTier[] }> = {
   market: { icon: '🏪', name: 'تطوير السوق', bg: '#b5651d', tiers: [
@@ -294,8 +294,6 @@ export const ESTATE: Record<EstateKind, { icon: string; name: string; bg: string
     { name: 'جدار طابوق بأعمدة', cost: 300000, desc: 'جدار طابوق أعلى مع أعمدة كل 15 متر' },
     { name: 'جدار حجر أبيض', cost: 700000, desc: 'حجر أبيض وأعمدة بكرات ذهبية' }
   ] },
-  // الكهرباء والإنارة: متجر منتجات (أعمدة إنارة) بدل مستويات السطوع القديمة — يُدار من systems/poles.ts
-  lights: { icon: '💡', name: 'الكهرباء والإنارة', bg: '#c9a227', tiers: [] }
 };
 export const MARKET_BONUS = [0, 0.1, 0.2, 0.35, 0.5];   // زيادة سعر البيع حسب مستوى السوق
 
