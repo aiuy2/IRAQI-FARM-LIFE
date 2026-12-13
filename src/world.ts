@@ -503,10 +503,11 @@ export function createWorld(scene: THREE.Scene) {
   const asphalt = new THREE.Mesh(new THREE.PlaneGeometry(ROAD_LEN, ROAD_W), material(0x3b3e42));
   asphalt.rotation.x = -Math.PI / 2; asphalt.position.set(0, 0.0, ROAD_Z); scene.add(asphalt);
   const walk = (x0: number, x1: number, z: number) => scene.add(box(x1 - x0, 0.18, 1.0, 0xb8b2a4, (x0 + x1) / 2, 0.09, z));
-  const LOT_X0 = 14, LOT_X1 = 46, LOT_Z0 = 47, LOT_Z1 = ROAD_Z - ROAD_W / 2;  // الكراج: بين الجدار والشارع
-  walk(-200, 200, ROAD_Z + ROAD_W / 2 + 0.5);
+  const LOT_X0 = 14, LOT_X1 = 46, LOT_Z1 = ROAD_Z + ROAD_W / 2, LOT_Z0 = LOT_Z1 + 17;  // الكراج: الجهة الثانية من الشارع (جنوب)
+  const sz = ROAD_Z + ROAD_W / 2 + 0.5;
+  walk(-200, 5, sz); walk(46, 200, sz);            // رصيف الجنوب (مفتوح عند مدخل ومخرج الكراج)
   const nz = ROAD_Z - ROAD_W / 2 - 0.5;
-  walk(-200, -GATE_HALF, nz); walk(GATE_HALF, LOT_X0, nz); walk(LOT_X1 + 9, 200, nz);
+  walk(-200, -GATE_HALF, nz); walk(GATE_HALF, 200, nz);
   for (const s of [-1, 1]) {
     const edge = new THREE.Mesh(new THREE.PlaneGeometry(ROAD_LEN, 0.15), material(0xf1efe6));         // خط الحافة
     edge.rotation.x = -Math.PI / 2; edge.position.set(0, 0.012, ROAD_Z + s * (ROAD_W / 2 - 0.4)); scene.add(edge);
@@ -516,6 +517,7 @@ export function createWorld(scene: THREE.Scene) {
   const midY2 = midY.clone(); midY2.position.z = ROAD_Z + 0.12; scene.add(midY2);
   // أعمدة إنارة
   for (let x = -180; x <= 180; x += 30) {
+    if (x > 4 && x < 58) continue;   // لا أعمدة داخل مدخل الكراج
     scene.add(cyl(0.07, 0.09, 5, 0x44484d, x, 2.5, ROAD_Z + ROAD_W / 2 + 0.9, 8));
     scene.add(box(1.4, 0.1, 0.1, 0x44484d, x, 5.0, ROAD_Z + ROAD_W / 2 + 0.3));
     scene.add(box(0.5, 0.12, 0.3, 0xfff1b8, x, 4.93, ROAD_Z + ROAD_W / 2 - 0.3));
@@ -524,21 +526,24 @@ export function createWorld(scene: THREE.Scene) {
   const LANE_OFF = 3.0, WRAP = 190;
   // سيارات: مسار الذهاب (+x) على الجانب الأيمن، والإياب (-x) على الجهة الأخرى
   // ---------- كراج وقوف السيارات (زبائن السوق) ----------
-  const lotW = LOT_X1 - LOT_X0, lotD = LOT_Z1 - LOT_Z0;
+  const lotW = LOT_X1 - LOT_X0, lotD = Math.abs(LOT_Z1 - LOT_Z0);
   const lot = new THREE.Mesh(new THREE.PlaneGeometry(lotW, lotD), material(0x4b4e52));
   lot.rotation.x = -Math.PI / 2; lot.position.set((LOT_X0 + LOT_X1) / 2, 0.005, (LOT_Z0 + LOT_Z1) / 2); scene.add(lot);
-  const BAYS = [41, 34, 27, 20], BAY_Z = 51.2, BAY_W = 7;
+  for (const [ax, az, aw, ad] of [[9, 80, 10, 8], [52, 78.5, 12, 5]]) {   // أرصفة مدخل ومخرج الكراج
+    const ap = new THREE.Mesh(new THREE.PlaneGeometry(aw, ad), material(0x4b4e52)); ap.rotation.x = -Math.PI / 2; ap.position.set(ax, 0.006, az); scene.add(ap);
+  }
+  const BAYS = [19, 26, 33, 40], BAY_Z = 88.8, BAY_W = 7;
   const stripe = (w: number, d: number, x: number, z: number) => {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), material(0xf1efe6));
     m.rotation.x = -Math.PI / 2; m.position.set(x, 0.012, z); scene.add(m);
   };
-  for (let i = 0; i <= BAYS.length; i++) stripe(0.12, 3.6, BAYS[0] + BAY_W / 2 - i * BAY_W, BAY_Z);  // خطوط الفواصل
-  stripe(BAYS.length * BAY_W, 0.12, (BAYS[0] + BAYS[BAYS.length - 1]) / 2, BAY_Z + 1.8);               // حد الصف
-  scene.add(box(lotW, 0.25, 0.3, 0xb8b2a4, (LOT_X0 + LOT_X1) / 2, 0.12, LOT_Z0 + 0.15));             // رصيف تحت الجدار
+  for (let i = 0; i <= BAYS.length; i++) stripe(0.12, 3.6, BAYS[0] - BAY_W / 2 + i * BAY_W, BAY_Z);  // خطوط الفواصل
+  stripe(BAYS.length * BAY_W, 0.12, (BAYS[0] + BAYS[BAYS.length - 1]) / 2, BAY_Z - 1.8);               // حد الصف
+  scene.add(box(lotW, 0.25, 0.3, 0xb8b2a4, (LOT_X0 + LOT_X1) / 2, 0.12, LOT_Z0 - 0.15));             // رصيف تحت الجدار
   // لوحة "كراج السوق"
-  scene.add(cyl(0.07, 0.07, 3.2, 0x44484d, LOT_X1 - 1, 1.6, LOT_Z1 - 1.5, 8));
-  scene.add(box(2.6, 0.9, 0.1, 0x1d4f8a, LOT_X1 - 1, 3.2, LOT_Z1 - 1.5));
-  scene.add(box(1.6, 0.5, 0.12, 0xffffff, LOT_X1 - 1, 3.2, LOT_Z1 - 1.5));
+  scene.add(cyl(0.07, 0.07, 3.2, 0x44484d, LOT_X0 + 4, 1.6, LOT_Z1 + 1.5, 8));
+  scene.add(box(2.6, 0.9, 0.1, 0x1d4f8a, LOT_X0 + 4, 3.2, LOT_Z1 + 1.5));
+  scene.add(box(1.6, 0.5, 0.12, 0xffffff, LOT_X0 + 4, 3.2, LOT_Z1 + 1.5));
 
   const LANE = LANE_OFF;
   // ---------- السيارات والفلكة والبقالة والناس (systems/traffic.ts) ----------
@@ -1144,7 +1149,6 @@ export function createWorld(scene: THREE.Scene) {
     const e = EXT.market, x0 = x + e.minX, x1 = x + e.maxX, z0 = z + e.minZ, z1 = z + e.maxZ;
     if (z0 < 45.5 || z1 > 63) return false;
     if (x1 > -GATE_HALF - 1.6 && x0 < GATE_HALF + 1.6) return false;           // ممر البوابة
-    if (x1 > LOT_X0 - 0.6 && x0 < LOT_X1 + 0.6) return false;                    // كراج السيارات
     return true;
   };
   const setMarket = (lv: number) => {

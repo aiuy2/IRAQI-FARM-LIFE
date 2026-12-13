@@ -49,10 +49,12 @@ const matNew = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: .
 const matOk = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: .42, metalness: .4, clearcoat: .55, clearcoatRoughness: .18, envMap: E, envMapIntensity: .75 });
 const matOld = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .85, metalness: .12, envMap: E, envMapIntensity: .22 });
 const matGlass = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: .04, metalness: .9, clearcoat: 1, clearcoatRoughness: .02, envMap: E, envMapIntensity: 1.3 });
+const matWin = new THREE.MeshPhysicalMaterial({ vertexColors: true, transparent: true, opacity: .3, roughness: .05, metalness: .25, envMap: E, envMapIntensity: 1.2, depthWrite: false });
+const matInt = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .92, metalness: 0 });
 const matChrome = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .16, metalness: 1, envMap: E, envMapIntensity: 1.2 });
 const matRim = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .28, metalness: .95, envMap: E, envMapIntensity: .9 });
 const matTire = new THREE.MeshStandardMaterial({ color: 0x151515, roughness: .95, metalness: 0, side: THREE.DoubleSide });
-const ENV_BASE = new Map<THREE.Material, number>([[matNew, 1.0], [matOk, .75], [matOld, .22], [matGlass, 1.3], [matChrome, 1.2], [matRim, .9]]);
+const ENV_BASE = new Map<THREE.Material, number>([[matNew, 1.0], [matOk, .75], [matOld, .22], [matGlass, 1.3], [matWin, 1.2], [matChrome, 1.2], [matRim, .9]]);
 const matFor = (c: Cond) => c === 'new' ? matNew : c === 'old' ? matOld : matOk;
 const headMat = new THREE.MeshBasicMaterial({ color: 0xfff2c4 });
 
@@ -159,7 +161,7 @@ function buildCar(kind: Kind, cond: Cond): Car {
   const old = cond === 'old';
   const D = DEFS[kind];
   let L: number, W: number, wr: number, bot: number, body: number, glass = old ? 0x3d4a52 : 0x1c2c3a;
-  const P = new Parts(), HL = new Parts(), TL = new Parts(), G = new Parts(), C = new Parts();
+  const P = new Parts(), HL = new Parts(), TL = new Parts(), G = new Parts(), C = new Parts(), GW = new Parts(), I = new Parts();
   let pivot: THREE.Group | null = null, doorX = 0;
   const mk = (p: Parts, mat: THREE.Material) => { if (!p.geos.length) return null; const o = new THREE.Mesh(p.merge(), mat); m.add(o); return o; };
 
@@ -169,13 +171,44 @@ function buildCar(kind: Kind, cond: Cond): Car {
     if (old) body = tint(fade(body, .55), .85);
     const top = D.pts, last = top[top.length - 1], first = top[0];
     const cabY = D.cab.map(q => q[1]), belt = Math.min(...cabY) - .02, roof0 = Math.max(...cabY), TB = .13;
-    P.add(shapeBody(prof([[first[0], bot], ...top, [last[0], bot]], W), L, belt, roof0, TB), body);
-    // زجاج جانبي + عمود B + زجاج أمامي وخلفي
-    const cx = D.cab.reduce((s, p) => s + p[0], 0) / 4, cy = D.cab.reduce((s, p) => s + p[1], 0) / 4;
-    const sh = D.cab.map(([x, y]) => [cx + (x - cx) * .8, cy + (y - cy) * .74] as V2);
-    G.add(shapeBody(prof(sh, W + .03, .16), L, belt, roof0, TB), glass);
-    P.box(.07, (roof0 - belt) * .72, (W + .03) * .935 + .03, 0x101214, cx, cy, 0);
-    slantGlass(G, D.cab[3], D.cab[2], W, glass); slantGlass(G, D.cab[1], D.cab[0], W, glass);
+    const lo: V2[] = [first]; for (const q of [D.cab[0], D.cab[3], last]) if (Math.hypot(q[0] - lo[lo.length - 1][0], q[1] - lo[lo.length - 1][1]) > .12) lo.push(q);
+    P.add(shapeBody(prof([[first[0], bot], ...lo, [last[0], bot]], W), L, belt, roof0, 0), body);   // الجسم السفلي فقط
+    const cw = W * .84, hz = cw / 2, cx = D.cab.reduce((t, q) => t + q[0], 0) / 4, cy = D.cab.reduce((t, q) => t + q[1], 0) / 4;
+    const [c0, c1, c2, c3] = D.cab, hH = roof0 - belt;
+    const seg = (Pt: Parts, a: V2, b: V2, th: number, d: number, col: number, z: number) => {
+      const dx = b[0] - a[0], dy = b[1] - a[1]; Pt.box(Math.hypot(dx, dy), th, d, col, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, z, 0, 0, Math.atan2(dy, dx));
+    };
+    const gp = D.cab.map(q => [cx + (q[0] - cx) * .93, cy + (q[1] - cy) * .9] as V2);
+    for (const sd of [-1, 1]) {
+      const shp = new THREE.Shape(); gp.forEach((q, i) => i ? shp.lineTo(q[0], q[1]) : shp.moveTo(q[0], q[1]));
+      const gg = new THREE.ExtrudeGeometry(shp, { depth: .02, bevelEnabled: false }); gg.translate(0, 0, sd * hz - .01); GW.add(gg, glass);   // زجاج جانبي شفاف
+      seg(P, c3, c2, .075, .07, body, sd * hz); seg(P, c0, c1, .09, .07, body, sd * hz);                    // أعمدة A و C
+      seg(P, c1, c2, .06, .07, body, sd * hz); seg(P, c0, c3, .05, .07, 0x15171a, sd * hz);                 // إطار السقف + العتبة
+    }
+    P.box(.07, hH, cw + .04, 0x101214, cx, cy, 0);                                                          // عمود B
+    seg(P, c1, c2, .05, cw, body, 0);                                                                         // السقف
+    for (const [a1, b1] of [[c3, c2], [c1, c0]] as [V2, V2][]) {                                              // زجاج أمامي وخلفي شفاف
+      const dx = b1[0] - a1[0], dy = b1[1] - a1[1]; GW.box(Math.hypot(dx, dy) * .96, .025, cw - .06, glass, (a1[0] + b1[0]) / 2, (a1[1] + b1[1]) / 2, 0, 0, 0, Math.atan2(dy, dx));
+    }
+    // داخلية: مقاعد، طبلون، مقود، سواق
+    {
+      const ic = pick([0x2b2724, 0x8a7a62, 0x4a4540, 0x6b5a44]), cl = c3[0] - c0[0], fxs = cx + cl * .12, rxs = cx - cl * .28, bw = cw * .38;
+      P.box(cl * .9, .02, cw, 0x1d1c1b, cx, belt + .005, 0);
+      I.box(cl * .9, .06, cw - .06, 0x232120, cx, belt + .02, 0);
+      for (const [sx, row] of [[fxs, 0], [rxs, 1]] as [number, number][]) for (const zz of row ? [0] : [-1, 1]) {
+        const z0 = row ? 0 : zz * cw * .24, wdt = row ? cw * .8 : bw;
+        I.box(.46, .13, wdt, ic, sx, belt + .12, z0); I.box(.09, hH * .6, wdt, ic, sx - .24, belt + hH * .38, z0, 0, 0, -.12);
+        if (!row) I.box(.06, .16, .2, ic, sx - .27, belt + hH * .74, z0, 0, 0, -.12);
+      }
+      I.box(.3, .2, cw - .08, 0x1b1a19, c3[0] - .25, belt + .18, 0);                                          // الطبلون
+      const dz = -cw * .24, sxw = fxs + .45;
+      I.add(new THREE.TorusGeometry(hH * .33, .018, 6, 16), 0x0f0f10, sxw, belt + hH * .55, dz, 0, Math.PI / 2, 0);   // المقود
+      if (kind !== 'tahoe' || rnd() < .6) {
+        const shirt = pick([0xf2f2f2, 0x8fb8d8, 0x333842, 0xb0a48a]), sk = pick(SKIN);
+        I.box(.2, hH * .42, .3, shirt, fxs - .08, belt + hH * .42, dz); I.add(new THREE.SphereGeometry(hH * .13, 10, 8), sk, fxs - .06, belt + hH * .78, dz);
+        if (rnd() < .6) I.add(new THREE.SphereGeometry(hH * .135, 10, 8, 0, Math.PI * 2, 0, Math.PI * .55), pick([0xf5f5f2, 0xf5f5f2, 0xb8362e]), fxs - .07, belt + hH * .82, dz);
+      }
+    }
     const roofY = Math.max(...D.cab.map(p => p[1]));
     if (kind === 'pickup') {
       const bedC = -1.4;
@@ -247,7 +280,7 @@ function buildCar(kind: Kind, cond: Cond): Car {
       dp.box(d.dw, d.belt - y0, .07, dc, -d.dw / 2, (y0 + d.belt) / 2, 0);
       dg.box(d.dw - .14, d.top - d.belt, .075, glass, -d.dw / 2 - .01, (d.belt + d.top) / 2, 0);
       dp.box(.2, .045, .06, 0xcfd3d6, -d.dw + .22, d.belt - .08, -.05);
-      pivot = new THREE.Group(); pivot.position.set(d.hx, 0, -W / 2); pivot.add(new THREE.Mesh(dp.merge(), matFor(cond))); pivot.add(new THREE.Mesh(dg.merge(), matGlass)); m.add(pivot);
+      pivot = new THREE.Group(); pivot.position.set(d.hx, 0, -W / 2); pivot.add(new THREE.Mesh(dp.merge(), matFor(cond))); m.add(pivot);
       doorX = d.hx - d.dw / 2;
     }
   } else if (kind === 'coaster') {
@@ -266,7 +299,7 @@ function buildCar(kind: Kind, cond: Cond): Car {
     P.box(.04, 1.8, W - .2, tint(body, .8), -2.92, 1.6, 0);
     for (const s of [-1, 1]) { HL.box(.06, .16, .3, 0xfff2c4, 3.02, .95, s * .7); TL.box(.06, .16, .3, 0xc22222, -2.92, .85, s * .75); }
   }
-  mk(P, matFor(cond)); mk(G, matGlass); mk(C, matChrome); mk(HL, headMat); mk(TL, tail);
+  mk(P, matFor(cond)); mk(I, matInt); mk(G, matGlass); { const gw = mk(GW, matWin); if (gw) gw.renderOrder = 2; } mk(C, matChrome); mk(HL, headMat); mk(TL, tail);
   // لوحات الأرقام
   const pg = new THREE.PlaneGeometry(.52, .13), pf = new THREE.Mesh(pg, new THREE.MeshStandardMaterial({ map: plateTex(), roughness: .5 })), pr = new THREE.Mesh(pg, new THREE.MeshStandardMaterial({ map: plateTex(), roughness: .5 }));
   pf.position.set(L / 2 + .045, bot + .17, 0); pf.rotation.y = Math.PI / 2; pr.position.set(-L / 2 - .045, bot + .3, 0); pr.rotation.y = -Math.PI / 2; m.add(pf, pr);
@@ -306,6 +339,18 @@ type PKind = 'thobe' | 'shirt' | 'abaya';
 interface Person { g: THREE.Group; kind: PKind; arms: THREE.Group[]; fores: THREE.Group[]; hands: THREE.Group[]; legs: THREE.Group[]; knees: THREE.Group[]; torso: THREE.Group; head: THREE.Group; ph: number; busy: boolean; bl: number; idle: number; skirt: THREE.Object3D | null }
 const SKIN = [0xe0b48a, 0xc99a6e, 0xb8855a, 0xd8a67c, 0xa97550];
 const HAIR = [0x16110d, 0x1d1510, 0x2a1d14, 0x0e0b09, 0x3a2a1c];
+let _fab: THREE.Texture | null = null; const fabMats = new Map<string, THREE.MeshStandardMaterial>();
+const fab = (c: number, rough: number) => {
+  if (!_fab) {
+    const cv = document.createElement('canvas'); cv.width = cv.height = 64; const g = cv.getContext('2d')!; g.fillStyle = '#808080'; g.fillRect(0, 0, 64, 64);
+    for (let i = 0; i < 64; i += 2) { g.fillStyle = `rgba(${i % 4 ? 60 : 200},${i % 4 ? 60 : 200},${i % 4 ? 60 : 200},.35)`; g.fillRect(i, 0, 1, 64); g.fillRect(0, i, 64, 1); }
+    for (let i = 0; i < 500; i++) { g.fillStyle = `rgba(${rnd() < .5 ? 0 : 255},${rnd() < .5 ? 0 : 255},0,.08)`; g.fillRect(rnd() * 64, rnd() * 64, 2, 2); }
+    _fab = new THREE.CanvasTexture(cv); _fab.wrapS = _fab.wrapT = THREE.RepeatWrapping; _fab.repeat.set(5, 6);
+  }
+  const k = c + '_' + rough; let m = fabMats.get(k);
+  if (!m) { m = new THREE.MeshStandardMaterial({ color: c, roughness: rough, bumpMap: _fab, bumpScale: 1.4 }); fabMats.set(k, m); }
+  return m;
+};
 /** وجه مرسوم على القماشة: عيون بقزحية وجفون، حواجب، ظلال أنف، شفايف، وخشونة ذقن للرجال */
 function faceTex(skin: number, hair: number, female: boolean, stubble: boolean): THREE.Texture {
   const W = 768, H = 384, c = document.createElement('canvas'); c.width = W; c.height = H;
@@ -355,7 +400,7 @@ function folds(geo: THREE.BufferGeometry, amp: number, freq: number) {
 /** شخص واقعي: رأس بوجه (عيون/حواجب/أنف/أذن/فم)، رقبة، أكتاف، أذرع بمرفق ويد، أرجل بركبة وحذاء */
 function makePerson(kind: PKind): Person {
   const g = new THREE.Group(), skin = pick(SKIN), hair = pick(HAIR);
-  const M = (par: THREE.Object3D, geo: THREE.BufferGeometry, c: number, x = 0, y = 0, z = 0, rough = .85) => { const o = new THREE.Mesh(geo, std(c, rough)); o.position.set(x, y, z); par.add(o); return o; };
+  const M = (par: THREE.Object3D, geo: THREE.BufferGeometry, c: number, x = 0, y = 0, z = 0, rough = .85) => { const o = new THREE.Mesh(geo, (c === body || (kind === 'shirt' && c === trouser)) && rough > .7 ? fab(c, rough) : std(c, rough)); o.position.set(x, y, z); par.add(o); return o; };
   const sph = (r: number) => new THREE.SphereGeometry(r, 16, 12);
   const cap = (r: number, l: number) => new THREE.CapsuleGeometry(r, l, 4, 10);
   const torso = new THREE.Group(); g.add(torso);
@@ -501,7 +546,8 @@ interface Parker { car: Car | null; agent: Agent | null; phase: 'idle' | 'in' | 
 
 export function createTraffic(o: TrafficOpts) {
   const { scene, ROAD_Z, ROAD_W, WRAP, LANE, LOT_X0, LOT_X1, LOT_Z1, BAYS, BAY_Z, GATE_Z, marketFront } = o;
-  const NORTH = ROAD_Z - LANE;
+  const NORTH = ROAD_Z - LANE, SOUTH = ROAD_Z + LANE, CX = (LOT_X0 + LOT_X1) / 2, XC = -4;   // XC = مكان معبر المشاة
+  const mir = ([x, z]: V2): V2 => [2 * CX - x, 2 * ROAD_Z - z];   // الكراج بالجهة المقابلة (انعكاس حول الشارع)
   const blocks: { x0: number; x1: number; z0: number; z1: number; h: number }[] = [];
   const V = (x: number, z: number) => new THREE.Vector3(x, 0, z);
   const mkCurve = (a: V2[]) => { const c = new THREE.CatmullRomCurve3(a.map(([x, z]) => V(x, z)), false, 'centripetal'); c.arcLengthDivisions = 800; return c; };
@@ -512,7 +558,7 @@ export function createTraffic(o: TrafficOpts) {
     return dir > 0 ? [[-WRAP, zl], [0, zl], [WRAP, zl]] : [[WRAP, zl], [130, zl], [82, zl], [-WRAP, zl]];
   };
   const curveE = mkCurve(thru(1)), curveW = mkCurve(thru(-1));
-  const westIn = thru(-1).slice(0, -1);
+  const eastIn: V2[] = [[-WRAP, SOUTH], [-80, SOUTH], [-30, SOUTH]];
 
   const SHOP = { x: 0, z: 0 };   // (محذوفة) التسوق صار من سوق اللاعب نفسه
   // ---------- مجموعة السيارات والناس ----------
@@ -525,6 +571,36 @@ export function createTraffic(o: TrafficOpts) {
   const people: Person[] = []; for (const k of ['thobe', 'thobe', 'thobe', 'thobe', 'shirt', 'shirt', 'shirt', 'shirt', 'abaya', 'abaya'] as PKind[]) { const p = makePerson(k); scene.add(p.g); people.push(p); }
   const takeCar = (needDoor: boolean) => { const f = pool.filter(c => !c.busy && (!needDoor || c.hasDoor)); if (!f.length) return null; const c = pick(f); c.busy = true; return c; };
   const takePerson = () => { const f = people.filter(p => !p.busy); if (!f.length) return null; const p = pick(f); p.busy = true; return p; };
+
+  // ---------- معبر مشاة + إشارة مرور ----------
+  type Ph = 'car' | 'carY' | 'walk' | 'clear';
+  const sig: { ph: Ph; t: number } = { ph: 'car', t: 10 };
+  const DUR: Record<Ph, number> = { car: 16, carY: 2.5, walk: 12, clear: 3 }, NXT: Record<Ph, Ph> = { car: 'carY', carY: 'walk', walk: 'clear', clear: 'car' };
+  const walkOk = () => sig.ph === 'walk' && sig.t > DUR.walk - 4.5;
+  const lampSet: { m: THREE.Mesh; k: 'R' | 'Y' | 'G' | 'PR' | 'PG'; col: number }[] = [];
+  const paint = () => {
+    for (const l of lampSet) {
+      const on = l.k === 'R' ? (sig.ph === 'walk' || sig.ph === 'clear') : l.k === 'Y' ? sig.ph === 'carY' : l.k === 'G' ? sig.ph === 'car' : l.k === 'PG' ? sig.ph === 'walk' : sig.ph !== 'walk';
+      (l.m.material as THREE.MeshBasicMaterial).color.setHex(on ? l.col : tint(l.col, .16));
+    }
+  };
+  {
+    const flat = (w: number, d: number, x: number, z: number) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshBasicMaterial({ color: 0xf1efe6 })); m.rotation.x = -Math.PI / 2; m.position.set(x, .014, z); scene.add(m); };
+    for (let z = ROAD_Z - ROAD_W / 2 + .7; z < ROAD_Z + ROAD_W / 2 - .3; z += .95) flat(3.4, .5, XC, z);   // خطوط العبور (زيبرا)
+    flat(.3, ROAD_W / 2 - .6, XC - 3.2, SOUTH); flat(.3, ROAD_W / 2 - .6, XC + 3.2, NORTH);                 // خطوط التوقف
+    const post = (x: number, z: number, face: number, ped: boolean) => {
+      const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = face; scene.add(g);
+      const pl = new THREE.Mesh(new THREE.CylinderGeometry(.06, .07, 3.4, 8), std(0x3a3d42, .6, .3)); pl.position.y = 1.7; g.add(pl);
+      const hs = new THREE.Mesh(new THREE.BoxGeometry(.3, ped ? .48 : .88, .2), std(0x101214, .7)); hs.position.set(0, 3.2, .12); g.add(hs);
+      const ks: ['R' | 'Y' | 'G' | 'PR' | 'PG', number][] = ped ? [['PR', 0xff2a1a], ['PG', 0x2aff5a]] : [['R', 0xff2a1a], ['Y', 0xffc01a], ['G', 0x2aff5a]];
+      ks.forEach(([k, col], i) => { const m = new THREE.Mesh(new THREE.SphereGeometry(.085, 10, 8), new THREE.MeshBasicMaterial({ color: col })); m.position.set(0, 3.2 + (ped ? .12 - i * .24 : .3 - i * .3), .23); g.add(m); lampSet.push({ m, k, col }); });
+    };
+    const zs = ROAD_Z + ROAD_W / 2 + .75, zn = ROAD_Z - ROAD_W / 2 - .75;
+    post(XC - 3.8, zs, -Math.PI / 2, false); post(XC + 3.8, zn, Math.PI / 2, false);   // إشارة السيارات (شرق/غرب)
+    post(XC + 2.3, zn, 0, true); post(XC - 2.3, zs, Math.PI, true);                    // إشارة المشاة على الجهتين
+    paint();
+  }
+  const stepSig = (dt: number) => { sig.t -= dt; if (sig.t <= 0) { sig.ph = NXT[sig.ph]; sig.t = DUR[sig.ph]; paint(); } };
 
   const agents: Agent[] = []; let nid = 1;
   const newAgent = (car: Car, curve: THREE.CatmullRomCurve3, s: number, vmax: number): Agent => {
@@ -551,10 +627,12 @@ export function createTraffic(o: TrafficOpts) {
   for (let i = 0; i < 2; i++) parkers.push({ car: null, agent: null, phase: 'idle', stage: 0, t: 4 + i * 14, bay: 0, occ: [], released: 0, wantDoor: false, innerL: V(0, 0), outL: V(0, 0) });
   const peds = () => { const r: Pers[] = []; for (const pk of parkers) for (const q of pk.occ) if (q.p.g.visible) r.push(q); return r; };
 
-  const entryPts = (bx: number): V2[] => [[62, NORTH], [55, NORTH - .4], [51, NORTH - 2.6], [47.5, 60.8], [bx + 6, 58.0], [bx + 3.0, 54.4], [bx + 1.4, 51.9], [bx - .2, 51.25], [bx - 1.0, 51.2]];
+  const entryPts = (bx: number): V2[] => { const b = 2 * CX - bx; return ([[62, NORTH], [55, NORTH - .4], [51, NORTH - 2.6], [47.5, 60.8], [b + 6, 58.0], [b + 3.0, 54.4], [b + 1.4, 51.9], [b - .2, 51.25], [b - 1.0, 51.2]] as V2[]).map(mir); };
   const exitPts = (bx: number): V2[] => {
-    const raw: V2[] = [[bx - 2.6, 51.6], [bx - 4.6, 53.0], [bx - 5.4, 55.2], [Math.max(bx - 9.5, 16.2), 58.4], [22, 59.0], [16.2, 60.3], [13.2, 62.4], [9.6, 64.9], [4, 66.8], [-4, NORTH], [-WRAP, NORTH]];
-    const out: V2[] = [raw[0]]; for (let i = 1; i < raw.length; i++) if (raw[i][0] <= out[out.length - 1][0] + .3) out.push(raw[i]); return out;
+    const b = 2 * CX - bx;
+    const raw: V2[] = [[b - 2.6, 51.6], [b - 4.6, 53.0], [b - 5.4, 55.2], [Math.max(b - 9.5, 16.2), 58.4], [22, 59.0], [16.2, 60.3], [13.2, 62.4], [9.6, 64.9], [4, 66.8], [-4, NORTH]];
+    const out: V2[] = [raw[0]]; for (let i = 1; i < raw.length; i++) if (raw[i][0] <= out[out.length - 1][0] + .3) out.push(raw[i]);
+    const m = out.map(mir); m.push([WRAP, SOUTH]); return m;
   };
 
   const spawnParker = (pk: Parker, seed: boolean) => {
@@ -564,9 +642,9 @@ export function createTraffic(o: TrafficOpts) {
     const n = 1 + (rnd() < .15 ? 1 : 0), ps: Person[] = [];
     for (let i = 0; i < n; i++) { const p = takePerson(); if (p) ps.push(p); }
     if (!ps.length) { car.busy = false; pk.t = 3; return; }
-    if (!seed && !startClear(WRAP, NORTH)) { car.busy = false; ps.forEach(p => p.busy = false); pk.t = 1.5; return; }
+    if (!seed && !startClear(-WRAP, SOUTH)) { car.busy = false; ps.forEach(p => p.busy = false); pk.t = 1.5; return; }
     pk.bay = pick(free); bayTaken[pk.bay] = true; const bx = BAYS[pk.bay];
-    const cv = mkCurve([...westIn, ...entryPts(bx)]);
+    const cv = mkCurve([...eastIn, ...entryPts(bx)]);
     pk.car = car; car.doorOpen = 0; pk.agent = newAgent(car, cv, seed ? 100 : 0, 9 + rnd() * 3); pk.agent.stopEnd = true;
     pk.phase = 'in'; pk.stage = 0; pk.released = 0; pk.wantDoor = false;
     const dx = car.doorX; pk.innerL.set(dx, 0, -car.W / 2 + .3); pk.outL.set(dx, 0, -car.W / 2 - .55);
@@ -591,7 +669,7 @@ export function createTraffic(o: TrafficOpts) {
     a.curve.getTangentAt(Math.min(1, (a.s + 5) / a.len), T2);
     const ang = Math.abs(Math.atan2(fx * T2.z - fz * T2.x, fx * T2.x + fz * T2.z));
     let vl = Math.max(Math.min(a.vmax, 2.6), a.vmax / (1 + ang * 3.2));
-    if (P.x > LOT_X0 - 3 && P.x < LOT_X1 + 8 && P.z < LOT_Z1 + 1.5) vl = Math.min(vl, 5);
+    if (P.x > LOT_X0 - 8 && P.x < LOT_X1 + 3 && P.z > LOT_Z1 - 1.5) vl = Math.min(vl, 5);
     if (a.stopEnd) vl = Math.min(vl, Math.sqrt(2 * 3 * Math.max(0, a.len - a.s)) + .4);
     for (const b of agents) {
       if (b === a || !b.car.g.visible) continue;
@@ -608,6 +686,10 @@ export function createTraffic(o: TrafficOpts) {
     }
     { const dx = px - P.x, dz = pz - P.z, ahead = dx * fx + dz * fz;   // وتتوقف للاعب
       if (ahead > 0 && ahead < 9 && Math.abs(dx * fz - dz * fx) < 1.7) vl = Math.min(vl, Math.max(0, (ahead - 3.2) * 1.1)); }
+    if (Math.abs(fx) > .6 && Math.abs(P.z - ROAD_Z) < ROAD_W / 2 + .3) {   // إشارة المرور
+      const dx = fx > 0 ? 1 : -1, ah = (XC - dx * 3.2 - P.x) * dx - c.L / 2 - .3;
+      if (ah > -.3 && ah < 40 && (sig.ph === 'walk' || sig.ph === 'clear' || (sig.ph === 'carY' && ah > 7))) vl = Math.min(vl, Math.sqrt(2 * 3 * Math.max(0, ah)));
+    }
     const prev = a.v;
     a.v = a.v > vl ? Math.max(vl, a.v - 9 * dt) : Math.min(vl, a.v + 3.2 * dt);
     a.s += a.v * dt;
@@ -634,7 +716,9 @@ export function createTraffic(o: TrafficOpts) {
     if (q.st === 'toShop' || q.st === 'back') {
       const tgt = q.path[q.i], dx = tgt.x - g.position.x, dz = tgt.z - g.position.z, d = Math.hypot(dx, dz), sp = q.speed * dt;
       q.moving = true;
-      if (d <= sp) { g.position.x = tgt.x; g.position.z = tgt.z; q.i++; if (q.i >= q.path.length) { if (q.st === 'toShop') { q.st = 'buying'; q.t = 2.5 + rnd() * 2.8; q.yaw = Math.PI; } else { q.st = 'enter'; q.t = .35; } } }
+      const zsg = (z: number) => z < ROAD_Z - ROAD_W / 2 + .2 ? -1 : z > ROAD_Z + ROAD_W / 2 - .2 ? 1 : 0, zc = zsg(g.position.z);
+      if (zc !== 0 && zsg(tgt.z) === -zc && !walkOk()) { q.moving = false; q.yaw = Math.atan2(dx, dz); }   // ينتظر الإشارة الخضراء
+      else if (d <= sp) { g.position.x = tgt.x; g.position.z = tgt.z; q.i++; if (q.i >= q.path.length) { if (q.st === 'toShop') { q.st = 'buying'; q.t = 2.5 + rnd() * 2.8; q.yaw = Math.PI; } else { q.st = 'enter'; q.t = .35; } } }
       else { g.position.x += dx / d * sp; g.position.z += dz / d * sp; q.yaw = Math.atan2(dx, dz); }
     } else if (q.st === 'buying') {
       q.moving = false; q.yaw = Math.PI; q.t -= dt;
@@ -653,9 +737,9 @@ export function createTraffic(o: TrafficOpts) {
     if (!car || !pk.agent) return;
     const ag = pk.agent;
     if (pk.phase === 'in') {
-      if (ag.done) { ag.hold = true; ag.v = 0; ag.fx = -1; ag.fz = 0; pk.phase = 'parked'; pk.stage = 0; pk.t = .7; }
+      if (ag.done) { ag.hold = true; ag.v = 0; ag.fx = 1; ag.fz = 0; pk.phase = 'parked'; pk.stage = 0; pk.t = .7; }
     } else if (pk.phase === 'parked') {
-      car.g.rotation.y += wrapPi(Math.PI - car.g.rotation.y) * Math.min(1, dt * 5);
+      car.g.rotation.y += wrapPi(0 - car.g.rotation.y) * Math.min(1, dt * 5);
       car.g.position.z += (BAY_Z - car.g.position.z) * Math.min(1, dt * 3);
       if (pk.stage === 0) { pk.t -= dt; if (pk.t <= 0) { pk.wantDoor = true; pk.stage = 1; pk.t = .3; car.g.updateMatrixWorld(true); } }
       else if (pk.stage === 1) {
@@ -664,9 +748,9 @@ export function createTraffic(o: TrafficOpts) {
           if (pk.t <= 0 && pk.released < pk.occ.length) {
             car.g.updateMatrixWorld(true); const q = pk.occ[pk.released++], inner = car.g.localToWorld(pk.innerL.clone()), out = car.g.localToWorld(pk.outL.clone());
             // الزبون يمشي على الرصيف لين قدام السوق (برّه الحائط) ويشتري من هناك
-            const mf = marketFront(), idx = pk.released - 1, wz = Math.max(mf.z + .5, 54.4) + idx * .4;   // يمشون بعد مقدمة السيارات الواقفة
-            q.stand.set(mf.x + [0, .8, -.8][idx], 0, mf.z);
-            q.path = [inner, out, V(out.x + (rnd() - .5) * .4, wz), V(q.stand.x, wz), q.stand.clone()]; q.i = 1; q.speed = 1.5 + rnd() * .3;
+            const mf = marketFront(), idx = pk.released - 1, cxo = XC + .6 + idx * .55, zS = ROAD_Z + ROAD_W / 2 + .6, zN = ROAD_Z - ROAD_W / 2 - .6;
+            q.stand.set(mf.x + [0, .8, -.8][idx], 0, mf.z);   // الزبون يمشي للمعبر، ينتظر الإشارة، يعبر ويشتري من السوق
+            q.path = [inner, out, V(out.x, 79.4 - idx * .5), V(10, 78.0 - idx * .4), V(cxo, zS), V(cxo, zN), V(q.stand.x, zN - .8 - idx * .4), q.stand.clone()]; q.i = 1; q.speed = 1.5 + rnd() * .3;
             q.p.g.position.copy(inner); q.yaw = Math.atan2(out.x - inner.x, out.z - inner.z); q.p.g.rotation.y = q.yaw; q.p.g.visible = true; q.st = 'toShop'; pk.t = 1.0;
           }
           if (pk.released >= pk.occ.length) { pk.stage = 2; pk.t = 1.2; }
@@ -697,7 +781,7 @@ export function createTraffic(o: TrafficOpts) {
   return {
     blocks, get gatePed() { return out.gatePed; },
     update(dt: number, px: number, pz: number) {
-      dt = Math.min(dt, .05);
+      dt = Math.min(dt, .05); stepSig(dt);
       // الانعكاسات تخفت بالليل (حسب سطوع سماء المشهد)
       const bg = scene.background as THREE.Color | null;
       if (bg && (bg as THREE.Color).isColor) { const lum = (bg.r + bg.g + bg.b) / 3, f = Math.max(.07, Math.min(1, (lum - .02) / .4)); for (const [mt, b0] of ENV_BASE) (mt as THREE.MeshStandardMaterial).envMapIntensity = b0 * f; }
