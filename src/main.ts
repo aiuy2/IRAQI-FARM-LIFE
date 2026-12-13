@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import './style.css';
 import { createWorld, PUMP_POS, MARKET_POS, HOUSE_POS, type PlaceKind } from './world';
-import { createPlayer } from './player';
+import { createPlayer, PLAYER_HEIGHT } from './player';
 import { loadGame, saveGame, type SaveData } from './systems/save';
 import { FarmSystems, type Crop } from './systems/farm';
 import { setFoliageLight } from './systems/trees';
@@ -801,7 +801,7 @@ function animate() {
   // الكاميرا ما تلطش بالحيطان: نفحص خط النظر من اللاعب للكاميرا. إذا الجدار/السقف
   // بالطريق نرفع الكاميرا للأعلى (تطلع فوق الجدار) أو نقرّبها من اللاعب،
   // وبكل الأحوال اللاعب يبقى ظاهر.
-  const tgtY = player.position.y + 1.2;
+  const tgtY = player.position.y + PLAYER_HEIGHT * 0.62;
   const clearDist = (pt: number) => {
     const hxv = Math.sin(cameraAngle) * Math.cos(pt), hzv = Math.cos(cameraAngle) * Math.cos(pt), vy = Math.sin(pt);
     for (let t = 0.5; t <= Rwant; t += 0.2)
@@ -829,7 +829,7 @@ function animate() {
     player.position.x + Math.sin(cameraAngle) * Math.cos(pitch) * R,
     tgtY + Math.sin(pitch) * R,
     player.position.z + Math.cos(cameraAngle) * Math.cos(pitch) * R);
-  camera.lookAt(player.position.x, 1.2, player.position.z);
+  camera.lookAt(player.position.x, PLAYER_HEIGHT * 0.62, player.position.z);
   camera.updateMatrixWorld(); world.tvPlace(camera);   // قائمة التلفزيون فوق التلفزيون
 
   // الوقت والإضاءة
