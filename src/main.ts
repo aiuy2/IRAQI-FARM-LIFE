@@ -670,6 +670,7 @@ document.querySelectorAll<HTMLButtonElement>('[data-move]').forEach(b => b.addEv
   $('#moveMenu').classList.add('hidden'); $('#moveBar').classList.remove('hidden');
   message(`انقل ${MOVE_NAMES[kind]}: امشِ ودوّر الكاميرا، المربع الأخضر = مكان صالح، الأحمر = غير صالح.`);
 }));
+$('#moveMenuCancel').addEventListener('click', () => { $('#moveMenu').classList.add('hidden'); message('تم إلغاء النقل.', 2000); });
 function endMove() { world.endMove(); mv = null; $('#moveBar').classList.add('hidden'); }
 $('#moveOk').addEventListener('click', () => {
   if (pm) {
