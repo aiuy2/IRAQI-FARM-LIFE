@@ -479,7 +479,7 @@ function fallbackGeometry(def: CropDef): THREE.BufferGeometry {
 // ---------------------------------------------------------------------------
 const windTime = { value: 0 };
 /** مادة بألوان رؤوس + ريح بالشيدر: الأغصان العالية تنحني، والأوراق ترفرف بطور مختلف لكل ورقة */
-function windMat(key: string, o: { bend: number; flutter: number; start: number; rough: number }) {
+export function windMat(key: string, o: { bend: number; flutter: number; start: number; rough: number }) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: o.rough, metalness: 0, side: THREE.DoubleSide });
   const f = (v: number) => v.toFixed(5);
   m.onBeforeCompile = sh => {

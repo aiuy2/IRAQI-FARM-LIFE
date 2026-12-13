@@ -4,6 +4,7 @@ import { TANK_POS, type World } from '../world';
 import type { CropSave } from './save';
 import { buildBloomPlant, setWindTime } from './flowers';
 import { buildTree, buildCitrus, setTreeWindTime } from './trees';
+import { buildPalm, buildVeg } from './crops';
 
 const PALM_SPACING = 4;   // المسافة بين نخلة ونخلة (متر) — تكفي لسعف النخلة وهي كبيرة
 const PLANT_REACH = 1.6;  // مسافة الزراعة أمام اللاعب
@@ -29,6 +30,7 @@ const mat = {
   drop: new THREE.MeshBasicMaterial({ color: 0x8fd3ff }),
   okMound: M(0x3fae52), badMound: M(0xc23a3a), trunk: M(0x79502d), palmLeaf: M(0x28613a), date: M(0xb5651d), stem: M(0x547b35)
 };
+mat.dry.side = THREE.DoubleSide; mat.leaf.side = THREE.DoubleSide; mat.palmLeaf.side = THREE.DoubleSide;
 const geo = {
   mound: new THREE.CylinderGeometry(0.7, 0.9, 0.18, 10),
   bush: new THREE.SphereGeometry(0.55, 8, 6),
@@ -82,14 +84,21 @@ function buildCrop(type: CropType) {
   };
 
   if (palmType) {
-    const trunk = new THREE.Mesh(geo.trunk, mat.trunk); trunk.position.y = 0.9; body.add(trunk);
-    for (let j = 0; j < 7; j++) {
-      const a = (j / 7) * Math.PI * 2;
-      const f = addLeaf(geo.frond, mat.palmLeaf, Math.cos(a) * 0.5, 1.9, Math.sin(a) * 0.5);
-      f.rotation.set(Math.sin(a) * 1.1, 0, -Math.cos(a) * 1.1); f.scale.set(1.4, 1, 0.4);
+    // نخلة واقعية (systems/crops.ts): جذع بندوب السعف + تاج سعف ريشي + عذوق تمر بلون الصنف
+    try {
+      const pm = buildPalm(def);
+      body.add(pm.trunk); body.add(pm.fronds); fruits.add(pm.dates); leaves.push(pm.fronds);
+    } catch (e) {
+      console.warn('farm: فشل بناء النخلة، نستعمل الشكل البسيط', e);
+      const trunk = new THREE.Mesh(geo.trunk, mat.trunk); trunk.position.y = 0.9; body.add(trunk);
+      for (let j = 0; j < 7; j++) {
+        const a = (j / 7) * Math.PI * 2;
+        const f = addLeaf(geo.frond, mat.palmLeaf, Math.cos(a) * 0.5, 1.9, Math.sin(a) * 0.5);
+        f.rotation.set(Math.sin(a) * 1.1, 0, -Math.cos(a) * 1.1); f.scale.set(1.4, 1, 0.4);
+      }
+      const dm = fruitMat ?? mat.date;
+      addFruit(geo.dates, dm, 0.3, 1.65, 0.1); addFruit(geo.dates, dm, -0.25, 1.6, -0.2); addFruit(geo.dates, dm, 0, 1.55, 0.3);
     }
-    const dm = fruitMat ?? mat.date;
-    addFruit(geo.dates, dm, 0.3, 1.65, 0.1); addFruit(geo.dates, dm, -0.25, 1.6, -0.2); addFruit(geo.dates, dm, 0, 1.55, 0.3);
   } else if (isFruitTreeKind(def.kind)) {
     // شجرة مثمرة واقعية (حمضيات / فواكه) (systems/trees.ts): جذع ملتوي، أغصان متعرجة، أوراق لامعة تتحرك بالريح، وثمار حقيقية معلّقة
     const cm = buildCitrus(def);
@@ -101,12 +110,20 @@ function buildCrop(type: CropType) {
     // ورد وزهور ونباتات عطرية: مجسمات نباتية واقعية (systems/flowers.ts) — مجسم واحد مشترك لكل صنف
     body.add(buildBloomPlant(def));
   } else {
-    const stem = new THREE.Mesh(geo.stem, mat.stem); stem.position.y = 0.4; body.add(stem);
-    addLeaf(geo.bush, mat.leaf, 0, 0.9, 0).scale.set(1, type === 'cucumber' ? 0.6 : 0.9, 1);
-    if (fruitMat && type !== 'tomato' && type !== 'cucumber' && type !== 'eggplant') for (let i = 0; i < 5; i++) { const a = i * 1.3; addFruit(geo.fruit, fruitMat, Math.cos(a) * 0.5, 0.7 + (i % 2) * 0.25, Math.sin(a) * 0.5); }
-    if (type === 'tomato') for (let i = 0; i < 5; i++) { const a = i * 1.3; addFruit(geo.fruit, mat.tomato, Math.cos(a) * 0.5, 0.75 + (i % 2) * 0.25, Math.sin(a) * 0.5); }
-    if (type === 'cucumber') for (let i = 0; i < 4; i++) { const a = i * 1.6; addFruit(geo.cuc, mat.cucumber, Math.cos(a) * 0.5, 0.55, Math.sin(a) * 0.5, 0, Math.PI / 2 * (i % 2)); }
-    if (type === 'eggplant') for (let i = 0; i < 4; i++) { const a = i * 1.6; addFruit(geo.egg, mat.eggplant, Math.cos(a) * 0.45, 0.65, Math.sin(a) * 0.45); }
+    // خضروات: كل نوع له شكله النباتي الحقيقي (systems/crops.ts)، وإذا فشل نرجع للشكل البسيط
+    const vg = buildVeg(def);
+    if (vg) {
+      if (vg.foliage) { body.add(vg.foliage); leaves.push(vg.foliage); }
+      if (vg.prop) body.add(vg.prop);
+      if (vg.fruit) fruits.add(vg.fruit);
+    } else {
+      const stem = new THREE.Mesh(geo.stem, mat.stem); stem.position.y = 0.4; body.add(stem);
+      addLeaf(geo.bush, mat.leaf, 0, 0.9, 0).scale.set(1, type === 'cucumber' ? 0.6 : 0.9, 1);
+      if (fruitMat && type !== 'tomato' && type !== 'cucumber' && type !== 'eggplant') for (let i = 0; i < 5; i++) { const a = i * 1.3; addFruit(geo.fruit, fruitMat, Math.cos(a) * 0.5, 0.7 + (i % 2) * 0.25, Math.sin(a) * 0.5); }
+      if (type === 'tomato') for (let i = 0; i < 5; i++) { const a = i * 1.3; addFruit(geo.fruit, mat.tomato, Math.cos(a) * 0.5, 0.75 + (i % 2) * 0.25, Math.sin(a) * 0.5); }
+      if (type === 'cucumber') for (let i = 0; i < 4; i++) { const a = i * 1.6; addFruit(geo.cuc, mat.cucumber, Math.cos(a) * 0.5, 0.55, Math.sin(a) * 0.5, 0, Math.PI / 2 * (i % 2)); }
+      if (type === 'eggplant') for (let i = 0; i < 4; i++) { const a = i * 1.6; addFruit(geo.egg, mat.eggplant, Math.cos(a) * 0.45, 0.65, Math.sin(a) * 0.45); }
+    }
   }
   body.add(fruits); group.add(body);
   return { group, body, fruits, leaves, pool, drops };
