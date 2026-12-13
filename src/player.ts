@@ -37,8 +37,10 @@ export function createPlayer(scene: THREE.Scene) {
 
   const torso = new THREE.Group(); group.add(torso);
   // دشداشة بقصة جسم: واسعة من الأسفل، خصر، صدر، أكتاف
-  add(torso, lathe([[0.32, 0.38], [0.27, 0.7], [0.23, 1.02], [0.27, 1.32], [0.28, 1.46], [0.17, 1.56], [0.08, 1.6]]),
-    cloth, 0, 0, 0, 1, 1, 0.72);
+  add(torso, lathe([[0.23, 1.02], [0.27, 1.32], [0.28, 1.46], [0.17, 1.56], [0.08, 1.6]]), cloth, 0, 0, 0, 1, 1, 0.72);
+  // ذيل الدشداشة مفصول عند الخصر حتى يتحرك مع المشي
+  const skirt = joint(torso, 0, 1.02);
+  add(skirt, lathe([[0.32, -0.64], [0.27, -0.32], [0.23, 0]]), cloth, 0, 0, 0, 1, 1, 0.72);
   // صدرية مفتوحة من الأمام
   const vestGeo = new THREE.LatheGeometry(
     [[0.25, 0.98], [0.29, 1.32], [0.3, 1.46], [0.18, 1.57]].map(p => new THREE.Vector2(p[0], p[1])),
@@ -76,7 +78,10 @@ export function createPlayer(scene: THREE.Scene) {
     add(shoulder, tube(0.08, 0.065, 0.32), cloth, 0, -0.16);
     const elbow = joint(shoulder, 0, -0.32);
     add(elbow, tube(0.065, 0.055, 0.28), cloth, 0, -0.13);
-    add(elbow, ball(0.055), skin, 0, -0.33, 0, 0.8, 1.35, 1);
+    const hand = joint(elbow, 0, -0.33);
+    add(hand, new THREE.BoxGeometry(0.075, 0.09, 0.032), skin, 0, -0.045);
+    for (let i = 0; i < 4; i++) add(hand, new THREE.CapsuleGeometry(0.0105, 0.06, 3, 6), skin, (i - 1.5) * 0.02, -0.12).rotation.x = 0.2;
+    add(hand, new THREE.CapsuleGeometry(0.012, 0.045, 3, 6), skin, -s * 0.045, -0.055, 0.015).rotation.z = s * 0.6;
     shoulder.rotation.z = s * 0.08;
     return { shoulder, elbow };
   };
@@ -86,7 +91,8 @@ export function createPlayer(scene: THREE.Scene) {
     add(hip, tube(0.095, 0.075, 0.44), pants, 0, -0.22);
     const knee = joint(hip, 0, -0.44);
     add(knee, tube(0.075, 0.055, 0.42), pants, 0, -0.21);
-    add(knee, ball(0.075), leather, 0, -0.43, 0.05, 1, 0.65, 1.7);
+    add(knee, ball(0.07), leather, 0, -0.43, 0.06, 1, 0.55, 1.9);
+    add(knee, new THREE.BoxGeometry(0.13, 0.025, 0.3), dark, 0, -0.465, 0.06);
     return { hip, knee };
   };
   const armL = arm(-1), armR = arm(1), legL = leg(-1), legR = leg(1);
@@ -139,7 +145,7 @@ export function createPlayer(scene: THREE.Scene) {
         legL.knee.rotation.set(0, 0, 0); legR.knee.rotation.set(0, 0, 0);
         armL.shoulder.rotation.set(0, 0, -0.08); armR.shoulder.rotation.set(0, 0, 0.08);
         armL.elbow.rotation.set(0, 0, 0); armR.elbow.rotation.set(0, 0, 0);
-        torso.rotation.x = 0;
+        torso.rotation.set(0, 0, 0); head.rotation.set(0, 0, 0); skirt.rotation.set(0, 0, 0);
       }
     },
     /** الأيدي تمسك المقود: أهداف بإحداثيات العالم (بعد تحديث مكان اللاعب) */
@@ -202,7 +208,11 @@ export function createPlayer(scene: THREE.Scene) {
       legR.knee.rotation.x = Math.max(0, -c) * blend * 0.9;
       armL.shoulder.rotation.x = -s * a; armR.shoulder.rotation.x = s * a;
       armL.elbow.rotation.x = armR.elbow.rotation.x = -0.15 - 0.7 * blend * blend;
-      torso.rotation.x = 0.12 * blend * blend;
+      torso.rotation.x = 0.12 * blend * blend + Math.sin(idle * 1.7) * 0.006 * (1 - blend);
+      torso.rotation.y = s * 0.09 * blend; torso.rotation.z = c * 0.02 * blend + Math.sin(idle * 0.7) * 0.01 * (1 - blend);
+      head.rotation.y = -s * 0.05 * blend + Math.sin(idle * 0.4) * Math.sin(idle * 0.17) * 0.18 * (1 - blend);
+      head.rotation.x = Math.sin(idle * 1.1) * 0.012 - 0.04 * blend * blend;
+      skirt.rotation.x = -Math.abs(s) * 0.06 * blend; skirt.rotation.z = c * 0.04 * blend; skirt.scale.x = 1 + Math.abs(c) * 0.03 * blend;
       torso.position.y = Math.abs(c) * 0.045 * blend + Math.sin(idle * 2) * 0.006;
     }
   };

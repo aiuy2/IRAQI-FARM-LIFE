@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { mergeGeometries, toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 // =====================================================================
 //  نظام السيارات الواقعي: أنواع عراقية، بقالة، ناس تنزل وتتبضع وترجع
@@ -116,6 +116,17 @@ const slantGlass = (P: Parts, a: V2, b: V2, W: number, glass: number) => {
   P.box(len * .86, .04, W - .3, glass, (a[0] + b[0]) / 2 + nx * .025, (a[1] + b[1]) / 2 + ny * .025, 0, 0, 0, ang);
 };
 
+/** ميلان الجوانب فوق الخصر (tumblehome) + تضييق الأنف والذيل + تنعيم الإضاءة بدل الوجوه المسطحة */
+const shapeBody = (g: THREE.BufferGeometry, L: number, belt: number, roof: number, tumble: number) => {
+  const pos = g.attributes.position as THREE.BufferAttribute;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), y = pos.getY(i);
+    const t = Math.max(0, Math.min(1, (y - belt) / Math.max(.1, roof - belt)));
+    const e = Math.pow(Math.min(1, Math.abs(x) / (L / 2)), 3);
+    pos.setZ(i, pos.getZ(i) * (1 - tumble * t - .09 * e));
+  }
+  return toCreasedNormals(g, Math.PI / 3.2);
+};
 // ---------------------------------------------------------------- تعريف الأنواع
 interface Def { L: number; W: number; wr: number; bot: number; pts: V2[]; cab: V2[]; door?: { hx: number; dw: number; belt: number; top: number }; colors: number[] }
 const WHITE = 0xf1f1ee, SILVER = 0xc4c8cc, BLACK = 0x17181b;
@@ -138,12 +149,13 @@ DEFS.taxi = { ...DEFS.sedan!, colors: [0xf2a01d] };
 export interface Car {
   g: THREE.Group; kind: Kind; L: number; W: number; hasDoor: boolean; pivot: THREE.Group | null; doorX: number; doorOpen: number;
   wheels: THREE.Group[]; wr: number; tail: THREE.MeshStandardMaterial; busy: boolean;
+  steer: THREE.Group[]; body: THREE.Group; pr: [number, number]; lean: number;
 }
 
 function buildCar(kind: Kind, cond: Cond): Car {
   const g = new THREE.Group(), m = new THREE.Group(); g.add(m);
   const tail = new THREE.MeshStandardMaterial({ color: 0x7a1010, emissive: 0xff1010, emissiveIntensity: .3, roughness: .5 });
-  const wheels: THREE.Group[] = [];
+  const wheels: THREE.Group[] = [], steer: THREE.Group[] = [];
   const old = cond === 'old';
   const D = DEFS[kind];
   let L: number, W: number, wr: number, bot: number, body: number, glass = old ? 0x3d4a52 : 0x1c2c3a;
@@ -156,12 +168,13 @@ function buildCar(kind: Kind, cond: Cond): Car {
     body = kind === 'taxi' ? 0xf2a01d : pick(D.colors);
     if (old) body = tint(fade(body, .55), .85);
     const top = D.pts, last = top[top.length - 1], first = top[0];
-    P.add(prof([[first[0], bot], ...top, [last[0], bot]], W), body);
+    const cabY = D.cab.map(q => q[1]), belt = Math.min(...cabY) - .02, roof0 = Math.max(...cabY), TB = .13;
+    P.add(shapeBody(prof([[first[0], bot], ...top, [last[0], bot]], W), L, belt, roof0, TB), body);
     // زجاج جانبي + عمود B + زجاج أمامي وخلفي
     const cx = D.cab.reduce((s, p) => s + p[0], 0) / 4, cy = D.cab.reduce((s, p) => s + p[1], 0) / 4;
     const sh = D.cab.map(([x, y]) => [cx + (x - cx) * .8, cy + (y - cy) * .74] as V2);
-    G.add(prof(sh, W + .03, .16), glass);
-    P.box(.07, (Math.max(...D.cab.map(p => p[1])) - Math.min(...D.cab.map(p => p[1]))) * .74, W + .05, body, cx, cy, 0);
+    G.add(shapeBody(prof(sh, W + .03, .16), L, belt, roof0, TB), glass);
+    P.box(.07, (roof0 - belt) * .72, (W + .03) * .935 + .03, 0x101214, cx, cy, 0);
     slantGlass(G, D.cab[3], D.cab[2], W, glass); slantGlass(G, D.cab[1], D.cab[0], W, glass);
     const roofY = Math.max(...D.cab.map(p => p[1]));
     if (kind === 'pickup') {
@@ -188,6 +201,26 @@ function buildCar(kind: Kind, cond: Cond): Car {
     P.box(.16, .2, W - .05, bump, L / 2 - .02, bot + .1, 0); P.box(.16, .2, W - .05, bump, -L / 2 + .02, bot + .1, 0, 0, 0, old ? .12 : 0);
     P.box(.04, .16, .7, 0x1a1b1d, last[0] + .02, last[1] - .2, 0);
     if (D.door) for (const s of [-1, 1]) P.box(.1, .12, .2, tint(body, .8), D.door.hx + .02, D.door.belt + .1, s * (W / 2 + .1));
+    // تفاصيل واقعية: خطوط الأبواب، مقابض خلفية، لوح سفلي، عادم، هوائي، سكة سقف، ضباب
+    {
+      const sz = (x: number) => (W / 2) * (1 - .09 * Math.pow(Math.abs(x) / (L / 2), 3)) + .006, dk = 0x0b0c0d, dd = D.door;
+      if (dd) {
+        const y0 = bot + .1, hh = dd.belt - y0, ym = (y0 + dd.belt) / 2, two = kind !== 'pickup';
+        const xs = [dd.hx, dd.hx - dd.dw].concat(two ? [dd.hx - dd.dw * 1.95] : []);
+        xs.forEach((x, i) => {
+          P.box(.012, hh, .012, dk, x, ym, sz(x));
+          if (i > 0) P.box(.012, hh, .012, dk, x, ym, -sz(x));
+        });
+        P.box(Math.abs(xs[xs.length - 1] - xs[0]), .012, .012, dk, (xs[0] + xs[xs.length - 1]) / 2, dd.belt - .01, sz(dd.hx));
+        if (two) for (const q of [1, -1]) P.box(.18, .035, .035, 0xcfd3d6, dd.hx - dd.dw * 1.45, dd.belt - .08, q * (sz(dd.hx) + .01));
+        P.box(.18, .035, .035, 0xcfd3d6, dd.hx - dd.dw * .6, dd.belt - .08, sz(dd.hx) + .01);
+      }
+      P.box(L * .5, .1, W + .012, 0x1b1c1e, .1, bot + .03, 0);
+      P.add(new THREE.CylinderGeometry(.036, .036, .2, 8), 0x6a6d70, -L / 2 - .06, bot + .04, W * .3, 0, 0, Math.PI / 2);
+      if (!old) P.add(new THREE.CylinderGeometry(.007, .007, .5, 5), 0x111111, -.9, roof0 + .24, W * .32);
+      if (kind === 'suv' || kind === 'tahoe') for (const q of [-1, 1]) P.box(D.cab[2][0] - D.cab[1][0], .035, .045, 0x15161a, (D.cab[1][0] + D.cab[2][0]) / 2, roof0 + .03, q * W * .36);
+      for (const q of [-1, 1]) HL.add(new THREE.CylinderGeometry(.04, .04, .04, 10), 0xffefb0, L / 2 + .01, bot + .12, q * W * .36, 0, 0, Math.PI / 2);
+    }
     // أضواء
     for (const s of [-1, 1]) {
       const dead = old && s === 1 && rnd() < .5;
@@ -241,14 +274,14 @@ function buildCar(kind: Kind, cond: Cond): Car {
   const [tg, rg] = wheelGeos();
   for (const fx of [L * .31, -L * .3]) for (const s of [-1, 1]) {
     const w = new THREE.Group(); w.position.set(fx, wr, s * (W / 2 - .06));
-    const tire = new THREE.Mesh(tg, matTire), rim = new THREE.Mesh(rg, matRim); tire.scale.setScalar(wr); rim.scale.setScalar(wr); w.add(tire, rim); m.add(w); wheels.push(w);
+    const tire = new THREE.Mesh(tg, matTire), rim = new THREE.Mesh(rg, matRim); tire.scale.setScalar(wr); rim.scale.setScalar(wr); w.add(tire, rim); const stg = new THREE.Group(); stg.position.copy(w.position); w.position.set(0, 0, 0); stg.add(w); m.add(stg); wheels.push(w); if (fx > 0) steer.push(stg);
     const ring = new THREE.Mesh(new THREE.RingGeometry(wr * 1.02, wr * 1.26, 28), std(0x0a0a0b, 1)); ring.position.set(fx, wr, s * (W / 2 + .012)); if (s < 0) ring.rotation.y = Math.PI; m.add(ring);
     const lip = new THREE.Mesh(new THREE.TorusGeometry(wr * 1.27, .022, 6, 30), std(body, .4)); lip.position.set(fx, wr, s * (W / 2 + .012)); m.add(lip);
   }
   g.add(blobMesh(L * 1.18, W * 1.3, .38));
   if (old) m.rotation.x = (rnd() < .5 ? -1 : 1) * .03;
   g.visible = false;
-  return { g, kind, L, W, hasDoor: !!pivot, pivot, doorX, doorOpen: 0, wheels, wr, tail, busy: false };
+  return { g, kind, L, W, hasDoor: !!pivot, pivot, doorX, doorOpen: 0, wheels, wr, tail, busy: false, steer, body: m, pr: [0, 0], lean: m.rotation.x };
 }
 let _wt: THREE.BufferGeometry | null = null, _wrm: THREE.BufferGeometry | null = null;
 function wheelGeos(): [THREE.BufferGeometry, THREE.BufferGeometry] {
@@ -270,7 +303,7 @@ function wheelGeos(): [THREE.BufferGeometry, THREE.BufferGeometry] {
 
 // ---------------------------------------------------------------- الناس
 type PKind = 'thobe' | 'shirt' | 'abaya';
-interface Person { g: THREE.Group; kind: PKind; arms: THREE.Group[]; fores: THREE.Group[]; hands: THREE.Group[]; legs: THREE.Group[]; knees: THREE.Group[]; torso: THREE.Group; head: THREE.Group; ph: number; busy: boolean }
+interface Person { g: THREE.Group; kind: PKind; arms: THREE.Group[]; fores: THREE.Group[]; hands: THREE.Group[]; legs: THREE.Group[]; knees: THREE.Group[]; torso: THREE.Group; head: THREE.Group; ph: number; busy: boolean; bl: number; idle: number; skirt: THREE.Object3D | null }
 const SKIN = [0xe0b48a, 0xc99a6e, 0xb8855a, 0xd8a67c, 0xa97550];
 const HAIR = [0x16110d, 0x1d1510, 0x2a1d14, 0x0e0b09, 0x3a2a1c];
 /** وجه مرسوم على القماشة: عيون بقزحية وجفون، حواجب، ظلال أنف، شفايف، وخشونة ذقن للرجال */
@@ -330,6 +363,7 @@ function makePerson(kind: PKind): Person {
   const legs: THREE.Group[] = [], knees: THREE.Group[] = [], arms: THREE.Group[] = [], fores: THREE.Group[] = [], hands: THREE.Group[] = [];
 
   // ----- ألوان حسب النوع -----
+  let skirt: THREE.Object3D | null = null;
   let body: number, longSleeve = true, trouser = 0, shoe = 0x2a1d14, calf = skin;
   if (kind === 'thobe') body = pick([0xf2eee2, 0xf2eee2, 0xe6dfcf, 0xd9cdb4, 0x9a9b9e, 0x6e5b44, 0x3b4a63]);
   else if (kind === 'shirt') { body = pick([0xf2f2f2, 0x8fb8d8, 0xb54a3a, 0x4a7a5a, 0xc9b36a, 0x333842, 0x7a5a8a]); trouser = pick([0x2d3e5c, 0x3a3a3a, 0x6b5a3a, 0x1f2a3a, 0x8a7d62]); shoe = pick([0x222222, 0x222222, 0xe8e8e8, 0x5a3a22]); calf = trouser; longSleeve = rnd() < .4; }
@@ -372,11 +406,11 @@ function makePerson(kind: PKind): Person {
   const sh = M(torso, sph(.2), body, 0, 1.28, 0); sh.scale.set(1.15, .42, .62);                                   // أكتاف
   M(torso, folds(new THREE.CylinderGeometry(.215, .175, .52, 28, 5), kind === 'shirt' ? .012 : .008, 11), body, 0, 1.04, 0).scale.set(1, 1, .62);   // صدر
   if (kind === 'thobe') {
-    M(g, folds(new THREE.CylinderGeometry(.175, .31, .86, 36, 8, true), .035, 9), body, 0, .52, 0).scale.set(1, 1, .8);   // الدشداشة بطيّات
+    skirt = M(g, folds(new THREE.CylinderGeometry(.175, .31, .86, 36, 8, true), .035, 9), body, 0, .52, 0); skirt.scale.set(1, 1, .8);   // الدشداشة بطيّات
     M(torso, new THREE.CylinderGeometry(.056, .062, .04, 12), body, 0, 1.37, 0);                                    // ياقة
     M(torso, new THREE.BoxGeometry(.022, .34, .01), tint(body, .88), 0, 1.1, .128);                                // الأزرار
   } else if (kind === 'abaya') {
-    M(g, folds(new THREE.CylinderGeometry(.175, .34, .9, 36, 8, true), .045, 7), body, 0, .5, 0).scale.set(1, 1, .85);
+    skirt = M(g, folds(new THREE.CylinderGeometry(.175, .34, .9, 36, 8, true), .045, 7), body, 0, .5, 0); skirt.scale.set(1, 1, .85);
   } else {
     M(torso, new THREE.CylinderGeometry(.178, .178, .04, 16), 0x1a1a1a, 0, .81, 0).scale.set(1, 1, .64);            // حزام
     M(g, new THREE.CylinderGeometry(.18, .172, .17, 16), trouser, 0, .72, 0).scale.set(1, 1, .66);                  // الحوض
@@ -392,7 +426,9 @@ function makePerson(kind: PKind): Person {
     M(f, sph(.04), longSleeve || kind !== 'shirt' ? body : skin, 0, 0, 0, longSleeve || kind !== 'shirt' ? .85 : .6);
     M(f, cap(.036, .17), longSleeve || kind !== 'shirt' ? body : skin, 0, -.12, 0, longSleeve || kind !== 'shirt' ? .85 : .6);
     const h = new THREE.Group(); h.position.set(0, -.27, 0); f.add(h);
-    M(h, sph(.042), skin, 0, -.025, 0, .6).scale.set(1, 1.3, .7);       // اليد (أول ابن، العلاگات تنضاف بعدها)
+    M(h, new THREE.BoxGeometry(.07, .08, .028), skin, 0, -.04, 0, .6);   // الكف (أول ابن، العلاگات تنضاف بعدها)
+    for (let i = 0; i < 4; i++) M(h, cap(.0095, .055 - Math.abs(i - 1.5) * .004), skin, (i - 1.5) * .0185, -.1, 0, .6).rotation.x = .25;   // الأصابع
+    M(h, cap(.011, .04), skin, -s * .04, -.05, .012, .6).rotation.z = s * .5;                                                              // الإبهام
     arms.push(a); fores.push(f); hands.push(h);
   }
 
@@ -405,25 +441,26 @@ function makePerson(kind: PKind): Person {
     M(k, sph(.058), thighC, 0, 0, 0);
     M(k, cap(.052, .26), calf, 0, -.19, 0, kind === 'shirt' ? .85 : .6);
     const foot = new THREE.Group(); foot.position.set(0, -.38, 0); k.add(foot);
-    M(foot, new THREE.BoxGeometry(.1, kind === 'shirt' ? .07 : .045, .25), shoe, 0, 0, .05, .8);
+    const sh2 = M(foot, cap(.045, .12), shoe, 0, kind === 'shirt' ? .0 : -.01, .07, .7); sh2.rotation.x = Math.PI / 2; sh2.scale.set(1, 1, .6);
+    M(foot, new THREE.BoxGeometry(.1, .018, .27), 0x1a1a1a, 0, -.035, .06, .9);   // نعل
     legs.push(hip); knees.push(k);
   }
 
   const hh = .94 + rnd() * .12, ww = .94 + rnd() * .14;
   g.add(blobMesh(.75, .6, .4));
   g.scale.set(hh * ww, hh, hh * ww); g.visible = false;
-  return { g, kind, arms, fores, hands, legs, knees, torso, head, ph: rnd() * 6, busy: false };
+  return { g, kind, arms, fores, hands, legs, knees, torso, head, ph: rnd() * 6, busy: false, bl: 0, idle: rnd() * 20, skirt };
 }
 const BAGC = [0xf4f4f0, 0x2f6fb0, 0x1d1d1f, 0xc22222, 0xe8c21a, 0x2f8f4f, 0xe8741a, 0xe18ab0];
 function clearBags(p: Person) {
-  for (const h of p.hands) for (let i = h.children.length - 1; i >= 1; i--) { const c = h.children[i]; h.remove(c); c.traverse(o => { const me = o as THREE.Mesh; if (me.geometry) me.geometry.dispose(); }); }
+  for (const h of p.hands) for (let i = h.children.length - 1; i >= 0; i--) { const c = h.children[i]; if (!c.userData.bag) continue; h.remove(c); c.traverse(o => { const me = o as THREE.Mesh; if (me.geometry) me.geometry.dispose(); }); }
 }
 /** كل مرة عدد وحجم علاگات مختلف بإيد اللاعب */
 function giveBags(p: Person) {
   clearBags(p);
   const n = 1 + ((rnd() * 3) | 0);
   for (let i = 0; i < n; i++) {
-    const s = .7 + rnd() * .95, bag = new THREE.Group(), c = pick(BAGC), water = rnd() < .15;
+    const s = .7 + rnd() * .95, bag = new THREE.Group(); bag.userData.bag = true; const c = pick(BAGC), water = rnd() < .15;
     const w = (water ? .32 : .2) * s, h = (water ? .26 : .28) * s, d = (water ? .2 : .11) * s;
     const mm = (geo: THREE.BufferGeometry, col: number, y: number) => { const o = new THREE.Mesh(geo, std(col, .7)); o.position.y = y; bag.add(o); };
     mm(new THREE.BoxGeometry(.018, .14, .018), 0xdddddd, -.07);
@@ -434,19 +471,26 @@ function giveBags(p: Person) {
   }
 }
 function animP(p: Person, dt: number, moving: boolean, speed: number, carry: boolean) {
+  p.bl += ((moving ? 1 : 0) - p.bl) * Math.min(1, dt * 7);   // بداية ونهاية مشي ناعمة
+  p.idle += dt; const bl = p.bl, I = p.idle;
   if (moving) p.ph += dt * speed * 3.4;
   const robe = p.kind !== 'shirt', k = robe ? .38 : .62;
   p.legs.forEach((l, i) => {
-    const f = p.ph + (i ? Math.PI : 0);
-    l.rotation.x = moving ? Math.sin(f) * k : 0;
-    p.knees[i].rotation.x = moving ? Math.max(0, -Math.cos(f)) * (robe ? .5 : .95) : 0;   // الركبة تنثني وقت رفع الرجل
+    const f = p.ph + (i ? Math.PI : 0), sw = Math.sin(f);
+    l.rotation.x = sw * k * bl; l.rotation.z = (i ? -1 : 1) * .03 * bl;
+    p.knees[i].rotation.x = Math.max(0, -Math.cos(f)) * (robe ? .5 : .95) * bl;   // الركبة تنثني وقت رفع الرجل
     const a = p.arms[i];
-    a.rotation.x = moving ? -Math.sin(f) * (carry ? .18 : .5) : 0;
-    p.fores[i].rotation.x = carry ? -.4 : -(.1 + Math.max(0, -a.rotation.x) * .8);         // المرفق ينثني
+    a.rotation.x = -sw * (carry ? .18 : .5) * bl + Math.sin(I * 1.3 + i * 2) * .02 * (1 - bl);
+    p.fores[i].rotation.x = carry ? -.4 : -(.12 + Math.max(0, -a.rotation.x) * .8) * (.5 + .5 * bl);
   });
-  const tw = moving ? Math.sin(p.ph) * .09 : 0;
-  p.torso.rotation.y = tw; p.head.rotation.y = -tw * .6;
-  p.g.position.y = moving ? Math.abs(Math.sin(p.ph)) * .025 : 0;
+  const s0 = Math.sin(p.ph), c0 = Math.cos(p.ph);
+  p.torso.rotation.y = s0 * .1 * bl;
+  p.torso.rotation.z = c0 * .025 * bl + Math.sin(I * .7) * .012 * (1 - bl);     // ميلان الوركين / تحميل الوزن
+  p.torso.rotation.x = .05 * bl + Math.sin(I * 1.6) * .008;                      // انحناءة خفيفة + تنفّس
+  p.head.rotation.y = -s0 * .06 * bl + Math.sin(I * .5) * Math.sin(I * .21) * .2 * (1 - bl);   // يلتفت وهو واقف
+  p.head.rotation.x = Math.sin(p.ph * 2) * .02 * bl + Math.sin(I * .8) * .02 * (1 - bl);
+  p.g.position.y = Math.abs(s0) * .03 * bl;
+  if (p.skirt) { p.skirt.rotation.x = s0 * .04 * bl; p.skirt.scale.x = 1 + Math.abs(c0) * .03 * bl; }
 }
 
 // ---------------------------------------------------------------- الحالات
@@ -540,7 +584,7 @@ export function createTraffic(o: TrafficOpts) {
   const P = new THREE.Vector3(), T1 = new THREE.Vector3(), T2 = new THREE.Vector3();
   const stepAgent = (a: Agent, dt: number, px: number, pz: number, ped: Pers[]) => {
     const c = a.car;
-    if (a.hold) { a.v = 0; c.tail.emissiveIntensity = .3; return; }
+    if (a.hold) { a.v = 0; c.tail.emissiveIntensity = .3; c.body.rotation.z *= .9; return; }
     const u = Math.min(1, a.s / a.len);
     a.curve.getPointAt(u, P); a.curve.getTangentAt(u, T1);
     const fx = T1.x, fz = T1.z; a.fx = fx; a.fz = fz;
@@ -570,8 +614,15 @@ export function createTraffic(o: TrafficOpts) {
     const un = Math.min(1, a.s / a.len); a.curve.getPointAt(un, P); a.curve.getTangentAt(un, T1);
     c.g.position.set(P.x, 0, P.z);
     const want = Math.atan2(-T1.z, T1.x);
+    const y0 = a.yaw;
     if (a.fresh) { a.yaw = want; a.fresh = false; } else a.yaw += wrapPi(want - a.yaw) * Math.min(1, dt * 9);
     c.g.rotation.y = a.yaw;
+    const ddt = Math.max(dt, 1e-3), yr = wrapPi(a.yaw - y0) / ddt, acc = (a.v - prev) / ddt;
+    const stA = Math.atan(Math.max(-.6, Math.min(.6, yr * c.L * .6 / Math.max(a.v, 1.5)))), kk = Math.min(1, dt * 10);
+    for (const w of c.steer) w.rotation.y += (stA - w.rotation.y) * kk;                                   // العجلات الأمامية تنعطف
+    c.pr[0] += (Math.max(-.04, Math.min(.03, acc * .004)) - c.pr[0]) * Math.min(1, dt * 5);               // الأنف ينزل عند الفرملة
+    c.pr[1] += (Math.max(-.05, Math.min(.05, yr * a.v * .003)) - c.pr[1]) * Math.min(1, dt * 4);          // ميلان الجسم بالمنعطف
+    c.body.rotation.z = c.pr[0]; c.body.rotation.x = c.pr[1] + c.lean;
     for (const w of c.wheels) w.rotation.z -= a.v * dt / c.wr;
     c.tail.emissiveIntensity += (((prev - a.v) / dt > 1.2 || a.v < .3 ? 1.8 : .3) - c.tail.emissiveIntensity) * Math.min(1, dt * 12);
     if (a.s >= a.len - .02) a.done = true;
