@@ -802,18 +802,20 @@ function animate() {
   // بالطريق نرفع الكاميرا للأعلى (تطلع فوق الجدار) أو نقرّبها من اللاعب،
   // وبكل الأحوال اللاعب يبقى ظاهر.
   const tgtY = player.position.y + 1.2;
+  // لما تكون ملصوق بجدار: الكاميرا ترتفع بس لا تصير فوق الراس تماماً ولا تقرب أكثر من اللازم
+  const CAM_MAX_PITCH = inHouse ? 1.45 : 1.2, CAM_MIN_DIST = inHouse ? 1.0 : 3.0;
   const clearDist = (pt: number) => {
     const hxv = Math.sin(cameraAngle) * Math.cos(pt), hzv = Math.cos(cameraAngle) * Math.cos(pt), vy = Math.sin(pt);
     for (let t = 0.5; t <= Rwant; t += 0.2)
       if (world.camBlocked(player.position.x + hxv * t, tgtY + vy * t, player.position.z + hzv * t, 0.25) ||
           upgrade.camBlocked(player.position.x + hxv * t, tgtY + vy * t, player.position.z + hzv * t, 0.25))
-        return Math.max(t - 0.45, 1.0);
+        return Math.max(t - 0.45, CAM_MIN_DIST);
     return Rwant;
   };
   let wantPitch = basePitch, bestR = clearDist(basePitch);
   if (bestR < Rwant * 0.85) {
     let bestP = basePitch;
-    for (let pt = basePitch + 0.15; pt <= 1.45; pt += 0.15) {
+    for (let pt = basePitch + 0.15; pt <= CAM_MAX_PITCH; pt += 0.15) {
       const c = clearDist(pt);
       if (c > bestR) { bestR = c; bestP = pt; }
       if (c >= Rwant * 0.85) break;
