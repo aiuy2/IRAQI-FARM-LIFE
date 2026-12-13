@@ -11,12 +11,12 @@ export const FLAG_UNLOCK_GATE_LEVEL = 2;   // المستوى 3 بالمتجر = 
 export const DEFAULT_FLAG = 'c:IQ';
 
 // ---------- الأعلام الخاصة (صور شفافة جاهزة بسارية ذهبية) ----------
-type ArtFlag = { id: string; name: string; file: string; aspect: number; pivot: number; h: number };
+type ArtFlag = { id: string; name: string; file: string; aspect: number; pivot: number; cut: number; h: number };   // cut = بداية القماش بالصورة (نقص السارية المرسومة بالصورة، نبدلها بسارية مجسّمة)
 export const ART_FLAGS: ArtFlag[] = [
-  { id: 'a:sadr-black', name: 'مقتدى الصدر', file: 'sadr-black', aspect: 0.5898, pivot: 0.1098, h: 9.5 },
-  { id: 'a:sadr-tayyar', name: 'التيار الصدري', file: 'sadr-tayyar', aspect: 0.9271, pivot: 0.075, h: 8 },
-  { id: 'a:abbas', name: 'العباس عليه السلام', file: 'abbas', aspect: 0.6671, pivot: 0.0863, h: 9.5 },
-  { id: 'a:ali', name: 'علي عليه السلام', file: 'ali', aspect: 0.6678, pivot: 0.1039, h: 9.5 }
+  { id: 'a:sadr-black', name: 'مقتدى الصدر', file: 'sadr-black', aspect: 0.5898, pivot: 0.1098, cut: 0.126, h: 9.5 },
+  { id: 'a:sadr-tayyar', name: 'التيار الصدري', file: 'sadr-tayyar', aspect: 0.9271, pivot: 0.075, cut: 0.092, h: 8 },
+  { id: 'a:abbas', name: 'العباس عليه السلام', file: 'abbas', aspect: 0.6671, pivot: 0.0863, cut: 0.108, h: 9.5 },
+  { id: 'a:ali', name: 'علي عليه السلام', file: 'ali', aspect: 0.6678, pivot: 0.1039, cut: 0.124, h: 9.5 }
 ];
 const artUrl = (f: string, thumb = false) => `${import.meta.env.BASE_URL}flags/${f}${thumb ? '-t' : ''}.webp`;
 
@@ -120,15 +120,17 @@ export class FlagPole {
   }
   private gold() { return new THREE.MeshStandardMaterial({ color: 0xd4af37, roughness: .32, metalness: .5, emissive: 0x3a2a05, emissiveIntensity: .3 }); }
 
-  /** سارية ذهبية بقاعدة وكرة */
-  private buildPole() {
-    const g = this.gold(), P = new THREE.Group();
-    const add = (geo: THREE.BufferGeometry, y: number) => { const m = new THREE.Mesh(geo, g); m.position.y = y; P.add(m); };
-    add(new THREE.CylinderGeometry(.5, .6, .3, 16), .15);
-    add(new THREE.CylinderGeometry(.28, .4, .45, 16), .52);
-    add(new THREE.CylinderGeometry(.07, .1, POLE_H, 12), POLE_H / 2 + .3);
-    add(new THREE.SphereGeometry(.17, 14, 10), POLE_H + .4);
-    add(new THREE.CylinderGeometry(.13, .13, .12, 12), POLE_H - 1.2);
+  /** سارية ذهبية مجسّمة: قاعدة مدرّجة، حلقات زخرفية، وتاج بالأعلى (ارتفاع H) */
+  private buildPole(H: number) {
+    const P = new THREE.Group();
+    const prof: [number, number][] = [
+      [0, 0], [.66, 0], [.66, .16], [.5, .26], [.5, .38], [.36, .54], [.26, .8], [.17, 1.1], [.14, 1.5],
+      [.14, 2.2], [.21, 2.2], [.21, 2.34], [.14, 2.34],
+      [.14, H - 1.5], [.21, H - 1.5], [.21, H - 1.38], [.14, H - 1.38],
+      [.14, H - .85], [.27, H - .78], [.31, H - .6], [.23, H - .38], [.12, H - .2], [.05, H - .08], [0, H]
+    ];
+    const geo = new THREE.LatheGeometry(prof.map(([r, y]) => new THREE.Vector2(r, y)), 28);
+    P.add(new THREE.Mesh(geo, this.gold()));
     return P;
   }
 
@@ -137,19 +139,22 @@ export class FlagPole {
     const my = ++this.req, id = this.id;
     const art = ART_FLAGS.find(a => a.id === id);
     if (art) {
+      this.holder.add(this.buildPole(art.h));   // سارية مجسّمة حقيقية بدل المرسومة بالصورة
       this.tex(artUrl(art.file), t => {
         if (my !== this.req) return;
-        const h = art.h, w = h * art.aspect;
-        const geo = new THREE.PlaneGeometry(w, h, 56, 72);   // شبكة كثيفة حتى تطلع الطيّات ناعمة
+        const h = art.h, w = h * art.aspect, cs = art.cut, wc = w * (1 - cs);
+        const geo = new THREE.PlaneGeometry(wc, h, 48, 72);   // شبكة كثيفة حتى تطلع الطيّات ناعمة
+        const uv = geo.attributes.uv as THREE.BufferAttribute;   // نقص الصورة: نبدأ من القماش بس
+        for (let i = 0; i < uv.count; i++) uv.setX(i, cs + uv.getX(i) * (1 - cs));
         const m = new THREE.Mesh(geo, this.mat(t, { alpha: true }));
-        m.position.set((.5 - art.pivot) * w, h / 2, 0);   // السارية داخل الصورة هي محور الدوران
+        m.position.set(.1 + wc / 2, h / 2, 0);   // القماش ملتصق بالسارية
         this.holder.add(m); this.art = m;
         this.artBase = new Float32Array(geo.attributes.position.array as Float32Array);
-        this.artW = w; this.artStart = art.pivot + .03;   // القماش يبدأ بعد السارية مباشرة
+        this.artW = wc; this.artStart = 0;
       });
       return;
     }
-    this.holder.add(this.buildPole());
+    this.holder.add(this.buildPole(POLE_H));
     const finish = (t: THREE.Texture) => {
       if (my !== this.req) return;
       const img = t.image as { width: number; height: number };
