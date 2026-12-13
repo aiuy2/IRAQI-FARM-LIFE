@@ -149,6 +149,25 @@ export function createWorld(scene: THREE.Scene) {
   // أرقام عشوائية ثابتة حتى تبقى الأرض نفسها كل مرة
   let seed = 7;
   const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  // خامة أرض مرسومة بالكود: لون أساس + بقع + حصى
+  const soil = (base: string, spots: string[], repeat: number) => {
+    const c = document.createElement('canvas'); c.width = c.height = 256;
+    const g = c.getContext('2d')!;
+    g.fillStyle = base; g.fillRect(0, 0, 256, 256);
+    const dot = (color: string, r: number, alpha: number) => {
+      const x = rnd() * 256, y = rnd() * 256;
+      g.fillStyle = color; g.globalAlpha = alpha;
+      for (const ox of [-256, 0, 256]) for (const oy of [-256, 0, 256]) {
+        g.beginPath(); g.arc(x + ox, y + oy, r, 0, Math.PI * 2); g.fill();
+      }
+    };
+    for (let i = 0; i < 90; i++) dot(spots[i % spots.length], 6 + rnd() * 18, 0.22);
+    for (let i = 0; i < 1200; i++) dot(i % 2 ? '#4d3b24' : '#c9b183', 0.6 + rnd() * 1.4, 0.7);
+    const tex = new THREE.CanvasTexture(c);
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(repeat, repeat);
+    tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+    return new THREE.MeshStandardMaterial({ map: tex, roughness: 1 });
+  };
   // ---------- ثيل أخضر واقعي (مثل الثيل الإيطالي) ----------
   // مربع ثيل متكرر: آلاف الشفرات الدقيقة بدرجات خضرة مختلفة + ظلال عند الجذور
   const turfMat = (repeat: number) => {
@@ -221,9 +240,8 @@ export function createWorld(scene: THREE.Scene) {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(size, size), mat);
     m.rotation.x = -Math.PI / 2; m.position.y = y; scene.add(m); return m;
   };
-  flat(400, turfMat(130), -0.12);                              // الأرض الخارجية
-  flat(400, turfOverlay([60, 200], 0), -0.115);
-  flat(90, turfMat(40), -0.08);                 // أرض المزرعة
+  flat(400, soil('#b8a47a', ['#a58f66', '#c9b68c'], 30), -0.12);   // الأرض الخارجية: رمل مثل أول
+  flat(90, turfMat(40), -0.08);                 // أرض المزرعة المملوكة فقط: أخضر
   flat(90, turfOverlay([35, 120], 18), -0.075);                // خطوط قصّ + تدرج
 
   // خصلات عشب (Instanced حتى ما تثقل الموبايل)
