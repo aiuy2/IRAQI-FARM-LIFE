@@ -7,7 +7,7 @@
 //  المجسم يُبنى مرة وحدة لكل صنف ويتشارك بين كل الأشجار المزروعة منه (خفيف على الهاتف).
 // ============================================================================
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { CropDef } from '../config';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -44,9 +44,13 @@ const tilt = (n: THREE.Vector3, ang: number, az: number) => {
 type ColFn = THREE.Color | ((x: number, y: number, z: number) => THREE.Color);
 class Acc {
   parts: THREE.BufferGeometry[] = [];
-  add(g: THREE.BufferGeometry, m: THREE.Matrix4, color?: ColFn) {
-    const geo = g.index ? g.toNonIndexed() : g.clone();
+  add(g: THREE.BufferGeometry, m: THREE.Matrix4, color?: ColFn, smooth = false) {
+    let geo = g.clone();
     geo.deleteAttribute('uv'); geo.deleteAttribute('normal');
+    if (smooth) {   // ظلال ناعمة: ندمج الرؤوس المتطابقة ثم نحسب normals ثم نفكّ الفهرسة
+      for (const k of Object.keys(geo.attributes)) if (k !== 'position') geo.deleteAttribute(k);
+      geo = mergeVertices(geo, 1e-4); geo.computeVertexNormals(); geo = geo.toNonIndexed();
+    } else if (geo.index) geo = geo.toNonIndexed();
     if (color) {
       const p = geo.getAttribute('position'), arr = new Float32Array(p.count * 3);
       for (let i = 0; i < p.count; i++) {
@@ -56,7 +60,7 @@ class Acc {
       geo.setAttribute('color', new THREE.BufferAttribute(arr, 3));
     }
     geo.applyMatrix4(m);
-    geo.computeVertexNormals();   // غير مفهرس: ظلال مسطحة لكل وجه (شكل منحوت)
+    if (!smooth) geo.computeVertexNormals();   // أوراق وبتلات: وجه مسطح
     this.parts.push(geo);
   }
 }
@@ -83,12 +87,13 @@ function mk(pos: number[]) {
 /** ورقة: قاعدة عند 0 وطرف عند +Y، عرق وسطي بارز (٤ مثلثات) */
 function leafGeo(len: number, wid: number, fold = 0.18) {
   const f = wid * fold, B = [0, 0, 0], L = [-wid, len * 0.42, 0], R = [wid, len * 0.42, 0], T = [0, len, -f * 0.5], M = [0, len * 0.5, f];
+  if (len < 0.3) return mk([...B, ...L, ...R, ...L, ...T, ...R]);   // ورقة صغيرة: مثلثان فقط (خفيفة)
   return mk([...B, ...L, ...M, ...B, ...M, ...R, ...L, ...T, ...M, ...M, ...T, ...R]);
 }
 /** قنابة الجهنمية: ورقة ملوّنة رقيقة مقعّرة (٤ مثلثات) */
 function bractGeo(len: number, wid: number) {
-  const B = [0, 0, 0], L = [-wid, len * 0.5, 0.01], R = [wid, len * 0.5, 0.01], T = [0, len, 0.03], M = [0, len * 0.46, -wid * 0.42];
-  return mk([...B, ...L, ...M, ...B, ...M, ...R, ...L, ...T, ...M, ...M, ...T, ...R]);
+  const B = [0, 0, 0], L = [-wid, len * 0.5, wid * 0.25], R = [wid, len * 0.5, wid * 0.25], T = [0, len, -wid * 0.1];
+  return mk([...B, ...L, ...R, ...L, ...T, ...R]);
 }
 /** زهرة نجمية (n بتلات) مبنية مرة وحدة بألوانها: قاعدة c0 وحافة c1 */
 function starGeo(n: number, len: number, wid: number, c0: THREE.Color, c1: THREE.Color, open = 1.15) {
@@ -109,7 +114,7 @@ interface Style {
   h: number;                       // الارتفاع النهائي (متر)
   bark: number; trunkH: number; trunkR: number; nTrunks: number; trunkSpread: number; lean: number; twist: number;
   depth: number; kids: number[]; spread: number; lenTop: number; lenK: number; rK: number; wob: number; lift: number; droop: number; fill: boolean;
-  blobR: number; flat: number; push: number; rough: number;
+  blobR: number; flat: number; push: number; rough: number; core: number; sub: number;
   leafA: number; leafB: number; leafLen: number; leafWid: number; leafN: number; leafDroop: number; leafUp: number;
   column?: { n: number; h: number };
   bloom?: Bloom;
@@ -117,16 +122,16 @@ interface Style {
 const DEF: Style = {
   h: 5, bark: 0x6b4a2f, trunkH: 1.6, trunkR: 0.14, nTrunks: 1, trunkSpread: 0, lean: 0.08, twist: 0.25,
   depth: 3, kids: [3, 3, 2], spread: 0.8, lenTop: 1.5, lenK: 0.7, rK: 0.62, wob: 0.35, lift: 0.06, droop: 0, fill: false,
-  blobR: 0.7, flat: 0.8, push: 0.3, rough: 0.22,
+  blobR: 0.7, flat: 0.8, push: 0.3, rough: 0.14, core: 0, sub: 1,
   leafA: 0x3f8f3f, leafB: 0x6dbb4f, leafLen: 0.16, leafWid: 0.06, leafN: 14, leafDroop: 0, leafUp: 0.25
 };
 
 /** الجهنمية: جذوع ملتوية، أغصان تصعد وتنحني وتتدلى، وتاج مغطى بالقنابات الملونة */
 const BG = (cols: number[]): Partial<Style> => ({
   h: 4.3, bark: 0x7a5b3c, nTrunks: 2, trunkSpread: 0.12, trunkH: 1.5, trunkR: 0.1, lean: 0.16, twist: 0.5,
-  kids: [3, 3, 2], spread: 0.85, lenTop: 1.5, lenK: 0.72, wob: 0.45, lift: 0.08, droop: 0.55, fill: true,
-  blobR: 0.6, flat: 0.75, push: 0.35, leafA: 0x2e7d32, leafB: 0x558b2f, leafLen: 0.13, leafWid: 0.07, leafN: 8,
-  bloom: { kind: 'bract', per: 11, size: 1, cols }
+  kids: [3, 3, 2], spread: 0.85, lenTop: 1.5, lenK: 0.72, wob: 0.45, lift: 0.08, droop: 0.55, fill: false,
+  blobR: 0.68, flat: 0.75, push: 0.35, core: 0.5, sub: 2, rough: 0.2, leafA: 0x2e7d32, leafB: 0x558b2f, leafLen: 0.16, leafWid: 0.085, leafN: 14,
+  bloom: { kind: 'bract', per: 26, size: 1, cols }
 });
 const STYLES: Record<string, Partial<Style>> = {
   bg_pink: BG([0xf06292, 0xec407a, 0xf48fb1]),
@@ -137,62 +142,62 @@ const STYLES: Record<string, Partial<Style>> = {
   bg_gold: BG([0xffb300, 0xffc107, 0xff9f00]),
   bg_royal: BG([0xe91e8c, 0xf8f8f2, 0xf06292, 0xfdf3f8]),   // ثنائية اللون: وردي فوشيا + أبيض
   jacaranda: {
-    h: 5.6, bark: 0x6e5a48, trunkH: 2.0, trunkR: 0.17, spread: 0.7, lenTop: 1.6, lift: 0.1, droop: 0.1, blobR: 0.75, flat: 0.7,
-    leafA: 0x5a9e4a, leafB: 0x86c166, leafLen: 0.11, leafWid: 0.035, leafN: 18,
-    bloom: { kind: 'trumpet', per: 9, cols: [0x9575cd, 0xb39ddb, 0x7e57c2] }
+    h: 5.6, bark: 0x6e5a48, trunkH: 2.0, trunkR: 0.17, spread: 0.7, lenTop: 1.6, lift: 0.1, droop: 0.1, blobR: 0.7, flat: 0.7, sub: 2, core: 0.25,
+    leafA: 0x5a9e4a, leafB: 0x86c166, leafLen: 0.14, leafWid: 0.045, leafN: 30,
+    bloom: { kind: 'trumpet', per: 16, cols: [0x9575cd, 0xb39ddb, 0x7e57c2] }
   },
   flame: {
-    h: 5, bark: 0x7b6650, trunkH: 1.7, trunkR: 0.19, spread: 1.0, lenTop: 1.9, lenK: 0.75, lift: 0.05, droop: 0.08, blobR: 0.82, flat: 0.42,
-    leafA: 0x43a047, leafB: 0x8bc34a, leafLen: 0.1, leafWid: 0.03, leafN: 18,
-    bloom: { kind: 'star', per: 12, size: 1.1, cols: [0xe53935, 0xff5722, 0xd32f2f], c0: 0xffd54f, n: 5 }
+    h: 5, bark: 0x7b6650, trunkH: 1.7, trunkR: 0.19, spread: 1.0, lenTop: 1.9, lenK: 0.75, lift: 0.05, droop: 0.08, blobR: 0.8, flat: 0.42, sub: 2, core: 0.2,
+    leafA: 0x43a047, leafB: 0x8bc34a, leafLen: 0.13, leafWid: 0.04, leafN: 30,
+    bloom: { kind: 'star', per: 22, size: 1.5, cols: [0xe53935, 0xff5722, 0xd32f2f], c0: 0xffd54f, n: 5 }
   },
   cassia: {
-    h: 5, bark: 0x6a5642, trunkH: 1.8, trunkR: 0.15, spread: 0.8, blobR: 0.66, flat: 0.7, leafA: 0x4f9a3a, leafB: 0x7cb342, leafLen: 0.22, leafWid: 0.09, leafN: 12,
+    h: 5, bark: 0x6a5642, trunkH: 1.8, trunkR: 0.15, spread: 0.8, blobR: 0.66, flat: 0.7, leafA: 0x4f9a3a, leafB: 0x7cb342, leafLen: 0.24, leafWid: 0.1, leafN: 22, sub: 2,
     bloom: { kind: 'chain', per: 6, cols: [0xffd600, 0xffc400, 0xffea00], hang: true }
   },
   oleander: {
     h: 3.8, bark: 0x7a6a58, nTrunks: 4, trunkSpread: 0.15, trunkH: 1.3, trunkR: 0.05, lean: 0.3, depth: 2, kids: [3, 2], lenTop: 1.2, blobR: 0.5, flat: 0.85,
-    leafA: 0x2f6f33, leafB: 0x4f9145, leafLen: 0.3, leafWid: 0.035, leafN: 18, leafDroop: 0.4,
-    bloom: { kind: 'star', per: 8, size: 0.9, cols: [0xf06292, 0xec407a, 0xf48fb1], c0: 0xfff0f5, n: 5 }
+    leafA: 0x2f6f33, leafB: 0x4f9145, leafLen: 0.34, leafWid: 0.045, leafN: 34, leafDroop: 0.4, sub: 2,
+    bloom: { kind: 'star', per: 14, size: 1.2, cols: [0xf06292, 0xec407a, 0xf48fb1], c0: 0xfff0f5, n: 5 }
   },
   frangi_white: {
     h: 3.6, bark: 0x9e9a8a, trunkH: 1.0, trunkR: 0.2, lean: 0.1, twist: 0.6, depth: 2, kids: [3, 2], spread: 0.9, lenTop: 1.0, lenK: 0.6, rK: 0.65, wob: 0.3, lift: 0.15,
-    blobR: 0.3, flat: 0.6, leafA: 0x3d8a3d, leafB: 0x62a84a, leafLen: 0.55, leafWid: 0.13, leafN: 10, leafDroop: 0.5,
+    blobR: 0.3, flat: 0.6, leafA: 0x3d8a3d, leafB: 0x62a84a, leafLen: 0.6, leafWid: 0.14, leafN: 16, leafDroop: 0.5,
     bloom: { kind: 'star', per: 5, size: 1.5, cols: [0xffffff, 0xfffdf0], c0: 0xffc928, n: 5 }
   },
   frangi_pink: {
     h: 3.6, bark: 0x9a9484, trunkH: 1.0, trunkR: 0.2, lean: 0.1, twist: 0.6, depth: 2, kids: [3, 2], spread: 0.9, lenTop: 1.0, lenK: 0.6, rK: 0.65, wob: 0.3, lift: 0.15,
-    blobR: 0.3, flat: 0.6, leafA: 0x3d8a3d, leafB: 0x62a84a, leafLen: 0.55, leafWid: 0.13, leafN: 10, leafDroop: 0.5,
+    blobR: 0.3, flat: 0.6, leafA: 0x3d8a3d, leafB: 0x62a84a, leafLen: 0.6, leafWid: 0.14, leafN: 16, leafDroop: 0.5,
     bloom: { kind: 'star', per: 5, size: 1.5, cols: [0xf48fb1, 0xec407a], c0: 0xffd54f, n: 5 }
   },
   willow: {
     h: 5.6, bark: 0x5b4a38, trunkH: 1.8, trunkR: 0.2, spread: 0.9, lenTop: 1.5, lenK: 0.8, lift: 0.05, droop: 0.5, blobR: 0.38, flat: 1,
-    leafA: 0x7fa84a, leafB: 0xa3c75a, leafLen: 0.75, leafWid: 0.035, leafN: 30, leafDroop: 1.8, leafUp: 0.1
+    leafA: 0x7fa84a, leafB: 0xa3c75a, leafLen: 0.85, leafWid: 0.04, leafN: 44, leafDroop: 1.8, leafUp: 0.1
   },
   cypress: {
     h: 6, bark: 0x4a3a2a, trunkH: 0.5, trunkR: 0.1, blobR: 0.62, flat: 1.4, push: 0, column: { n: 10, h: 4.2 },
-    leafA: 0x1f4d2b, leafB: 0x2e6b3a, leafLen: 0.12, leafWid: 0.04, leafN: 8
+    leafA: 0x1f4d2b, leafB: 0x2e6b3a, leafLen: 0.14, leafWid: 0.05, leafN: 22
   },
   eucalyptus: {
     h: 6.2, bark: 0xcfc3ab, trunkH: 3.0, trunkR: 0.13, lean: 0.1, twist: 0.3, spread: 0.55, lenTop: 1.4, lenK: 0.65, droop: 0.25, blobR: 0.5, flat: 0.8,
-    leafA: 0x5f8f80, leafB: 0x86b0a0, leafLen: 0.42, leafWid: 0.05, leafN: 20, leafDroop: 1.0
+    leafA: 0x5f8f80, leafB: 0x86b0a0, leafLen: 0.45, leafWid: 0.055, leafN: 34, leafDroop: 1.0, sub: 2
   },
   ficus: {
     h: 4.8, bark: 0x6a5a48, trunkH: 1.3, trunkR: 0.26, kids: [4, 3, 2], spread: 1.0, blobR: 0.95, flat: 0.8,
-    leafA: 0x1f6a2f, leafB: 0x2f8a3f, leafLen: 0.2, leafWid: 0.09, leafN: 16
+    leafA: 0x1f6a2f, leafB: 0x2f8a3f, leafLen: 0.24, leafWid: 0.11, leafN: 30, sub: 2
   },
   sidr: {
     h: 4.4, bark: 0x7a6248, trunkH: 1.4, trunkR: 0.17, twist: 0.5, spread: 1.05, lenTop: 1.5, lenK: 0.75, lift: 0.02, droop: 0.12, blobR: 0.6, flat: 0.5,
-    leafA: 0x7cb342, leafB: 0xa5c85a, leafLen: 0.09, leafWid: 0.07, leafN: 14
+    leafA: 0x7cb342, leafB: 0xa5c85a, leafLen: 0.12, leafWid: 0.08, leafN: 30, sub: 2
   },
   olive: {
     h: 3.8, bark: 0x6e6a5a, nTrunks: 2, trunkSpread: 0.1, trunkH: 1.2, trunkR: 0.13, twist: 0.9, lean: 0.25, spread: 0.85, lenTop: 1.1, blobR: 0.55, flat: 0.65,
-    leafA: 0x8c9a6a, leafB: 0xb2bc90, leafLen: 0.16, leafWid: 0.03, leafN: 18
+    leafA: 0x8c9a6a, leafB: 0xb2bc90, leafLen: 0.18, leafWid: 0.035, leafN: 36, sub: 2
   },
   tamarisk: {
     h: 4.2, bark: 0x7a5a4a, trunkH: 1.4, trunkR: 0.11, lean: 0.15, spread: 0.8, lenTop: 1.3, lift: 0.08, droop: 0.2, blobR: 0.5, flat: 0.9,
-    leafA: 0x93b49f, leafB: 0xb5cfb8, leafLen: 0.12, leafWid: 0.02, leafN: 24, leafDroop: 0.5,
-    bloom: { kind: 'star', per: 6, size: 0.5, cols: [0xf8bbd0, 0xf48fb1], c0: 0xffffff, n: 5 }
+    leafA: 0x93b49f, leafB: 0xb5cfb8, leafLen: 0.14, leafWid: 0.025, leafN: 40, leafDroop: 0.5, sub: 2,
+    bloom: { kind: 'star', per: 12, size: 0.5, cols: [0xf8bbd0, 0xf48fb1], c0: 0xffffff, n: 5 }
   }
 };
 
@@ -208,8 +213,8 @@ function makeGeometry(def: CropDef): THREE.BufferGeometry {
   // ----- الجذع والأغصان -----
   const limb = (a: THREE.Vector3, b: THREE.Vector3, r0: number, r1: number) => {
     const d = b.clone().sub(a), len = d.length(); if (len < 0.01) return;
-    acc.add(new THREE.CylinderGeometry(r1, r0, len, 6, 1, true), place(a.clone().addScaledVector(d, 0.5), d),
-      (_x, y) => mix(barkB, barkA, 0.5 + (y / len) * 0.7));
+    acc.add(new THREE.CylinderGeometry(r1, r0, len, 8, 1, true), place(a.clone().addScaledVector(d, 0.5), d),
+      (_x, y) => mix(barkB, barkA, 0.5 + (y / len) * 0.7), true);
   };
   const branch = (p: THREE.Vector3, d: THREE.Vector3, len: number, r: number, depth: number) => {
     const segs = depth === 0 ? 4 : 3, step = len / segs;
@@ -252,59 +257,67 @@ function makeGeometry(def: CropDef): THREE.BufferGeometry {
   // ----- التاج: كتل ورقية + أوراق + زهور -----
   const leafA = C(S.leafA), leafB = C(S.leafB), LEAF = leafGeo(S.leafLen, S.leafWid);
   const bl = S.bloom;
-  let BRACT: THREE.BufferGeometry | undefined, TUBE: THREE.BufferGeometry | undefined, TRUM: THREE.BufferGeometry | undefined, TETRA: THREE.BufferGeometry | undefined, STICK: THREE.BufferGeometry | undefined;
+  let BRACT: THREE.BufferGeometry | undefined, TRUM: THREE.BufferGeometry | undefined, TETRA: THREE.BufferGeometry | undefined, STICK: THREE.BufferGeometry | undefined;
   const stars: THREE.BufferGeometry[] = [];
   if (bl) {
     const sz = bl.size ?? 1;
-    if (bl.kind === 'bract') { BRACT = bractGeo(0.17 * sz, 0.1 * sz); TUBE = new THREE.CylinderGeometry(0.008, 0.012, 0.07, 4, 1, true); }
+    if (bl.kind === 'bract') { BRACT = bractGeo(0.2 * sz, 0.12 * sz); }
     if (bl.kind === 'trumpet') TRUM = new THREE.CylinderGeometry(0.05, 0.012, 0.15, 5, 1, true);
     if (bl.kind === 'star') for (const c of bl.cols) stars.push(starGeo(bl.n ?? 5, 0.1 * sz, 0.055 * sz, C(bl.c0 ?? c), C(c), 1.2));
     if (bl.kind === 'chain') { TETRA = new THREE.TetrahedronGeometry(0.055, 0); STICK = new THREE.CylinderGeometry(0.005, 0.005, 1, 3, 1, true); }
   }
 
   tips.forEach((t, ti) => {
-    const R = (t.R ?? S.blobR) * (0.82 + rnd() * 0.4), center = t.p.clone().addScaledVector(t.d, R * S.push);
-    const sur = (n: THREE.Vector3, k = 1) => center.clone().add(V(n.x * R * k, n.y * R * S.flat * k, n.z * R * k));
-    const tone = rnd(), base = mix(leafA, leafB, tone), dark = mul(base, 0.5), light = mix(base, C(0xdfffb0), 0.12);
-    acc.add(blobGeo(R, S.flat, S.rough, ti * 7.13), at(center), (x, y, z) => {
-      const h = y / (R * S.flat), n = fract(Math.sin(x * 91.7 + y * 53.1 + z * 17.3) * 9631.7);
-      return mix(dark, light, 0.5 + h * 0.5 + (n - 0.5) * 0.25);
-    });
-    // أوراق صغيرة فوق الكتلة
-    for (let i = 0; i < S.leafN; i++) {
-      const n = rUnit(); n.y = n.y * 0.6 + S.leafUp; n.normalize();
-      const dir = n.clone(); dir.y -= S.leafDroop; dir.normalize();
-      const c0 = mix(mul(base, 0.7), mul(base, 1.3), rnd()), c1 = mul(c0, 1.25);
-      acc.add(LEAF, place(sur(n, 0.95 + rnd() * 0.1), dir, 0.8 + rnd() * 0.5, rnd() * TAU), (_x, y) => mix(c0, c1, y / S.leafLen));
-    }
-    if (!bl) return;
-    for (let i = 0; i < bl.per; i++) {
-      const n = rUnit(); n.y = n.y * 0.8 + (bl.hang ? -0.1 : 0.2); n.normalize();
-      const pos = sur(n, 1.0 + (bl.kind === 'bract' ? 0.04 : 0));
-      const colHex = bl.cols[(rnd() * bl.cols.length) | 0], c = C(colHex);
-      if (bl.kind === 'bract') {
-        // عنقود من ٣ قنابات ورقية حول زهرة صغيرة بيضاء
-        for (let j = 0; j < 3; j++) {
-          const d = tilt(n, 0.5 + rnd() * 0.3, (j / 3) * TAU + rnd() * 0.6), cc = c;
-          acc.add(BRACT!, place(pos, d, 0.8 + rnd() * 0.5, rnd() * TAU), (_x, y) => mix(mul(cc, 0.78), mul(cc, 1.12), y / 0.17));
-        }
-        acc.add(TUBE!, place(pos, n), C(0xf5efd2));
-      } else if (bl.kind === 'trumpet') {
-        for (let j = 0; j < 4; j++) {
-          const d = V(n.x * 0.4 + (rnd() - 0.5) * 0.5, -1, n.z * 0.4 + (rnd() - 0.5) * 0.5);
-          acc.add(TRUM!, place(pos.clone().add(V((rnd() - 0.5) * 0.1, (rnd() - 0.5) * 0.06, (rnd() - 0.5) * 0.1)), d, 0.8 + rnd() * 0.5),
-            (_x, y) => mix(mul(c, 0.8), mix(c, C(0xffffff), 0.35), y / 0.15 + 0.5));
-        }
-      } else if (bl.kind === 'star') {
-        const g = stars[(rnd() * stars.length) | 0];
-        acc.add(g, place(pos, n, 0.85 + rnd() * 0.4, rnd() * TAU));
-      } else {
-        // سلسلة صفراء متدلية (كاسيا): ساق رفيعة + عناقيد زهر
-        const L = 0.55 + rnd() * 0.25, top = pos.clone();
-        acc.add(STICK!, place(top.clone().add(V(0, -L / 2, 0)), Y, V(1, L, 1)), C(0x8a9a4a));
-        for (let j = 0; j < 7; j++) {
-          const q = top.clone().add(V((rnd() - 0.5) * 0.05, -L * (j / 6.5) - 0.02, (rnd() - 0.5) * 0.05));
-          acc.add(TETRA!, place(q, rUnit(), 0.7 + rnd() * 0.6, rnd() * TAU), mix(c, C(0xfff59d), rnd() * 0.3));
+    const R0 = (t.R ?? S.blobR) * (0.85 + rnd() * 0.35);
+    const tone = rnd(), base0 = mix(leafA, leafB, tone);
+    const base = bl && S.core ? mix(base0, C(bl.cols[0]), S.core) : base0;
+    // كتلة التاج (ناعمة الظل) + كتل فرعية صغيرة تكسر الاستدارة
+    for (let sb = 0; sb < S.sub; sb++) {
+      const R = sb === 0 ? R0 : R0 * (0.5 + rnd() * 0.25);
+      const off = sb === 0 ? V() : rUnit().multiplyScalar(R0 * 0.7);
+      const center = t.p.clone().addScaledVector(t.d, R0 * S.push).add(off);
+      const sur = (n: THREE.Vector3, k = 1) => center.clone().add(V(n.x * R * k, n.y * R * S.flat * k, n.z * R * k));
+      const dark = mul(base, 0.42), light = mix(base, C(0xe8ffb8), 0.1);
+      acc.add(blobGeo(R, S.flat, S.rough, ti * 7.13 + sb), at(center), (x, y, z) => {
+        const h = y / (R * S.flat), n = fract(Math.sin(x * 91.7 + y * 53.1 + z * 17.3) * 9631.7);
+        return mix(dark, light, 0.42 + h * 0.5 + (n - 0.5) * 0.18);
+      }, true);
+      // أوراق كثيفة تبرز خارج الكتلة (حافة ممزقة مثل الشجر الحقيقي)
+      const nl = Math.round(S.leafN * (sb === 0 ? 1 : 0.6));
+      for (let i = 0; i < nl; i++) {
+        const n = rUnit(); n.y = n.y * 0.7 + S.leafUp; n.normalize();
+        const dir = tilt(n, (rnd() - 0.5) * 0.9, rnd() * TAU); dir.y -= S.leafDroop; dir.normalize();
+        const c0 = mix(mul(base0, 0.6), mul(base0, 1.35), rnd()), c1 = mul(mix(c0, C(0xd8f5a0), 0.15), 1.2);
+        acc.add(LEAF, place(sur(n, 0.9 + rnd() * 0.4), dir, 0.8 + rnd() * 0.6, rnd() * TAU), (_x, y) => mix(c0, c1, y / S.leafLen));
+      }
+      if (!bl) continue;
+      const per = Math.round(bl.per * (sb === 0 ? 1 : 0.6));
+      for (let i = 0; i < per; i++) {
+        const n = rUnit(); n.y = n.y * 0.8 + (bl.hang ? -0.1 : 0.25); n.normalize();
+        const pos = sur(n, 1.0 + (bl.kind === 'bract' ? 0.1 : 0.04));
+        const c = C(bl.cols[(rnd() * bl.cols.length) | 0]);
+        if (bl.kind === 'bract') {
+          // عنقود قنابات ورقية رقيقة تتفتح كالمروحة حول الزهرة الصغيرة
+          const len = 0.2 * (bl.size ?? 1);
+          for (let j = 0; j < 3; j++) {
+            const d = tilt(n, 0.3 + rnd() * 0.7, (j / 3) * TAU + rnd() * 0.8), br = 0.85 + rnd() * 0.3;
+            acc.add(BRACT!, place(pos, d, 0.8 + rnd() * 0.6, rnd() * TAU), (_x, y) => mix(mul(c, 0.7 * br), mul(mix(c, C(0xffffff), 0.12), 1.1 * br), y / len));
+          }
+        } else if (bl.kind === 'trumpet') {
+          for (let j = 0; j < 5; j++) {
+            const d = V(n.x * 0.4 + (rnd() - 0.5) * 0.6, -1, n.z * 0.4 + (rnd() - 0.5) * 0.6);
+            acc.add(TRUM!, place(pos.clone().add(V((rnd() - 0.5) * 0.14, (rnd() - 0.5) * 0.08, (rnd() - 0.5) * 0.14)), d, 0.8 + rnd() * 0.6),
+              (_x, y) => mix(mul(c, 0.78), mix(c, C(0xffffff), 0.4), y / 0.15 + 0.5));
+          }
+        } else if (bl.kind === 'star') {
+          acc.add(stars[(rnd() * stars.length) | 0], place(pos, n, 0.85 + rnd() * 0.5, rnd() * TAU));
+        } else {
+          const L = 0.55 + rnd() * 0.3, top = pos.clone();
+          acc.add(STICK!, place(top.clone().add(V(0, -L / 2, 0)), Y, V(1, L, 1)), C(0x8a9a4a));
+          for (let j = 0; j < 8; j++) {
+            const q = top.clone().add(V((rnd() - 0.5) * 0.06, -L * (j / 7.5) - 0.02, (rnd() - 0.5) * 0.06));
+            acc.add(TETRA!, place(q, rUnit(), 0.7 + rnd() * 0.7, rnd() * TAU), mix(c, C(0xfff59d), rnd() * 0.3));
+          }
         }
       }
     }
