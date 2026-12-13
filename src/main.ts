@@ -847,6 +847,7 @@ function animate() {
   renderer.render(scene, camera);
 }
 updateHud();
+message('مرحباً بك في أرضك الجديدة', 4000);   // ترحيب يختفي بعد ثواني
 animate();
 
 addEventListener('resize', () => {
