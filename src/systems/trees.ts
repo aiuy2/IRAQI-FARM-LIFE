@@ -111,7 +111,7 @@ function mk(pos: number[]) {
 /** ورقة: قاعدة عند 0 وطرف عند +Y، عرق وسطي بارز (٤ مثلثات) */
 function leafGeo(len: number, wid: number, fold = 0.18) {
   const f = wid * fold * 1.25, B = [0, 0, 0], L = [-wid, len * 0.42, -f * 0.3], R = [wid, len * 0.42, -f * 0.3], T = [0, len, -f * 0.5 - len * 0.14], M = [0, len * 0.5, f];
-  if (len < 0.3) return mk([...B, ...L, ...R, ...L, ...T, ...R]);   // ورقة صغيرة جداً: مثلثان فقط (خفيفة)
+  if (len < 0.15) return mk([...B, ...L, ...R, ...L, ...T, ...R]);   // ورقة صغيرة جداً: مثلثان فقط (خفيفة)
   return mk([...B, ...L, ...M, ...B, ...M, ...R, ...L, ...T, ...M, ...M, ...T, ...R]);
 }
 /** قنابة الجهنمية: ورقة ملوّنة رقيقة مقعّرة (٤ مثلثات) */
@@ -385,7 +385,7 @@ function makeGeometry(def: CropDef): Record<string, THREE.BufferGeometry> {
   }
 
   // ----- التاج: كتل ورقية + أوراق + زهور -----
-  const leafA = C(S.leafA), leafB = C(S.leafB), LEAF = leafGeo(S.leafLen, S.leafWid);
+  const leafA = C(S.leafA), leafB = C(S.leafB), LEAF = leafGeo(S.leafLen, S.leafWid * (S.leafLen < 0.3 ? 1.3 : 1));
   const bl = S.bloom;
   let BRACT: THREE.BufferGeometry | undefined, TRUM: THREE.BufferGeometry | undefined, TETRA: THREE.BufferGeometry | undefined, STICK: THREE.BufferGeometry | undefined;
   const stars: THREE.BufferGeometry[] = [];
@@ -408,13 +408,13 @@ function makeGeometry(def: CropDef): Record<string, THREE.BufferGeometry> {
       const off = sb === 0 ? V() : rUnit().multiplyScalar(R0 * 0.7);
       const center = t.p.clone().addScaledVector(t.d, R0 * S.push).add(off);
       const sur = (n: THREE.Vector3, k = 1) => center.clone().add(V(n.x * R * k, n.y * R * S.flat * k, n.z * R * k));
-      const dark = mul(base, 0.42), light = mix(base, C(0xe8ffb8), 0.1);
-      acc.add(blobGeo(R, S.flat, S.rough, ti * 7.13 + sb), at(center), (x, y, z) => {
+      const dark = mul(base, 0.6), light = mix(base, C(0xe8ffb8), 0.05);
+      acc.add(blobGeo(R * 0.86, S.flat, S.rough, ti * 7.13 + sb), at(center), (x, y, z) => {
         const h = y / (R * S.flat), n = fract(Math.sin(x * 91.7 + y * 53.1 + z * 17.3) * 9631.7);
-        return mix(dark, light, 0.42 + h * 0.5 + (n - 0.5) * 0.18);
+        return mix(dark, light, 0.45 + h * 0.3 + (n - 0.5) * 0.25);
       }, true);
       // أوراق كثيفة تبرز خارج الكتلة (حافة ممزقة مثل الشجر الحقيقي)
-      const nl = Math.round(S.leafN * (sb === 0 ? 1 : 0.6));
+      const nl = Math.round(S.leafN * (S.leafLen < 0.3 ? 0.8 : 1) * (sb === 0 ? 1 : 0.6));
       acc.soft = { c: center.clone(), k: 0.6 };
       for (let i = 0; i < nl; i++) {
         const n = rUnit(); n.y = n.y * 0.7 + S.leafUp; n.normalize();
