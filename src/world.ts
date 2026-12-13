@@ -322,6 +322,8 @@ export function createWorld(scene: THREE.Scene) {
   }
   scene.add(box(2 * GATE_HALF, 0.02, 19, 0xb9a27a, 0, 0.03, GATE_Z + 9.5));         // امتداد الممر حتى الرصيف
 
+  // السجادة تظهر فقط بالبوابات 4 و5 و6 (رقم داخلي 3 وما فوق)
+  const carpetG = new THREE.Group(); carpetG.visible = false; scene.add(carpetG);
   // ---------- السجادة الحمراء الملكية: من الشارع إلى باب المزرعة ----------
   {
     const CW = 3.4, Z0 = 44, Z1 = 64.2, CL = Z1 - Z0, CZ = (Z0 + Z1) / 2;
@@ -394,8 +396,8 @@ export function createWorld(scene: THREE.Scene) {
     const top = new THREE.Mesh(new THREE.PlaneGeometry(CW, ch / PX), new THREE.MeshStandardMaterial({
       map: ctex, roughness: .92, alphaTest: .5, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3
     }));
-    top.rotation.x = -Math.PI / 2; top.position.set(0, .0915, CZ); scene.add(top);
-    scene.add(box(CW, .05, CL, 0x6e0a14, 0, .065, CZ));          // سمك السجادة
+    top.rotation.x = -Math.PI / 2; top.position.set(0, .0915, CZ); carpetG.add(top);
+    carpetG.add(box(CW, .05, CL, 0x6e0a14, 0, .065, CZ));          // سمك السجادة
 
     // أعمدة ذهبية وحبال مخمل أحمر على الجانبين، مع كرات مضيئة
     const goldM = new THREE.MeshStandardMaterial({ color: 0xd4af37, roughness: .3, metalness: .6, emissive: 0x3a2a05, emissiveIntensity: .3 });
@@ -409,16 +411,16 @@ export function createWorld(scene: THREE.Scene) {
     for (const sx of [-1, 1]) {
       for (const z of zs) {
         const x = sx * PXs, y0 = .04;
-        const base = new THREE.Mesh(new THREE.CylinderGeometry(.22, .25, .05, 16), goldM); base.position.set(x, y0 + .025, z); scene.add(base);
-        const post = new THREE.Mesh(new THREE.CylinderGeometry(.04, .05, 1.0, 10), goldM); post.position.set(x, y0 + .55, z); scene.add(post);
-        const ring = new THREE.Mesh(new THREE.TorusGeometry(.07, .02, 6, 12), goldM); ring.rotation.x = Math.PI / 2; ring.position.set(x, y0 + .85, z); scene.add(ring);
-        const ball = new THREE.Mesh(new THREE.SphereGeometry(.1, 14, 10), lampM); ball.position.set(x, y0 + 1.12, z); scene.add(ball);
-        const gl = new THREE.Mesh(new THREE.PlaneGeometry(3, 3), glowM); gl.rotation.x = -Math.PI / 2; gl.position.set(x, .1, z); scene.add(gl);
+        const base = new THREE.Mesh(new THREE.CylinderGeometry(.22, .25, .05, 16), goldM); base.position.set(x, y0 + .025, z); carpetG.add(base);
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(.04, .05, 1.0, 10), goldM); post.position.set(x, y0 + .55, z); carpetG.add(post);
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(.07, .02, 6, 12), goldM); ring.rotation.x = Math.PI / 2; ring.position.set(x, y0 + .85, z); carpetG.add(ring);
+        const ball = new THREE.Mesh(new THREE.SphereGeometry(.1, 14, 10), lampM); ball.position.set(x, y0 + 1.12, z); carpetG.add(ball);
+        const gl = new THREE.Mesh(new THREE.PlaneGeometry(3, 3), glowM); gl.rotation.x = -Math.PI / 2; gl.position.set(x, .1, z); carpetG.add(gl);
       }
       for (let i = 0; i < zs.length - 1; i++) {                  // حبل مخمل متدلّي
         const a = zs[i], b = zs[i + 1], x = sx * PXs;
         const curve = new THREE.CatmullRomCurve3([new THREE.Vector3(x, .9, a), new THREE.Vector3(x, .74, (a + b) / 2), new THREE.Vector3(x, .9, b)]);
-        scene.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 14, .035, 6), ropeM));
+        carpetG.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 14, .035, 6), ropeM));
       }
     }
   }
@@ -459,6 +461,7 @@ export function createWorld(scene: THREE.Scene) {
   const leafX = [new THREE.Group(), new THREE.Group()]; leaves.forEach((l, i) => l.add(leafX[i]));
   const setGate = (lv: number) => {
     clearG(gateG); leafX.forEach(clearG);
+    carpetG.visible = lv >= 3;   // السجادة الحمراء: المستوى 4 وما فوق
     const gold = 0xd4af37, px = GATE_HALF + .55;
     baseParts.forEach(o => (o.visible = lv < 5)); woodParts.forEach(o => (o.visible = lv !== 4));
     if (lv >= 1 && lv <= 3) for (const s of [-1, 1]) {
