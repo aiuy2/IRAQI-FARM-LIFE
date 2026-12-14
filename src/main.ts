@@ -163,7 +163,7 @@ function updateHud() {
   $('#clock').textContent = `اليوم ${state.day} — ${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')} ${atm.icon} ${atm.tempC}°`;
   $('#season').textContent = `${atm.season.icon} ${atm.season.name}`;
   document.querySelector<HTMLButtonElement>('[data-action="quality"]')!.textContent = `🎨 الرسوميات: ${QUALITY_NAMES[quality]}`;
-  $('#house').textContent = buildEndsAt ? `🔨 مستوى ${world.houseLevel + 1} · باقي ${timeLeft()}` : `🏠 ${HOUSE_NAMES[world.houseLevel]}`;
+  $('#house').textContent = buildEndsAt ? `🔨 مستوى ${world.houseLevel + 1} · باقي ${timeLeft()}` : '';   // اسم البيت انشال من الشاشة (يبين بس وقت الترقية)
   const buildBtn = document.querySelector<HTMLButtonElement>('[data-action="build"]')!;
   const cost = world.nextHouseCost();
   buildBtn.textContent = buildEndsAt ? `🔨 باقي ${timeLeft()}` : cost ? `🏠 ${world.houseLevel ? 'تطوير' : 'بناء'} (${fmt(cost)})` : '🏠 البيت مكتمل';
