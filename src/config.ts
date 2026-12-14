@@ -336,3 +336,12 @@ export const GEM_REFUND_RATE = 1;   // نسبة الجواهر اللي ترجع
 export const limitGroupOf = (kind: CropKind): LimitGroup | null =>
   kind === 'palm' ? 'palm' : kind === 'citrus' ? 'citrus' : kind === 'veg' ? 'veg'
   : (kind === 'rose' || kind === 'flower' || kind === 'herb') ? 'bloom' : null;
+
+// سعر النخلة الزايدة (فوق 20) بالجواهر يختلف حسب الصنف: أرخص صنف 70 💎 ويطلع تدريجياً لأغلى صنف
+export const PALM_GEM_MIN = 70, PALM_GEM_MAX = 190;
+export const PALM_GEM_COST: Record<CropType, number> = (() => {
+  const ids = Object.values(CROPS).filter(d => d.kind === 'palm').sort((a, b) => a.seedCost - b.seedCost).map(d => d.id);
+  const out: Record<CropType, number> = {};
+  ids.forEach((id, i) => { out[id] = ids.length < 2 ? PALM_GEM_MIN : Math.round((PALM_GEM_MIN + ((PALM_GEM_MAX - PALM_GEM_MIN) * i) / (ids.length - 1)) / 5) * 5; });
+  return out;
+})();
