@@ -292,8 +292,12 @@ export function createWorld(scene: THREE.Scene) {
   }
 
   // خطوط الري والممر الترابي
-  const track = new THREE.Mesh(new THREE.PlaneGeometry(5, 90), material(0xb9a27a));
-  track.rotation.x = -Math.PI / 2; track.position.set(0, 0.015, 0); track.visible = false; scene.add(track);   // الممر الترابي مخفي: كله ثيل أخضر
+  // الممر الترابي القديم: من آخر المزرعة (z=-45) إلى باب المزرعة (z=45) — لون ثابت ما يتغير بالثلج/الموسم
+  const TRACK_COLOR = 0xb9a27a;
+  const trackMat = new THREE.MeshStandardMaterial({ color: TRACK_COLOR, roughness: 1 });
+  trackMat.userData.snowPatched = true;   // يمنع الثلج من تغيير لونه
+  const track = new THREE.Mesh(new THREE.PlaneGeometry(5, 90), trackMat);
+  track.rotation.x = -Math.PI / 2; track.position.set(0, 0.015, 0); track.receiveShadow = true; scene.add(track);
 
   // ---------- البوابة الكبيرة (بنهاية الممر) ----------
   const GATE_Z = 45, GATE_HALF = 3;
@@ -320,7 +324,8 @@ export function createWorld(scene: THREE.Scene) {
     leaf.add(cyl(0.12, 0.12, 0.2, 0xd4a83a, -s * (w - 0.35), 1.7, 0.1, 10));
     leaves.push(leaf);
   }
-  scene.add(box(2 * GATE_HALF, 0.02, 19, 0xb9a27a, 0, 0.03, GATE_Z + 9.5));         // امتداد الممر حتى الرصيف
+  const trackExt = box(2 * GATE_HALF, 0.02, 19, TRACK_COLOR, 0, 0.03, GATE_Z + 9.5);   // امتداد الممر حتى الرصيف (نفس اللون الثابت)
+  trackExt.material = trackMat; scene.add(trackExt);
 
   // السجادة تظهر فقط بالبوابات 4 و5 و6 (رقم داخلي 3 وما فوق)
   const carpetG = new THREE.Group(); carpetG.visible = false; scene.add(carpetG);
