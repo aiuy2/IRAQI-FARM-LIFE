@@ -156,9 +156,11 @@ const PLANT_REACH = 2.0;
 function plantReach() { return world.onPaver(player.position.x, player.position.z) ? 0 : PLANT_REACH; }
 
 function updateHud() {
-  $('#money').innerHTML = `${fmt(state.money)}${COIN}`;
-  $('#gems').innerHTML = `${fmt(state.gems)}${GEM}${Date.now() < state.boostEnds ? ' 📈' : ''}<b class="gem-plus">+</b>`;
-  $('#water').textContent = `الماء: ${fmt(state.tank)} / ${fmt(tankCap())} لتر${state.pumpOn ? ' 🔌' : ''}`;
+  $('#money').innerHTML = `${COIN}<b class="cur-n">${fmt(state.money)}</b>`;
+  $('#gems').innerHTML = `${GEM}<b class="cur-n">${fmt(state.gems)}${Date.now() < state.boostEnds ? ' 📈' : ''}</b><b class="gem-plus">+</b>`;
+  $('#water').textContent = `💧 ${fmt(state.tank)} / ${fmt(tankCap())} لتر${state.pumpOn ? ' 🔌' : ''}`;
+  const wp = Math.max(0, Math.min(1, state.tank / Math.max(1, tankCap())));
+  const wf = $('#waterFill'); wf.style.width = `${(wp * 100).toFixed(1)}%`; wf.classList.toggle('low', wp < 0.15);
   const h = Math.floor(state.time * 24), m = Math.floor((state.time * 24 - h) * 60);
   $('#clock').textContent = `اليوم ${state.day} — ${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')} ${atm.icon} ${atm.tempC}°`;
   $('#season').textContent = `${atm.season.icon} ${atm.season.name}`;

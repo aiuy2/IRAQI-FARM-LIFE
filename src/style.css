@@ -6,13 +6,14 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #263b2a; fon
 #hud button { pointer-events: auto; }
 .top { width: 100%; text-shadow: 0 1px 3px #000; }
 .brand { display: none; }   /* العنوان انشال حتى يطلع عداد الماء واليوم لفوق */
-.stats { display: block; font-size: 12px; }
-.stats::before { content: ''; float: left; width: 142px; height: 40px; }   /* مكان زر القائمة والمتجر */
-.stats span:not(:empty) { display: inline-block; margin: 0 0 4px 6px; background: rgba(15, 30, 20, .6); padding: 3px 8px; border-radius: 10px; }
+/* ===== ترتيب الواجهة العلوية (مثل الألعاب المشهورة) =====
+   يمين: العملات ← الجواهر ← عداد الماء (واليوم جواه) · يسار: القائمة + المتجر والموسم تحتهم */
+.stats { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; font-size: 12px; width: 176px; }
+.stats > span:not(:empty) { display: block; background: rgba(15, 30, 20, .6); padding: 3px 8px; border-radius: 10px; }
 .hidden { display: none !important; }
 #menuToggle { position: fixed; top: max(8px, env(safe-area-inset-top)); left: max(8px, env(safe-area-inset-left)); width: 44px; height: 40px; border: 0; border-radius: 12px; font-size: 20px; color: #fff; background: rgba(38, 80, 52, .9); }
-#message { position: fixed; top: calc(max(8px, env(safe-area-inset-top)) + 112px); right: 8px; max-width: 70vw; font-size: 12px; background: rgba(15, 30, 20, .7); border-radius: 10px; padding: 5px 10px; }
-.side { position: fixed; top: calc(max(8px, env(safe-area-inset-top)) + 48px); left: 8px; display: flex; flex-direction: column; gap: 6px; z-index: 2; pointer-events: auto; }
+#message { position: fixed; top: calc(max(8px, env(safe-area-inset-top)) + 148px); right: 8px; max-width: 70vw; font-size: 12px; background: rgba(15, 30, 20, .7); border-radius: 10px; padding: 5px 10px; }
+.side { position: fixed; top: calc(max(8px, env(safe-area-inset-top)) + 90px); left: 8px; display: flex; flex-direction: column; gap: 6px; z-index: 2; pointer-events: auto; }
 .side button, .crops button, .pick button, #doorBtn { min-height: 40px; border: 0; border-radius: 12px; padding: 6px 12px; font-size: 12px; font-weight: 600; color: #fff; background: rgba(38, 80, 52, .92); }
 .actions { position: fixed; right: max(12px, env(safe-area-inset-right)); bottom: max(28px, env(safe-area-inset-bottom)); display: grid; grid-template-columns: 62px; grid-template-areas: "harvest" "plant" "irrigate" "seeds"; gap: 10px; }
 .actions [data-action=harvest] { grid-area: harvest; }
@@ -35,7 +36,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #263b2a; fon
 .crops button { background: rgba(70, 55, 30, .94); padding: 6px 2px; }
 .crops button.selected { outline: 2px solid #ffd54a; }
 #doorBtn { position: fixed; right: 12px; bottom: calc(max(28px, env(safe-area-inset-bottom)) + 240px); font-size: 14px; border: 2px solid #ffd54a; }
-#hint { position: fixed; left: 50%; top: calc(max(8px, env(safe-area-inset-top)) + 150px); transform: translateX(-50%); font-size: 12px; background: rgba(15, 30, 20, .75); padding: 4px 10px; border-radius: 10px; white-space: nowrap; }
+#hint { position: fixed; left: 50%; top: calc(max(8px, env(safe-area-inset-top)) + 196px); transform: translateX(-50%); font-size: 12px; background: rgba(15, 30, 20, .75); padding: 4px 10px; border-radius: 10px; white-space: nowrap; }
 #hint:empty { display: none; }
 #joyZone { position: fixed; left: max(20px, env(safe-area-inset-left)); bottom: max(28px, env(safe-area-inset-bottom)); width: 130px; height: 130px; border-radius: 50%; touch-action: none; }
 #joyBase { position: absolute; left: 0; top: 0; width: 130px; height: 130px; border-radius: 50%; border: 2px solid rgba(255,255,255,.55); background: rgba(0,0,0,.28); opacity: .75; pointer-events: none; }
@@ -337,3 +338,23 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #263b2a; fon
 .gem-card .store-buy.ask { color: #2a1700; background: #ffb84a; }
 .gem-card .store-buy:disabled { color: rgba(255, 255, 255, .75); background: rgba(255, 255, 255, .12); }
 .gem-float.topup { font-size: 26px; color: #9dff9d; text-shadow: 0 0 10px #2fbf4f, 0 1px 3px #000; }
+
+/* ---------- الواجهة العلوية الجديدة ---------- */
+.cur-pill { display: flex !important; align-items: center; gap: 6px; width: 176px; height: 34px; padding: 0 10px !important; border-radius: 17px !important; font-size: 16px; font-weight: 800; background: linear-gradient(180deg, rgba(40, 30, 10, .82), rgba(20, 14, 4, .82)) !important; border: 1.5px solid rgba(255, 213, 74, .6); box-shadow: 0 2px 8px rgba(0, 0, 0, .4), inset 0 0 8px rgba(255, 213, 74, .12); }
+.cur-pill .coin { width: 22px; height: 22px; margin: 0; flex: 0 0 auto; vertical-align: 0; }
+.cur-pill .gem { width: 26px; height: 26px; margin: 0; flex: 0 0 auto; vertical-align: 0; }
+.cur-n { flex: 1; text-align: center; font-variant-numeric: tabular-nums; letter-spacing: .3px; }
+#money { color: #ffd54a; }
+.stats .gems-pill:not(:empty) { border: 1.5px solid rgba(206, 160, 255, .65); background: linear-gradient(135deg, rgba(74, 28, 130, .9), rgba(38, 18, 84, .9)) !important; }
+.cur-pill .gem-plus { flex: 0 0 auto; margin: 0; width: 22px; height: 22px; line-height: 21px; font-size: 18px; font-weight: 800; background: linear-gradient(180deg, #7be07b, #2fa84f); color: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .5); }
+
+#waterBox { width: 176px; padding: 5px 6px 4px; border-radius: 14px; background: rgba(8, 24, 40, .78); border: 1.5px solid rgba(110, 190, 255, .55); box-shadow: 0 2px 8px rgba(0, 0, 0, .4); }
+.wbar { position: relative; height: 22px; border-radius: 11px; overflow: hidden; background: rgba(0, 0, 0, .5); border: 1px solid rgba(255, 255, 255, .18); }
+#waterFill { position: absolute; top: 0; right: 0; bottom: 0; width: 0; border-radius: 11px; background: linear-gradient(180deg, #6fd0ff, #1f8fe0); transition: width .4s ease; }
+#waterFill.low { background: linear-gradient(180deg, #ff9a7a, #e0452a); }
+#water { position: relative; display: block; text-align: center; line-height: 22px; font-size: 12px; font-weight: 800; text-shadow: 0 1px 3px #000; white-space: nowrap; }
+#clock { margin-top: 3px; text-align: center; font-size: 11px; font-weight: 700; opacity: .95; white-space: nowrap; }
+
+#season { position: fixed; z-index: 1; top: calc(max(8px, env(safe-area-inset-top)) + 48px); left: max(8px, env(safe-area-inset-left)); height: 34px; padding: 0 12px; border-radius: 17px; font-size: 14px; font-weight: 800; align-items: center; background: linear-gradient(180deg, rgba(40, 30, 10, .82), rgba(20, 14, 4, .82)); border: 1.5px solid rgba(255, 213, 74, .5); box-shadow: 0 2px 8px rgba(0, 0, 0, .4); text-shadow: 0 1px 3px #000; }
+#season:not(:empty) { display: inline-flex; }
+#season:empty { display: none; }
