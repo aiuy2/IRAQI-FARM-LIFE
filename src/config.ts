@@ -336,11 +336,14 @@ export const limitGroupOf = (kind: CropKind): LimitGroup | null =>
   kind === 'palm' ? 'palm' : kind === 'citrus' ? 'citrus' : kind === 'veg' ? 'veg'
   : (kind === 'rose' || kind === 'flower' || kind === 'herb') ? 'bloom' : null;
 
-// سعر النخلة الزايدة (فوق 20) بالجواهر يختلف حسب الصنف: أرخص صنف 70 💎 ويطلع تدريجياً لأغلى صنف
+// سعر النبتة الزايدة (فوق 20) بالجواهر يختلف حسب الصنف (النخيل والحمضيات): أرخص صنف = الحد الأدنى ويطلع تدريجياً لأغلى صنف
 export const PALM_GEM_MIN = 70, PALM_GEM_MAX = 190;
-export const PALM_GEM_COST: Record<CropType, number> = (() => {
-  const ids = Object.values(CROPS).filter(d => d.kind === 'palm').sort((a, b) => a.seedCost - b.seedCost).map(d => d.id);
+export const CITRUS_GEM_MIN = 50, CITRUS_GEM_MAX = 150;
+const gemLadder = (kind: CropKind, min: number, max: number): Record<CropType, number> => {
+  const ids = Object.values(CROPS).filter(d => d.kind === kind).sort((a, b) => a.seedCost - b.seedCost).map(d => d.id);
   const out: Record<CropType, number> = {};
-  ids.forEach((id, i) => { out[id] = ids.length < 2 ? PALM_GEM_MIN : Math.round((PALM_GEM_MIN + ((PALM_GEM_MAX - PALM_GEM_MIN) * i) / (ids.length - 1)) / 5) * 5; });
+  ids.forEach((id, i) => { out[id] = ids.length < 2 ? min : Math.round((min + ((max - min) * i) / (ids.length - 1)) / 5) * 5; });
   return out;
-})();
+};
+export const PALM_GEM_COST: Record<CropType, number> = gemLadder('palm', PALM_GEM_MIN, PALM_GEM_MAX);
+export const CITRUS_GEM_COST: Record<CropType, number> = gemLadder('citrus', CITRUS_GEM_MIN, CITRUS_GEM_MAX);
