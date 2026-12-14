@@ -1638,8 +1638,8 @@ export function createWorld(scene: THREE.Scene) {
       }
     }
     Object.assign(EXT.market, lv >= 4 ? { minX: -7.6, maxX: 7.6, minZ: -4.2, maxZ: 4.2 } : { minX: -2.8, maxX: 2.8, minZ: -2.2, maxZ: 1.4 });
-    if (lv >= 4 && !marketSpotFree(anchors.market.x, anchors.market.z)) {   // السوق الكبير عريض: يلاقي له مكان فاضي غرب البوابة
-      for (const cx of [-13, -21, -29, -37, -45, -53, -61]) if (marketSpotFree(cx, MARKET_Z_GRAND)) { setPosition('market', cx, MARKET_Z_GRAND); break; }
+    if (lv >= 4 && !marketSpotFree(anchors.market.x, anchors.market.z)) {   // السوق الكبير عريض: يروح للزاوية الأمامية، وإذا مشغولة يلاقي له مكان فاضي
+      for (const cx of [MARKET_DEFAULT[0], -13, -21, -29, -37, -45, -53, -61]) if (marketSpotFree(cx, MARKET_Z_GRAND)) { setPosition('market', cx, MARKET_Z_GRAND); break; }   // الأفضلية: الزاوية الأمامية (مكان السوق الأصلي) وبعدها غرب البوابة
     }
     if (workersLv !== lv) buildWorkers(lv);
     refreshGrass();
