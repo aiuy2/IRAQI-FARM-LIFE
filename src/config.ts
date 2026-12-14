@@ -329,16 +329,17 @@ export const GEM_TOPUPS: { id: string; gems: number; bonus: number; icon: string
 ];
 
 // ---------- حدود الزراعة: فوق الحد تنزرع بالجواهر 💎 (مو بالعملات) ----------
-export type LimitGroup = 'palm' | 'citrus' | 'veg' | 'bloom';
-export const PLANT_FREE_LIMIT = { palm: 20, citrus: 20, bloom: 20, vegPerType: 1 };   // الحد المجاني (يُشترى بالعملات)
-export const PLANT_GEM_COST = { palm: 70, citrus: 50, veg: 20, bloom: 10 };           // سعر كل نبتة زيادة بالجواهر
+export type LimitGroup = 'palm' | 'citrus' | 'tree' | 'veg' | 'bloom';
+export const PLANT_FREE_LIMIT = { palm: 20, citrus: 20, tree: 20, bloom: 20, vegPerType: 1 };   // الحد المجاني (يُشترى بالعملات)
+export const PLANT_GEM_COST = { palm: 70, citrus: 50, tree: 10, veg: 20, bloom: 10 };           // سعر كل نبتة زيادة بالجواهر
 export const limitGroupOf = (kind: CropKind): LimitGroup | null =>
-  kind === 'palm' ? 'palm' : kind === 'citrus' ? 'citrus' : kind === 'veg' ? 'veg'
+  kind === 'palm' ? 'palm' : kind === 'citrus' ? 'citrus' : kind === 'tree' ? 'tree' : kind === 'veg' ? 'veg'
   : (kind === 'rose' || kind === 'flower' || kind === 'herb') ? 'bloom' : null;
 
 // سعر النبتة الزايدة (فوق 20) بالجواهر يختلف حسب الصنف (النخيل والحمضيات): أرخص صنف = الحد الأدنى ويطلع تدريجياً لأغلى صنف
 export const PALM_GEM_MIN = 70, PALM_GEM_MAX = 190;
 export const CITRUS_GEM_MIN = 50, CITRUS_GEM_MAX = 150;
+export const TREE_GEM_MIN = 10, TREE_GEM_MAX = 100;   // الأشجار (جهنمية / مزهرة / ظل وزينة): من 10 جوهرة للأرخص ويطلع للأغلى
 const gemLadder = (kind: CropKind, min: number, max: number): Record<CropType, number> => {
   const ids = Object.values(CROPS).filter(d => d.kind === kind).sort((a, b) => a.seedCost - b.seedCost).map(d => d.id);
   const out: Record<CropType, number> = {};
@@ -347,3 +348,4 @@ const gemLadder = (kind: CropKind, min: number, max: number): Record<CropType, n
 };
 export const PALM_GEM_COST: Record<CropType, number> = gemLadder('palm', PALM_GEM_MIN, PALM_GEM_MAX);
 export const CITRUS_GEM_COST: Record<CropType, number> = gemLadder('citrus', CITRUS_GEM_MIN, CITRUS_GEM_MAX);
+export const TREE_GEM_COST: Record<CropType, number> = gemLadder('tree', TREE_GEM_MIN, TREE_GEM_MAX);
