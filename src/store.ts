@@ -159,6 +159,9 @@ export interface ShopRow {
   btn?: string;   // زر فعّال حتى لو مملوك (مثل تشغيل/إيقاف التنقيط)
 }
 export interface TankStyle { color: number | null }
+/** متجر الجواهر: تبويب «شحن» (باقات) + تبويب «المشتريات» */
+export interface GemTopup { id: string; gems: number; bonus: number; icon: string }
+export interface GemShop extends Pick<WaterShop, 'money' | 'rows' | 'buy'> { topups(): GemTopup[]; topup(id: string): number }
 export interface WaterShop {
   money(): number; rows(): ShopRow[]; buy(id: string): void;
   getStyle(): TankStyle; setStyle(color: number | null): void;
@@ -178,7 +181,7 @@ const TANK_COLORS: [string, number][] = [
 ];
 export function initStore(onPick: (name: string) => void = () => {}, shop?: WaterShop, getSelected: () => string = () => '', houses?: Pick<WaterShop, 'money' | 'rows' | 'buy'>, pavers?: PaverShop,
   estate?: Record<string, { icon: string; name: string; shop: Pick<WaterShop, 'money' | 'rows' | 'buy'>; rename?: { get(): string; set(n: string): void }; extra?: { label(): string; run(): void }; note?: () => string }>,
-  gems?: Pick<WaterShop, 'money' | 'rows' | 'buy'>) {
+  gems?: GemShop) {
   const panel = document.querySelector<HTMLElement>('#store')!;
   const $p = (s: string) => panel.querySelector<HTMLElement>(s)!;
   const home = $p('.store-home'), plantView = $p('.store-plant'), waterView = $p('.store-water'), paintView = $p('.store-paint'), paversView = $p('.store-pavers');
@@ -192,11 +195,18 @@ export function initStore(onPick: (name: string) => void = () => {}, shop?: Wate
 
   let houseView = false;
   let gemMode = false;   // متجر جواهر المزرعة (عملة ثانية)
+  let gemTab: 'topup' | 'buy' = 'topup';
+  let gemConfirm = { id: '', t: 0 };   // ضغطة أولى على مشترى غالي = تأكيد، الثانية = شراء
+  let heroAnim = 0;                    // عدّاد الرصيد يعدّ تصاعدياً بعد الشحن
+  const gemTabs = document.createElement('div');
+  gemTabs.className = 'store-gemtabs hidden';
+  $p('.store-waterlist').before(gemTabs);
   let estateKind: string | null = null;
   let fromHouse = false;   // فُتح القسم من داخل «تطوير البيت والمزرعة» (زر الرجوع يرجع له)
   const show = (v: View) => {
     view = v;
     houseView = false; estateKind = null; gemMode = false; waterView.classList.remove('gems');
+    gemTabs.classList.add('hidden'); $p('.store-waterlist').classList.remove('gem-topups', 'gem-shopgrid');
     panel.querySelectorAll('.store-estate-strip.in-water').forEach(e => e.classList.add('hidden'));
     panel.querySelector('.store-paintbtn')!.classList.remove('hidden');
     panel.querySelector('.store-rename')!.classList.add('hidden');
@@ -261,6 +271,94 @@ export function initStore(onPick: (name: string) => void = () => {}, shop?: Wate
       row.append(th, tx, btn);
       list.appendChild(row);
     });
+    list.scrollTop = top;
+  };
+
+  // ---------- متجر الجواهر: تبويبين (شحن / مشتريات) ----------
+  const CONFIRM_FROM = 10;   // المشتريات من هذا السعر وفوق تحتاج ضغطة تأكيد
+  const spawnFloat = (el: Element, n: number) => {
+    const r = el.getBoundingClientRect();
+    const f = document.createElement('div'); f.className = 'gem-float topup'; f.innerHTML = `+${fmt(n)}${GEM}`;
+    f.style.left = `${r.left + r.width / 2 - 30}px`; f.style.top = `${r.top + r.height / 2 - 20}px`;
+    document.body.appendChild(f); setTimeout(() => f.remove(), 1700);
+  };
+  const countUp = (src: GemShop, from: number, to: number) => {
+    const hero = $p('.store-money'), t0 = performance.now(); heroAnim++;
+    const id = heroAnim;
+    hero.classList.remove('pulse'); void hero.offsetWidth; hero.classList.add('pulse');
+    const step = (t: number) => {
+      if (id !== heroAnim) return;
+      const k = Math.min(1, (t - t0) / 900), v = Math.round(from + (to - from) * (1 - Math.pow(1 - k, 3)));
+      const b = hero.querySelector('b'); if (b) b.textContent = fmt(v);
+      if (k < 1) requestAnimationFrame(step); else { heroAnim = 0; const b2 = hero.querySelector('b'); if (b2) b2.textContent = fmt(src.money()); }
+    };
+    requestAnimationFrame(step);
+  };
+  const renderGems = (src: GemShop) => {
+    const hero = $p('.store-money');
+    if (!hero.querySelector('.gem-hero-txt')) hero.innerHTML = `<span class="gem-hero-ico"></span><span class="gem-hero-txt"><small>رصيدك من جواهر المزرعة</small><b></b></span>`;
+    if (!heroAnim) hero.querySelector('b')!.textContent = fmt(src.money());
+    gemTabs.classList.remove('hidden');
+    gemTabs.replaceChildren();
+    ([['topup', `${GEM} شحن الجواهر`], ['buy', '🛒 المشتريات']] as const).forEach(([id, label]) => {
+      const b = document.createElement('button'); b.innerHTML = label; b.classList.toggle('on', gemTab === id);
+      b.addEventListener('click', () => { gemTab = id; gemConfirm.id = ''; renderGems(src); });
+      gemTabs.appendChild(b);
+    });
+    const list = $p('.store-waterlist');
+    const top = list.scrollTop;
+    list.classList.toggle('gem-topups', gemTab === 'topup');
+    list.classList.toggle('gem-shopgrid', gemTab === 'buy');
+    list.replaceChildren();
+    if (gemTab === 'topup') {
+      src.topups().forEach((p, i) => {
+        const card = document.createElement('button'); card.className = 'gem-pack';
+        const size = 26 + i * 7;   // الباقة الأكبر جوهرتها أكبر
+        card.innerHTML = `<span class="gem-pack-ico" style="font-size:${size}px">${GEM}</span><b class="gem-n">${fmt(p.gems)}</b>`
+          + (p.bonus ? `<span class="gem-bonus">+${fmt(p.bonus)} هدية</span>` : `<span class="gem-bonus none">بدون هدية</span>`)
+          + `<small class="gem-cost">شحن تجريبي</small>`;
+        if (i === src.topups().length - 1) { const tag = document.createElement('span'); tag.className = 'gem-tag'; tag.textContent = 'الأوفر'; card.appendChild(tag); }
+        card.addEventListener('click', () => {
+          const from = src.money(), added = src.topup(p.id);
+          if (!added) return;
+          spawnFloat(card, added); countUp(src, from, src.money());
+        });
+        list.appendChild(card);
+      });
+      const note = document.createElement('div'); note.className = 'gem-note';
+      note.textContent = 'الشحن هسه تجريبي: الجواهر تنضاف مباشرة. الدفع الحقيقي ننربطه بعدين.';
+      list.appendChild(note);
+    } else {
+      const bal = src.money();
+      src.rows().forEach(r => {
+        const card = document.createElement('div'); card.className = 'gem-card' + (r.status === 'locked' ? ' off' : '');
+        const th = document.createElement('span'); th.className = 'store-thumb';
+        th.style.background = `radial-gradient(circle at 35% 30%, #ffffff55, ${r.bg})`;
+        const em = document.createElement('i'); em.textContent = r.emoji; th.appendChild(em);
+        const n = document.createElement('b'); n.textContent = r.name;
+        const d = document.createElement('small'); d.textContent = r.desc;
+        const pr = document.createElement('span'); pr.className = 'gem-price'; pr.innerHTML = r.price ? `${fmt(r.price)}${GEM}` : '';
+        const btn = document.createElement('button'); btn.className = 'store-buy';
+        if (r.status !== 'available') {
+          btn.textContent = r.label ?? '🔒'; btn.disabled = true;
+        } else if (bal < r.price) {
+          btn.classList.add('short'); btn.innerHTML = `ناقص ${fmt(r.price - bal)}${GEM}`;
+          btn.addEventListener('click', () => { gemTab = 'topup'; renderGems(src); });   // ما يكفي؟ يودّيك للشحن
+        } else {
+          const asking = gemConfirm.id === r.id && Date.now() - gemConfirm.t < 3000;
+          btn.textContent = asking ? 'تأكيد الشراء؟' : (r.btn ?? 'شراء');
+          if (asking) btn.classList.add('ask');
+          btn.addEventListener('click', () => {
+            if (r.price >= CONFIRM_FROM && !(gemConfirm.id === r.id && Date.now() - gemConfirm.t < 3000)) {
+              gemConfirm = { id: r.id, t: Date.now() }; renderGems(src); return;
+            }
+            gemConfirm.id = ''; src.buy(r.id); renderGems(src);
+          });
+        }
+        card.append(th, n, d, pr, btn);
+        list.appendChild(card);
+      });
+    }
     list.scrollTop = top;
   };
 
@@ -370,14 +468,15 @@ export function initStore(onPick: (name: string) => void = () => {}, shop?: Wate
   };
   $p('[data-store="house"]').addEventListener('click', openHouse);
   setInterval(() => { if (houseView && view === 'water' && !panel.classList.contains('hidden')) renderWater(houses); }, 1000);
-  const openGems = () => {
+  const openGems = (tab: 'topup' | 'buy' = 'topup') => {
     if (!gems) return;
-    show('water'); gemMode = true; fromHouse = false;
+    panel.classList.remove('hidden'); show('water'); gemMode = true; fromHouse = false;
+    gemTab = tab; gemConfirm.id = ''; heroAnim = 0; $p('.store-money').replaceChildren();
     waterView.classList.add('gems'); title.textContent = '💎 جواهر المزرعة';
-    $p('.store-paintbtn').classList.add('hidden'); renderWater(gems);
+    $p('.store-paintbtn').classList.add('hidden'); renderGems(gems);
   };
-  $p('[data-store="gems"]').addEventListener('click', openGems);
-  setInterval(() => { if (gemMode && view === 'water' && !panel.classList.contains('hidden')) renderWater(gems); }, 1000);
+  $p('[data-store="gems"]').addEventListener('click', () => openGems());
+  setInterval(() => { if (gems && gemMode && gemTab === 'buy' && !heroAnim && view === 'water' && !panel.classList.contains('hidden')) renderGems(gems); }, 1000);
   $p('.store-paintbtn').addEventListener('click', () => { show('paint'); renderPaint(); });
   back.addEventListener('click', () => {
     if (view === 'paint') { show('water'); renderWater(); }
@@ -395,5 +494,5 @@ export function initStore(onPick: (name: string) => void = () => {}, shop?: Wate
     override = handler ?? null;
     if (handler) title.textContent = '🔄 اختر الصنف الجديد';
   };
-  return { openPlant };
+  return { openPlant, openGems };
 }

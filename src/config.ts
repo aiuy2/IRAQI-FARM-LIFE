@@ -318,3 +318,12 @@ export const GEM_PACKS: { id: string; name: string; gems: number; money: number;
   { id: 'pack2', name: 'صندوق دنانير', gems: 10, money: 1200000, icon: '🧰' },
   { id: 'pack3', name: 'خزينة ملكية', gems: 30, money: 4000000, icon: '👑' }
 ];
+
+// باقات شحن الجواهر (تجريبية هسه: تنضاف مباشرة. نربطها بالدفع الحقيقي بعدين)
+// gems = الأساسي، bonus = هدية إضافية على الباقات الكبيرة
+export const GEM_TOPUPS: { id: string; gems: number; bonus: number; icon: string }[] = [
+  { id: 'gt10', gems: 10, bonus: 0, icon: '💎' },
+  { id: 'gt50', gems: 50, bonus: 5, icon: '💎' },
+  { id: 'gt120', gems: 120, bonus: 18, icon: '💎' },
+  { id: 'gt300', gems: 300, bonus: 60, icon: '💎' }
+];

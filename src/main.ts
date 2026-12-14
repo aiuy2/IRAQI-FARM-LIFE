@@ -13,7 +13,7 @@ import { Atmosphere, QUALITY_NAMES, QUALITY_ORDER, getQuality, setQuality } from
 import {
   CROPS, CROP_ORDER, CROP_BY_NAME, REFUND_RATE, type CropType, START_MONEY, TANK_TIERS, PUMP_TIERS,
   PUMP_COST_PER_LITRE, DAY_SECONDS, HOUSE_NAMES, HOUSE_COSTS, HOUSE_HOURS, DRIP_COST, DRIP_TANK_FACTOR, ESTATE, ESTATE_KINDS, MARKET_BONUS, type EstateKind,
-  START_GEMS, DAILY_GEMS, GEMS_PER_SALE, BOOST_BONUS, BOOST_MINUTES, BOOST_COST, FILL_TANK_COST, WATER_ALL_COST, GEM_PACKS
+  START_GEMS, DAILY_GEMS, GEMS_PER_SALE, BOOST_BONUS, BOOST_MINUTES, BOOST_COST, FILL_TANK_COST, WATER_ALL_COST, GEM_PACKS, GEM_TOPUPS
 } from './config';
 
 // ---------- المشهد ----------
@@ -156,7 +156,7 @@ function plantReach() { return world.onPaver(player.position.x, player.position.
 
 function updateHud() {
   $('#money').innerHTML = `${fmt(state.money)}${COIN}`;
-  $('#gems').innerHTML = `${fmt(state.gems)}${GEM}${Date.now() < state.boostEnds ? ' 📈' : ''}`;
+  $('#gems').innerHTML = `${fmt(state.gems)}${GEM}${Date.now() < state.boostEnds ? ' 📈' : ''}<b class="gem-plus">+</b>`;
   $('#water').textContent = `الماء: ${fmt(state.tank)} / ${fmt(tankCap())} لتر${state.pumpOn ? ' 🔌' : ''}`;
   const h = Math.floor(state.time * 24), m = Math.floor((state.time * 24 - h) * 60);
   $('#clock').textContent = `اليوم ${state.day} — ${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')} ${atm.icon} ${atm.tempC}°`;
@@ -393,6 +393,14 @@ function spendGems(cost: number): boolean {
 }
 const gemShop = {
   money: () => state.gems,
+  topups: () => GEM_TOPUPS,
+  /** شحن تجريبي: يضيف الجواهر مباشرة (لاحقاً يُربط بالدفع الحقيقي) ويرجّع المجموع اللي انضاف */
+  topup(id: string): number {
+    const pk = GEM_TOPUPS.find(g => g.id === id); if (!pk) return 0;
+    const n = pk.gems + pk.bonus;
+    state.gems += n; save(false); updateHud();
+    return n;
+  },
   rows(): ShopRow[] {
     const boostOn = Date.now() < state.boostEnds;
     const rows: ShopRow[] = [];
@@ -456,6 +464,7 @@ const plantStore = initStore(name => {
     rename: k === 'market' ? { get: () => world.marketName, set: (n: string) => { world.setMarketName(n); save(false); message(`تم تغيير اسم السوق إلى «${world.marketName}» ✅`); } } : undefined
   }])) as Record<EstateKind, { icon: string; name: string; shop: ReturnType<typeof estateShop>; rename?: { get(): string; set(n: string): void }; extra?: { label(): string; run(): void }; note?: () => string }>,
   gemShop);
+$('#gems').addEventListener('click', () => plantStore.openGems('topup'));   // علامة + بجنب العداد تفتح الشحن مباشرة
 if (legacyRefund) { save(false); setTimeout(() => message(`انحذفت الكهرباء والإنارة من اللعبة، ورجعنا لك ${fmt(legacyRefund)} د.ع ثمن أعمدة الإنارة 💰`), 800); }
 $('#menuToggle').addEventListener('click', () => $('#side').classList.toggle('hidden'));
 
