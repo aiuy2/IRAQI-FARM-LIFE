@@ -28,6 +28,9 @@ export type SaveData = {
   flag?: string;           // العلم المختار: c:IQ دولة · a:اسم علم خاص · u:custom صورة اللاعب
   marketV?: number;        // نسخة مكان السوق (لإعادته للحائط مرة وحدة)
   marketName?: string;     // اسم السوق على اللوحة
+  gems?: number;           // جواهر المزرعة
+  lastDaily?: string;      // آخر يوم (حقيقي) استلم فيه مكافأة الدخول
+  boostEnds?: number;      // وقت انتهاء بونص البيع (ms)
   places?: Partial<Record<'house' | 'well' | 'market', [number, number]>>; // أماكن البيت والبئر والسوق
 };
 

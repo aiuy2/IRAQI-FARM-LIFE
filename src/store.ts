@@ -117,6 +117,7 @@ const CATEGORIES: Category[] = [
 ];
 
 const fmtN = (n: number) => Math.round(n).toLocaleString('en-US');
+const GEM = '<i class="gem"></i>';   // جواهر المزرعة 💎
 const COIN = '<i class="coin"></i>';   // العملة الصفراء
 const defOf = (it: Item) => { const id = CROP_BY_NAME[it[0]]; return id ? CROPS[id] : undefined; };
 // ترتيب من الأرخص للأغلى (الأصناف اللي ما إلها سعر تبقى بآخر القائمة بنفس ترتيبها)
@@ -176,7 +177,8 @@ const TANK_COLORS: [string, number][] = [
   ['أبيض', 0xf2f2f2], ['فضي', 0xb0b7bd], ['رمادي', 0x757575], ['أسود', 0x1c1c1c]
 ];
 export function initStore(onPick: (name: string) => void = () => {}, shop?: WaterShop, getSelected: () => string = () => '', houses?: Pick<WaterShop, 'money' | 'rows' | 'buy'>, pavers?: PaverShop,
-  estate?: Record<string, { icon: string; name: string; shop: Pick<WaterShop, 'money' | 'rows' | 'buy'>; rename?: { get(): string; set(n: string): void }; extra?: { label(): string; run(): void }; note?: () => string }>) {
+  estate?: Record<string, { icon: string; name: string; shop: Pick<WaterShop, 'money' | 'rows' | 'buy'>; rename?: { get(): string; set(n: string): void }; extra?: { label(): string; run(): void }; note?: () => string }>,
+  gems?: Pick<WaterShop, 'money' | 'rows' | 'buy'>) {
   const panel = document.querySelector<HTMLElement>('#store')!;
   const $p = (s: string) => panel.querySelector<HTMLElement>(s)!;
   const home = $p('.store-home'), plantView = $p('.store-plant'), waterView = $p('.store-water'), paintView = $p('.store-paint'), paversView = $p('.store-pavers');
@@ -189,11 +191,12 @@ export function initStore(onPick: (name: string) => void = () => {}, shop?: Wate
   let current = CATEGORIES[0].id;
 
   let houseView = false;
+  let gemMode = false;   // متجر جواهر المزرعة (عملة ثانية)
   let estateKind: string | null = null;
   let fromHouse = false;   // فُتح القسم من داخل «تطوير البيت والمزرعة» (زر الرجوع يرجع له)
   const show = (v: View) => {
     view = v;
-    houseView = false; estateKind = null;
+    houseView = false; estateKind = null; gemMode = false; waterView.classList.remove('gems');
     panel.querySelectorAll('.store-estate-strip.in-water').forEach(e => e.classList.add('hidden'));
     panel.querySelector('.store-paintbtn')!.classList.remove('hidden');
     panel.querySelector('.store-rename')!.classList.add('hidden');
@@ -226,7 +229,9 @@ export function initStore(onPick: (name: string) => void = () => {}, shop?: Wate
   const fmt = (n: number) => Math.round(n).toLocaleString('en-US');
   const renderWater = (src: Pick<WaterShop, 'money' | 'rows' | 'buy'> | undefined = shop) => {
     if (!src) return;
-    $p('.store-money').innerHTML = `${fmt(src.money())}${COIN}`;
+    if (gemMode) $p('.store-money').innerHTML = `<span class="gem-hero-ico"></span><span class="gem-hero-txt"><small>رصيدك من جواهر المزرعة</small><b>${fmt(src.money())}</b></span>`;
+    else $p('.store-money').innerHTML = `${fmt(src.money())}${COIN}`;
+    const CUR = gemMode ? GEM : COIN;
     const list = $p('.store-waterlist');
     const top = list.scrollTop;
     list.replaceChildren();
@@ -242,7 +247,7 @@ export function initStore(onPick: (name: string) => void = () => {}, shop?: Wate
       const n = document.createElement('b'); n.textContent = r.name;
       const d = document.createElement('small'); d.textContent = r.desc;
       const pr = document.createElement('small'); pr.className = 'store-price';
-      pr.innerHTML = r.price ? `${fmt(r.price)}${COIN}` : 'مجاني';
+      pr.innerHTML = r.price ? `${fmt(r.price)}${CUR}` : 'مجاني';
       if (r.btn && !r.showPrice) tx.append(n, d); else tx.append(n, d, pr);   // صف التشغيل/الإيقاف ما يحتاج سعر
       const btn = document.createElement('button');
       btn.className = 'store-buy';
@@ -365,6 +370,14 @@ export function initStore(onPick: (name: string) => void = () => {}, shop?: Wate
   };
   $p('[data-store="house"]').addEventListener('click', openHouse);
   setInterval(() => { if (houseView && view === 'water' && !panel.classList.contains('hidden')) renderWater(houses); }, 1000);
+  const openGems = () => {
+    if (!gems) return;
+    show('water'); gemMode = true; fromHouse = false;
+    waterView.classList.add('gems'); title.textContent = '💎 جواهر المزرعة';
+    $p('.store-paintbtn').classList.add('hidden'); renderWater(gems);
+  };
+  $p('[data-store="gems"]').addEventListener('click', openGems);
+  setInterval(() => { if (gemMode && view === 'water' && !panel.classList.contains('hidden')) renderWater(gems); }, 1000);
   $p('.store-paintbtn').addEventListener('click', () => { show('paint'); renderPaint(); });
   back.addEventListener('click', () => {
     if (view === 'paint') { show('water'); renderWater(); }

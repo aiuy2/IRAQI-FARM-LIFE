@@ -302,3 +302,19 @@ export const MARKET_BONUS = [0, 0.1, 0.2, 0.35, 0.5];   // زيادة سعر ا�
 export const TV_ALBUMS: { name: string; file: string }[] = [
   { name: '🎬 الألبوم 1', file: 'tv.mp4' }
 ];
+
+
+// ---------- جواهر المزرعة 💎 (العملة الثانية) ----------
+export const START_GEMS = 25;            // هدية البداية
+export const DAILY_GEMS = 5;             // مكافأة الدخول اليومية (يوم حقيقي)
+export const GEMS_PER_SALE = 20000;      // جوهرة لكل 20,000 دينار من مبيعات الشاحنة
+export const BOOST_BONUS = 0.25;         // زيادة أسعار البيع
+export const BOOST_MINUTES = 30;         // مدة البونص
+export const BOOST_COST = 8;
+export const FILL_TANK_COST = 5;
+export const WATER_ALL_COST = 3;
+export const GEM_PACKS: { id: string; name: string; gems: number; money: number; icon: string }[] = [
+  { id: 'pack1', name: 'كيس دنانير', gems: 3, money: 300000, icon: '💰' },
+  { id: 'pack2', name: 'صندوق دنانير', gems: 10, money: 1200000, icon: '🧰' },
+  { id: 'pack3', name: 'خزينة ملكية', gems: 30, money: 4000000, icon: '👑' }
+];

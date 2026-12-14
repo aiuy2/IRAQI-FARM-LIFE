@@ -264,3 +264,44 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #263b2a; fon
   background: #c98f00; opacity: .75;
 }
 #money { color: #ffd54a; font-weight: 700; }
+
+/* ---------- جواهر المزرعة 💎 ---------- */
+.gem {
+  display: inline-block; width: 1.25em; height: 1.25em; margin: 0 .25em; vertical-align: -0.28em;
+  background: url(./assets/gem-sm.png) center / contain no-repeat;
+  filter: drop-shadow(0 0 3px rgba(190, 120, 255, .75));
+}
+.gem-ico { display: block; width: 58px; height: 58px; background: url(./assets/gem.png) center / contain no-repeat; filter: drop-shadow(0 0 10px rgba(190, 120, 255, .8)); animation: gemFloat 3.2s ease-in-out infinite; }
+@keyframes gemFloat { 50% { transform: translateY(-4px) scale(1.04); } }
+.stats .gems-pill:not(:empty) {
+  position: relative; overflow: hidden; color: #f1dcff; font-weight: 700; letter-spacing: .2px;
+  background: linear-gradient(135deg, rgba(74, 28, 130, .85), rgba(38, 18, 84, .85));
+  border: 1px solid rgba(206, 160, 255, .55);
+  box-shadow: 0 0 10px rgba(150, 90, 230, .35), inset 0 0 8px rgba(220, 180, 255, .15);
+}
+.gems-pill::after { content: ''; position: absolute; top: 0; left: -60%; width: 40%; height: 100%; background: linear-gradient(100deg, transparent, rgba(255, 255, 255, .35), transparent); transform: skewX(-20deg); animation: gemShine 5s ease-in-out infinite; }
+@keyframes gemShine { 0%, 70% { left: -60%; } 100% { left: 140%; } }
+.gems-pill.pulse { animation: gemPulse .7s ease-out; }
+@keyframes gemPulse { 0% { transform: scale(1); } 35% { transform: scale(1.18); box-shadow: 0 0 18px rgba(200, 140, 255, .9); } 100% { transform: scale(1); } }
+.gem-float { position: fixed; z-index: 40; pointer-events: none; font-weight: 800; font-size: 18px; color: #e9ccff; text-shadow: 0 0 8px #9b4dff, 0 1px 3px #000; animation: gemFloatUp 1.6s ease-out forwards; }
+@keyframes gemFloatUp { from { opacity: 1; transform: translateY(0); } to { opacity: 0; transform: translateY(-60px); } }
+
+.store-gembig { border-color: rgba(200, 150, 255, .7); background: linear-gradient(145deg, rgba(86, 38, 150, .96), rgba(34, 18, 78, .96)); box-shadow: 0 0 18px rgba(140, 80, 220, .35), inset 0 0 14px rgba(220, 180, 255, .12); }
+.store-gembig:active { background: linear-gradient(145deg, rgba(110, 56, 184, .98), rgba(50, 26, 104, .98)); }
+.store-gembig small { color: #e6d2ff; }
+
+/* واجهة متجر الجواهر */
+.store-water.gems .store-money {
+  display: flex; align-items: center; gap: 12px; margin: 4px 0 10px; padding: 12px 16px; border-radius: 18px; color: #f6e8ff;
+  background: radial-gradient(circle at 85% 20%, rgba(190, 120, 255, .45), transparent 60%), linear-gradient(135deg, #4a1c82, #25124f);
+  border: 1px solid rgba(214, 170, 255, .6); box-shadow: 0 4px 18px rgba(110, 50, 190, .4), inset 0 0 12px rgba(230, 200, 255, .12);
+}
+.gem-hero-ico { width: 46px; height: 46px; flex: 0 0 auto; background: url(./assets/gem.png) center / contain no-repeat; filter: drop-shadow(0 0 8px rgba(200, 140, 255, .9)); }
+.gem-hero-txt { display: flex; flex-direction: column; line-height: 1.15; }
+.gem-hero-txt small { font-size: 12px; font-weight: 500; opacity: .8; }
+.gem-hero-txt b { font-size: 26px; letter-spacing: .5px; }
+.store-water.gems .store-tool { border-color: rgba(190, 140, 255, .28); background: linear-gradient(135deg, rgba(120, 70, 190, .16), rgba(255, 255, 255, .04)); }
+.store-water.gems .store-tool.current { border-color: #d8a8ff; background: rgba(190, 130, 255, .18); }
+.store-water.gems .store-price { color: #e2b8ff; }
+.store-water.gems .store-buy { background: linear-gradient(135deg, #8a4fe0, #5a2aa8); box-shadow: 0 2px 8px rgba(120, 60, 200, .5); }
+.store-water.gems .store-buy:disabled { background: rgba(255, 255, 255, .12); box-shadow: none; }

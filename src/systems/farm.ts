@@ -407,6 +407,16 @@ export class FarmSystems {
     return { litres: Math.round(used), count };
   }
 
+  /** سقي كل المزروعات فوراً (يُستخدم من جواهر المزرعة) */
+  waterAll() {
+    let count = 0;
+    for (const c of this.crops) {
+      if (CROPS[c.type].decor || c.water >= 0.99) continue;
+      c.water = 1; count++; this.refresh(c, false);
+    }
+    return count;
+  }
+
   /** حصاد الناضج القريب */
   harvest(pos: THREE.Vector3, radius: number) {
     const got: Partial<Record<CropType, number>> = {};

@@ -12,7 +12,8 @@ import { Pavers, PAVERS, PAVER_BY_ID, PAVER_REFUND, paverThumb, PAVER_LIMIT, typ
 import { Atmosphere, QUALITY_NAMES, QUALITY_ORDER, getQuality, setQuality } from './systems/weather';
 import {
   CROPS, CROP_ORDER, CROP_BY_NAME, REFUND_RATE, type CropType, START_MONEY, TANK_TIERS, PUMP_TIERS,
-  PUMP_COST_PER_LITRE, DAY_SECONDS, HOUSE_NAMES, HOUSE_COSTS, HOUSE_HOURS, DRIP_COST, DRIP_TANK_FACTOR, ESTATE, ESTATE_KINDS, MARKET_BONUS, type EstateKind
+  PUMP_COST_PER_LITRE, DAY_SECONDS, HOUSE_NAMES, HOUSE_COSTS, HOUSE_HOURS, DRIP_COST, DRIP_TANK_FACTOR, ESTATE, ESTATE_KINDS, MARKET_BONUS, type EstateKind,
+  START_GEMS, DAILY_GEMS, GEMS_PER_SALE, BOOST_BONUS, BOOST_MINUTES, BOOST_COST, FILL_TANK_COST, WATER_ALL_COST, GEM_PACKS
 } from './config';
 
 // ---------- المشهد ----------
@@ -70,6 +71,8 @@ const tankLv0 = clampLv(saved.tankLevel, TANK_TIERS.length - 1);
 const legacyRefund = (Array.isArray(saved.poles) ? saved.poles.length : 0) * 40000;
 const state = {
   money: (saved.money ?? START_MONEY) + legacyRefund,
+  gems: Math.max(0, Math.floor(Number(saved.gems ?? START_GEMS)) || 0),   // جواهر المزرعة 💎
+  boostEnds: Number(saved.boostEnds) || 0,   // نهاية بونص البيع
   tankLevel: tankLv0,
   tankColor: (typeof saved.tankColor === 'number' ? saved.tankColor : null) as number | null,
   pumpLevel: clampLv(saved.pumpLevel, PUMP_TIERS.length - 1),
@@ -108,7 +111,7 @@ const tool = {
   harvestRadius: () => 4,
   yieldMult: () => 1,
   sellRange: () => 9,
-  sellBonus: () => 0,
+  sellBonus: () => (Date.now() < state.boostEnds ? BOOST_BONUS : 0),
   refundRate: () => REFUND_RATE
 };
 farm.mods.growth = 1;
@@ -126,6 +129,17 @@ atm.scan();
 const $ = (id: string) => document.querySelector<HTMLElement>(id)!;
 const fmt = (n: number) => Math.round(n).toLocaleString('en-US');
 const COIN = '<i class="coin"></i>';   // العملة الصفراء (بدل كتابة د.ع) بكل اللعبة
+const GEM = '<i class="gem"></i>';     // جواهر المزرعة 💎 (العملة الثانية)
+/** إضافة جواهر مع تأثير بصري (نبضة + رقم يطلع) */
+function addGems(n: number) {
+  if (n <= 0) return;
+  state.gems += n; updateHud();
+  const pill = $('#gems'); pill.classList.remove('pulse'); void pill.offsetWidth; pill.classList.add('pulse');
+  const r = pill.getBoundingClientRect();
+  const f = document.createElement('div'); f.className = 'gem-float'; f.innerHTML = `+${fmt(n)}${GEM}`;
+  f.style.left = `${r.left + r.width / 2 - 20}px`; f.style.top = `${r.bottom + 2}px`;
+  document.body.appendChild(f); setTimeout(() => f.remove(), 1700);
+}
 let msgTimer = 0;
 /** كل رسالة تختفي لحالها بعد ثواني (حسب طولها). ms اختياري لتحديد المدة يدوياً */
 let curMsg = '';
@@ -142,6 +156,7 @@ function plantReach() { return world.onPaver(player.position.x, player.position.
 
 function updateHud() {
   $('#money').innerHTML = `${fmt(state.money)}${COIN}`;
+  $('#gems').innerHTML = `${fmt(state.gems)}${GEM}${Date.now() < state.boostEnds ? ' 📈' : ''}`;
   $('#water').textContent = `الماء: ${fmt(state.tank)} / ${fmt(tankCap())} لتر${state.pumpOn ? ' 🔌' : ''}`;
   const h = Math.floor(state.time * 24), m = Math.floor((state.time * 24 - h) * 60);
   $('#clock').textContent = `اليوم ${state.day} — ${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')} ${atm.icon} ${atm.tempC}°`;
@@ -369,6 +384,64 @@ const paverShop: PaverShop = {
 $('#paverMore').addEventListener('click', () => { if (state.paverSel) buyPaver(state.paverSel); updateHud(); });
 $('#paverOff').addEventListener('click', () => { state.paverSel = null; updateHud(); });
 
+// ---------- متجر جواهر المزرعة 💎 ----------
+const hoursLeft = () => Math.max(0, (buildEndsAt - Date.now()) / 3600000);
+const speedCost = () => Math.max(2, Math.ceil(hoursLeft()) * 2);
+function spendGems(cost: number): boolean {
+  if (state.gems < cost) { message(`جواهرك ما تكفي 💎 تحتاج ${fmt(cost)} وعندك ${fmt(state.gems)}.`); return false; }
+  state.gems -= cost; return true;
+}
+const gemShop = {
+  money: () => state.gems,
+  rows(): ShopRow[] {
+    const boostOn = Date.now() < state.boostEnds;
+    const rows: ShopRow[] = [];
+    rows.push(buildEndsAt
+      ? { id: 'speed', name: 'تسريع البناء', emoji: '⚡', bg: '#7b3fe4', price: speedCost(), status: 'available', showPrice: true, desc: `ينهي بناء البيت فوراً (باقي ${timeLeft()})` }
+      : { id: 'speed', name: 'تسريع البناء', emoji: '⚡', bg: '#7b3fe4', price: 0, status: 'locked', label: 'ماكو بناء', desc: 'يتفعّل لما يكون عندك بناء شغّال' });
+    rows.push(state.tank >= tankCap() - 1
+      ? { id: 'fill', name: 'تعبئة الخزان', emoji: '💧', bg: '#2f7fa8', price: 0, status: 'locked', label: 'ممتلئ', desc: 'يعبّي الخزان للآخر فوراً' }
+      : { id: 'fill', name: 'تعبئة الخزان', emoji: '💧', bg: '#2f7fa8', price: FILL_TANK_COST, status: 'available', desc: 'يعبّي الخزان للآخر فوراً بدون مضخة ولا كهرباء' });
+    rows.push({ id: 'waterall', name: 'سقي كل المزروعات', emoji: '🚿', bg: '#3b9a8a', price: WATER_ALL_COST, status: farm.count ? 'available' : 'locked', label: farm.count ? undefined : 'ماكو مزروعات', desc: 'تشرب كل نباتاتك للآخر فوراً (بدون ما يصرف من الخزان)' });
+    rows.push({ id: 'boost', name: `بونص بيع +${Math.round(BOOST_BONUS * 100)}%`, emoji: '📈', bg: '#b8731f', price: BOOST_COST, status: 'available', showPrice: true,
+      btn: boostOn ? 'تمديد' : 'شراء', desc: boostOn ? `شغّال ✅ باقي ${Math.ceil((state.boostEnds - Date.now()) / 60000)} دقيقة — الشراء يمدّد ${BOOST_MINUTES} دقيقة` : `يزيد أسعار بيع الشاحنة لمدة ${BOOST_MINUTES} دقيقة` });
+    GEM_PACKS.forEach(g => rows.push({ id: g.id, name: g.name, emoji: g.icon, bg: '#a8742a', price: g.gems, status: 'available', desc: `تستلم ${fmt(g.money)} دينار فوراً` }));
+    return rows;
+  },
+  buy(id: string) {
+    if (id === 'speed') {
+      if (!buildEndsAt) return message('ماكو بناء شغّال حتى تسرّعه.');
+      if (!spendGems(speedCost())) return;
+      buildEndsAt = Date.now() - 1; checkBuild(); updateHud(); return;
+    }
+    if (id === 'fill') {
+      if (state.tank >= tankCap() - 1) return message('الخزان ممتلئ أصلاً 💧');
+      if (!spendGems(FILL_TANK_COST)) return;
+      state.tank = tankCap(); world.setTankFraction(1); save(false); updateHud(); return message('انملى الخزان للآخر 💧');
+    }
+    if (id === 'waterall') {
+      if (!farm.count) return message('ماكو مزروعات تنسقى.');
+      if (!spendGems(WATER_ALL_COST)) return;
+      const n = farm.waterAll(); save(false); updateHud(); return message(`انسقت ${n} نبتة فوراً 🚿`);
+    }
+    if (id === 'boost') {
+      if (!spendGems(BOOST_COST)) return;
+      state.boostEnds = Math.max(Date.now(), state.boostEnds) + BOOST_MINUTES * 60000;
+      save(false); updateHud(); return message(`تفعّل بونص البيع +${Math.round(BOOST_BONUS * 100)}% 📈 لمدة ${BOOST_MINUTES} دقيقة.`);
+    }
+    const pk = GEM_PACKS.find(g => g.id === id); if (!pk) return;
+    if (!spendGems(pk.gems)) return;
+    state.money += pk.money; save(false); updateHud(); message(`استلمت ${fmt(pk.money)} د.ع من ${pk.name} ${pk.icon}`);
+  }
+};
+// مكافأة الدخول اليومية (يوم حقيقي)
+const today = new Date().toLocaleDateString('en-CA');
+let lastDaily = typeof saved.lastDaily === 'string' ? saved.lastDaily : '';
+if (lastDaily !== today) {
+  lastDaily = today;
+  setTimeout(() => { addGems(DAILY_GEMS); save(false); message(`🎁 مكافأة الدخول اليومية: ${DAILY_GEMS} جواهر 💎`, 4500); }, 1500);
+}
+
 const plantStore = initStore(name => {
   const id = CROP_BY_NAME[name];
   if (!id) return message(`المتجر: ${name}`);
@@ -381,14 +454,15 @@ const plantStore = initStore(name => {
     icon: ESTATE[k].icon, name: ESTATE[k].name, shop: estateShop(k),
     extra: k === 'gate' ? { label: () => flagPole.isUnlocked ? '🚩 علم المزرعة' : '🔒 🚩 علم المزرعة — يفتح بشراء المستوى 3', run: () => actions.flag() } : undefined,
     rename: k === 'market' ? { get: () => world.marketName, set: (n: string) => { world.setMarketName(n); save(false); message(`تم تغيير اسم السوق إلى «${world.marketName}» ✅`); } } : undefined
-  }])) as Record<EstateKind, { icon: string; name: string; shop: ReturnType<typeof estateShop>; rename?: { get(): string; set(n: string): void }; extra?: { label(): string; run(): void }; note?: () => string }>);
+  }])) as Record<EstateKind, { icon: string; name: string; shop: ReturnType<typeof estateShop>; rename?: { get(): string; set(n: string): void }; extra?: { label(): string; run(): void }; note?: () => string }>,
+  gemShop);
 if (legacyRefund) { save(false); setTimeout(() => message(`انحذفت الكهرباء والإنارة من اللعبة، ورجعنا لك ${fmt(legacyRefund)} د.ع ثمن أعمدة الإنارة 💰`), 800); }
 $('#menuToggle').addEventListener('click', () => $('#side').classList.toggle('hidden'));
 
 // ---------- الحفظ ----------
 function collect(): SaveData {
   return {
-    money: state.money, waterLitres: Math.round(state.tank),
+    money: state.money, gems: state.gems, boostEnds: state.boostEnds, lastDaily, waterLitres: Math.round(state.tank),
     player: [player.position.x, player.position.y, player.position.z],
     houseBuilt: world.houseBuilt, houseLevel: world.houseLevel, buildEndsAt, places: world.getPlaces(), marketV: 5,
     crops: farm.serialize(), pavers: pavers.serialize(), inventory: state.inventory, pumpOn: state.pumpOn,
@@ -570,8 +644,10 @@ const actions: Record<string, () => void> = {
       for (const t of CROP_ORDER) { total += state.inventory[t] * CROPS[t].unitPrice; state.inventory[t] = 0; }
       if (!total) return message('الشاحنة ما لقت محاصيل.');
       const bonus = (MARKET_BONUS[state.estate.market] ?? 0) + tool.sellBonus(); total = Math.round(total * (1 + bonus));
-      state.money += total; save(false); updateHud();
-      message(`🚚 الشاحنة أخذت المحاصيل ودفعت ${fmt(total)} د.ع.${bonus ? ` (زيادة +${Math.round(bonus * 100)}%)` : ''}`);
+      state.money += total;
+      const gemsGot = Math.floor(total / GEMS_PER_SALE);
+      save(false); updateHud(); if (gemsGot) setTimeout(() => addGems(gemsGot), 400);
+      message(`🚚 الشاحنة أخذت المحاصيل ودفعت ${fmt(total)} د.ع.${bonus ? ` (زيادة +${Math.round(bonus * 100)}%)` : ''}${gemsGot ? ` + ${gemsGot} 💎 جواهر` : ''}`);
     });
     message('تم طلب الشاحنة 🚚 — جاية للسوق.');
   },
