@@ -46,7 +46,12 @@ export const QUALITY_ORDER: Quality[] = ['low', 'medium', 'high'];
 const QKEY = 'iraqi-farm-quality';
 export function getQuality(): Quality {
   try { const q = localStorage.getItem(QKEY); if (q === 'low' || q === 'medium' || q === 'high') return q; } catch { /* ignore */ }
-  return 'high';
+  // أول مرة: نختار الجودة حسب الجهاز (الموبايل ما يتحمل "عالي" افتراضياً)
+  const nav = navigator as Navigator & { deviceMemory?: number };
+  const mobile = matchMedia('(pointer: coarse)').matches || /Android|iPhone|iPad/i.test(navigator.userAgent);
+  if (!mobile) return 'high';
+  const weak = (nav.deviceMemory ?? 4) <= 4 || (navigator.hardwareConcurrency ?? 8) <= 6;
+  return weak ? 'low' : 'medium';
 }
 export function setQuality(q: Quality) { try { localStorage.setItem(QKEY, q); } catch { /* ignore */ } }
 
@@ -592,6 +597,6 @@ float snN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
 
     // 9) مسح دوري للمجسمات الجديدة
     this.scanT += dt;
-    if (this.scanT > 0.5) { this.scanT = 0; this.scan(); }
+    if (this.scanT > 2) { this.scanT = 0; this.scan(); }   // مسح المشهد كامل مكلف: كل ثانيتين بدل نص ثانية
   }
 }

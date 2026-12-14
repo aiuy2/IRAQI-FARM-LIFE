@@ -35,13 +35,16 @@ const makeRenderer = () => {
   throw err;
 };
 const renderer = makeRenderer();
-renderer.setPixelRatio(Math.min(devicePixelRatio, quality === 'high' ? 2.5 : quality === 'medium' ? 1.75 : 1));   // دقة أقل = أسرع بكثير عند الاقتراب من الأشجار
+renderer.setPixelRatio(Math.min(devicePixelRatio, quality === 'high' ? 2 : quality === 'medium' ? 1.5 : 1));   // دقة أقل = أسرع بكثير عند الاقتراب من الأشجار
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = quality !== 'low';
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.type = quality === 'high' ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
 if (quality !== 'low') { renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0; }
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 host.appendChild(renderer.domElement);
+// إذا الموبايل سحب ذاكرة الكرت (هذا سبب "توقف اللعبة")، نحفظ ونعيد التحميل تلقائياً بدل ما تتجمد
+renderer.domElement.addEventListener('webglcontextlost', e => { e.preventDefault(); try { save(false); } catch { /* ignore */ } });
+renderer.domElement.addEventListener('webglcontextrestored', () => location.reload());
 
 const hemi = new THREE.HemisphereLight(0xddeeff, 0x786044, 2.0);
 const sun = new THREE.DirectionalLight(0xffedc7, 2.0);
