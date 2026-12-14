@@ -158,11 +158,7 @@ function plantReach() { return world.onPaver(player.position.x, player.position.
 function updateHud() {
   $('#money').innerHTML = `${COIN}<b class="cur-n">${fmt(state.money)}</b>`;
   $('#gems').innerHTML = `${GEM}<b class="cur-n">${fmt(state.gems)}${Date.now() < state.boostEnds ? ' 📈' : ''}</b><b class="gem-plus">+</b>`;
-  $('#water').innerHTML = `💧 <span class="wn">${fmt(state.tank)} / ${fmt(tankCap())}</span> لتر${state.pumpOn ? ' 🔌' : ''}`;
-  const wp = Math.max(0, Math.min(1, state.tank / Math.max(1, tankCap())));
-  const wf = $('#waterFill'); wf.style.width = `${(wp * 100).toFixed(1)}%`; wf.classList.toggle('low', wp < 0.15);
-  const h = Math.floor(state.time * 24), m = Math.floor((state.time * 24 - h) * 60);
-  $('#clock').textContent = `اليوم ${state.day} — ${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')} ${atm.icon} ${atm.tempC}°`;
+  world.setTankLabel(state.tank, tankCap(), state.pumpOn);   // عداد الماء صار فوق الخزان بالعالم
   $('#season').textContent = `${atm.season.icon} ${atm.season.name}`;
   document.querySelector<HTMLButtonElement>('[data-action="quality"]')!.textContent = `🎨 الرسوميات: ${QUALITY_NAMES[quality]}`;
   $('#house').textContent = buildEndsAt ? `🔨 مستوى ${world.houseLevel + 1} · باقي ${timeLeft()}` : '';   // اسم البيت انشال من الشاشة (يبين بس وقت الترقية)

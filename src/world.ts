@@ -1028,9 +1028,39 @@ export function createWorld(scene: THREE.Scene) {
   let tankColor: number | null = null;
   const darken = (c: number, k: number) => (((c >> 16) & 255) * k << 16) | (((c >> 8) & 255) * k << 8) | ((c & 255) * k);
   let fill: THREE.Mesh;
+  // ---- عداد الماء العائم فوق الخزان (بدل ما يكون على الشاشة) ----
+  const lblCv = document.createElement('canvas'); lblCv.width = 512; lblCv.height = 176;
+  const lblTex = new THREE.CanvasTexture(lblCv); lblTex.colorSpace = THREE.SRGBColorSpace; lblTex.anisotropy = 4;
+  const tankLabel = new THREE.Sprite(new THREE.SpriteMaterial({ map: lblTex, transparent: true, depthWrite: false }));
+  tankLabel.renderOrder = 20;
+  let lblKey = '';
+  const drawTankLabel = (liters: number, cap: number, pump: boolean) => {
+    const L = Math.round(liters), C = Math.round(cap);
+    const key = `${L}|${C}|${pump}`; if (key === lblKey) return; lblKey = key;
+    const c = lblCv.getContext('2d')!, W = lblCv.width, H = lblCv.height;
+    const rr = (x: number, y: number, w: number, h: number, r: number) => { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); };
+    c.clearRect(0, 0, W, H);
+    rr(4, 4, W - 8, H - 8, 34); c.fillStyle = 'rgba(8,24,40,.88)'; c.fill(); c.lineWidth = 5; c.strokeStyle = 'rgba(110,190,255,.85)'; c.stroke();
+    // الشريط
+    const bx = 26, by = 98, bw = W - 52, bh = 50, f = Math.max(0, Math.min(1, L / Math.max(1, C)));
+    rr(bx, by, bw, bh, 25); c.fillStyle = 'rgba(0,0,0,.55)'; c.fill();
+    if (f > 0.005) {
+      c.save(); rr(bx, by, bw, bh, 25); c.clip();
+      const g = c.createLinearGradient(0, by, 0, by + bh);
+      if (f < 0.15) { g.addColorStop(0, '#ff9a7a'); g.addColorStop(1, '#e0452a'); } else { g.addColorStop(0, '#6fd0ff'); g.addColorStop(1, '#1f8fe0'); }
+      c.fillStyle = g; c.fillRect(bx + bw * (1 - f), by, bw * f, bh); c.restore();
+    }
+    // النص
+    c.textBaseline = 'middle'; c.fillStyle = '#fff'; c.shadowColor = '#000'; c.shadowBlur = 6;
+    c.font = '700 44px system-ui, sans-serif'; c.textAlign = 'center';
+    c.fillText(`💧 ${L.toLocaleString('en-US')} / ${C.toLocaleString('en-US')} لتر${pump ? ' 🔌' : ''}`, W / 2, 52);
+    c.font = '700 30px system-ui, sans-serif'; c.fillText(`${Math.round(f * 100)}%`, W / 2, by + bh / 2 + 1);
+    lblTex.needsUpdate = true;
+  };
+  drawTankLabel(0, 10000, false);
   const fillMat = new THREE.MeshStandardMaterial({ color: 0x4cc3ff, emissive: 0x0a3a5a, roughness: 0.6 });
   const buildTank = (lv: number) => {
-    for (const c of [...tankG.children]) { tankG.remove(c); (c as THREE.Mesh).geometry?.dispose(); }
+    for (const c of [...tankG.children]) { if (c === tankLabel) continue; tankG.remove(c); (c as THREE.Mesh).geometry?.dispose(); }
     const bodyC = tankColor ?? 0x254d72, trimC = darken(bodyC, 0.72);
     const { r, h } = TANK_LOOK[lv];
     const cx = 4 + (r - 1.5);   // الخزان الأكبر يتمدد للجهة البعيدة عن المضخة
@@ -1066,6 +1096,10 @@ export function createWorld(scene: THREE.Scene) {
     fill = new THREE.Mesh(fg, fillMat);
     fill.position.set(0, 0.3, r + 0.1); fill.scale.y = Math.max(0.001, tankFrac);
     gaugeG.add(fill);
+    // عداد الماء فوق الخزان مباشرة (يكبر مع حجم الخزان حتى يبين من بعيد)
+    const lw = 4.6 + r * 1.5;
+    tankLabel.scale.set(lw, lw * 176 / 512, 1);
+    tankLabel.position.set(0, h + 0.9 + lw * 0.2, 0); tankG.add(tankLabel);
     // العائق (تتغير أبعاده مع الحجم)
     tankObstacle.cx = cx; tankObstacle.hw = tankObstacle.hd = r + 0.2; tankObstacle.h = h + 0.4;
   };
@@ -1726,6 +1760,7 @@ export function createWorld(scene: THREE.Scene) {
     nextHouseCost() { return houseLevel >= 10 ? 0 : HOUSE_COSTS[houseLevel]; },
     buildHouse() { setHouseLevel(houseLevel + 1); },
     setTankFraction(f: number) { tankFrac = Math.max(0, Math.min(1, f)); fill.scale.y = Math.max(0.001, tankFrac); },
+    setTankLabel(liters: number, cap: number, pump: boolean) { drawTankLabel(liters, cap, pump); },
     get tankLevel() { return tankLevel; },
     /** لون الخزان (null = الأصلي) وعلم الدولة (رمز ISO أو null) */
     setTankStyle(color: number | null) { tankColor = color; buildTank(tankLevel); },
