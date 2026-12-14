@@ -59,6 +59,7 @@ export interface Crop {
   pool?: THREE.Mesh; drops?: THREE.Mesh[]; ex: number; ez: number; phase: number; lastPool: number;
   group: THREE.Group; body: THREE.Group; fruits: THREE.Group; leaves: THREE.Mesh[];
   dry: boolean; lastScale: number;
+  gem: number;   // الجواهر اللي اندفعت على هذي النبتة (0 = انشترت بالعملات)
 }
 
 function buildCrop(type: CropType) {
@@ -250,18 +251,18 @@ export class FarmSystems {
     return this.crops.some(c => c.x > x0 && c.x < x1 && c.z > z0 && c.z < z1);
   }
 
-  private spawn(type: CropType, x: number, z: number, growth: number, water: number, harvests: number, fruit = growth >= 1 ? 1 : 0) {
+  private spawn(type: CropType, x: number, z: number, growth: number, water: number, harvests: number, fruit = growth >= 1 ? 1 : 0, gem = 0) {
     if (CROPS[type].decor) { growth = 1; water = 1; fruit = 1; }   // الورد للزينة: يطلع كامل فوراً
     const parts = buildCrop(type);
     parts.group.position.set(x, 0, z);
     this.scene.add(parts.group);
-    const crop: Crop = { type, x, z, growth, fruit, water, harvests, ...parts, dry: false, lastScale: -1, ex: 0, ez: 0.9, phase: Math.random(), lastPool: -1 };
+    const crop: Crop = { type, x, z, growth, fruit, water, harvests, ...parts, dry: false, gem, lastScale: -1, ex: 0, ez: 0.9, phase: Math.random(), lastPool: -1 };
     this.crops.push(crop); this.pipesDirty = true; this.refresh(crop, true);
   }
 
   /** زراعة حرّة: النبتة تنزرع بالمكان اللي تواجهه (1.6 م أمامك)، واللاعب هو اللي يتحكم بالمكان.
    *  النخلة: مسافة 2 متر بين نخلة ونخلة، وإذا كانت قريبة من نخلة سابقة تنضبط بنفس الصف تلقائياً. */
-  plant(type: CropType, pos: THREE.Vector3, facing: THREE.Vector3): PlantResult {
+  plant(type: CropType, pos: THREE.Vector3, facing: THREE.Vector3, gem = 0): PlantResult {
     if (Math.abs(pos.x) > 44.5 || Math.abs(pos.z) > 44.5) return 'bounds';
     const clampL = (v: number) => Math.max(-LIMIT, Math.min(LIMIT, v));
     let x = clampL(pos.x + facing.x * PLANT_REACH);
@@ -289,7 +290,7 @@ export class FarmSystems {
       return Math.hypot(c.x - x, c.z - z) < spacing(c.type, type);
     });
     if (tooClose) return 'occupied';
-    this.spawn(type, x, z, 0, 0.6, 0);
+    this.spawn(type, x, z, 0, 0.6, 0, 0, gem);
     return 'ok';
   }
 
@@ -453,10 +454,10 @@ export class FarmSystems {
     return !this.crops.some(o => o !== c && Math.hypot(o.x - c.x, o.z - c.z) < spacing(o.type, type));
   }
   /** تبديل الصنف بنفس المكان (يبدأ من الصفر) */
-  replaceCrop(c: Crop, type: CropType) {
+  replaceCrop(c: Crop, type: CropType, gem = 0) {
     const { x, z } = c;
     this.remove(c);
-    this.spawn(type, x, z, 0, 0.6, 0);
+    this.spawn(type, x, z, 0, 0.6, 0, 0, gem);
   }
 
   /** معلومات أقرب نبات للمساعدة في الواجهة */
@@ -466,11 +467,14 @@ export class FarmSystems {
     return best ? { type: best.type, growth: best.growth, fruit: best.fruit, water: best.water } : null;
   }
 
+  /** عدد النباتات اللي تحقق شرط معيّن (يُستخدم لحدود الزراعة) */
+  countWhere(fn: (c: Crop) => boolean): number { let n = 0; for (const c of this.crops) if (fn(c)) n++; return n; }
+
   serialize(): CropSave[] {
-    return this.crops.map(c => ({ type: c.type, x: c.x, z: c.z, growth: c.growth, fruit: c.fruit, water: c.water, harvests: c.harvests }));
+    return this.crops.map(c => ({ type: c.type, x: c.x, z: c.z, growth: c.growth, fruit: c.fruit, water: c.water, harvests: c.harvests, gem: c.gem || undefined }));
   }
   restore(list: CropSave[] | undefined) {
     for (const c of [...this.crops]) this.remove(c);
-    for (const s of list ?? []) if (CROPS[s.type]) this.spawn(s.type, s.x, s.z, s.growth, s.water, s.harvests ?? 0, s.fruit);
+    for (const s of list ?? []) if (CROPS[s.type]) this.spawn(s.type, s.x, s.z, s.growth, s.water, s.harvests ?? 0, s.fruit, Math.max(0, Number(s.gem) || 0));
   }
 }

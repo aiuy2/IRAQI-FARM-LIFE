@@ -327,3 +327,12 @@ export const GEM_TOPUPS: { id: string; gems: number; bonus: number; icon: string
   { id: 'gt120', gems: 120, bonus: 18, icon: '💎' },
   { id: 'gt300', gems: 300, bonus: 60, icon: '💎' }
 ];
+
+// ---------- حدود الزراعة: فوق الحد تنزرع بالجواهر 💎 (مو بالعملات) ----------
+export type LimitGroup = 'palm' | 'citrus' | 'veg' | 'bloom';
+export const PLANT_FREE_LIMIT = { palm: 20, citrus: 20, bloom: 20, vegPerType: 1 };   // الحد المجاني (يُشترى بالعملات)
+export const PLANT_GEM_COST = { palm: 70, citrus: 50, veg: 20, bloom: 10 };           // سعر كل نبتة زيادة بالجواهر
+export const GEM_REFUND_RATE = 1;   // نسبة الجواهر اللي ترجع عند حذف نبتة انشترت بالجواهر (1 = كاملة)
+export const limitGroupOf = (kind: CropKind): LimitGroup | null =>
+  kind === 'palm' ? 'palm' : kind === 'citrus' ? 'citrus' : kind === 'veg' ? 'veg'
+  : (kind === 'rose' || kind === 'flower' || kind === 'herb') ? 'bloom' : null;

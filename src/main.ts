@@ -13,6 +13,7 @@ import { Atmosphere, QUALITY_NAMES, QUALITY_ORDER, getQuality, setQuality } from
 import {
   CROPS, CROP_ORDER, CROP_BY_NAME, REFUND_RATE, type CropType, START_MONEY, TANK_TIERS, PUMP_TIERS,
   PUMP_COST_PER_LITRE, DAY_SECONDS, HOUSE_NAMES, HOUSE_COSTS, HOUSE_HOURS, DRIP_COST, DRIP_TANK_FACTOR, ESTATE, ESTATE_KINDS, MARKET_BONUS, type EstateKind,
+  PLANT_FREE_LIMIT, PLANT_GEM_COST, GEM_REFUND_RATE, limitGroupOf,
   START_GEMS, DAILY_GEMS, GEMS_PER_SALE, BOOST_BONUS, BOOST_MINUTES, BOOST_COST, FILL_TANK_COST, WATER_ALL_COST, GEM_PACKS, GEM_TOPUPS
 } from './config';
 
@@ -455,7 +456,7 @@ const plantStore = initStore(name => {
   if (!id) return message(`المتجر: ${name}`);
   state.selected = id; $('#store').classList.add('hidden');
   if (CROPS[id].decor) { plantCrop(id); return updateHud(); }   // الورد والزهور: تشتريها وتظهر قدامك مباشرة
-  message(`اخترت ${CROPS[id].name} — سعر الشتلة ${fmt(CROPS[id].seedCost)} د.ع. وقف بالمكان اللي تريده واضغط «زراعة».`);
+  message(`اخترت ${CROPS[id].name} — سعر الشتلة ${priceText(priceOf(id))}. وقف بالمكان اللي تريده واضغط «زراعة».`);
   updateHud();
 }, waterShop, () => state.selected, houseShop, paverShop,
   Object.fromEntries(ESTATE_KINDS.map(k => [k, {
@@ -463,7 +464,7 @@ const plantStore = initStore(name => {
     extra: k === 'gate' ? { label: () => flagPole.isUnlocked ? '🚩 علم المزرعة' : '🔒 🚩 علم المزرعة — يفتح بشراء المستوى 3', run: () => actions.flag() } : undefined,
     rename: k === 'market' ? { get: () => world.marketName, set: (n: string) => { world.setMarketName(n); save(false); message(`تم تغيير اسم السوق إلى «${world.marketName}» ✅`); } } : undefined
   }])) as Record<EstateKind, { icon: string; name: string; shop: ReturnType<typeof estateShop>; rename?: { get(): string; set(n: string): void }; extra?: { label(): string; run(): void }; note?: () => string }>,
-  gemShop);
+  gemShop, name => priceOf(CROP_BY_NAME[name] ?? ''));
 $('#gems').addEventListener('click', () => plantStore.openGems('topup'));   // علامة + بجنب العداد تفتح الشحن مباشرة
 if (legacyRefund) { save(false); setTimeout(() => message(`انحذفت الكهرباء والإنارة من اللعبة، ورجعنا لك ${fmt(legacyRefund)} د.ع ثمن أعمدة الإنارة 💰`), 800); }
 $('#menuToggle').addEventListener('click', () => $('#side').classList.toggle('hidden'));
@@ -586,13 +587,34 @@ function runPump(dt: number) {
   else if (state.money <= 0) { state.pumpOn = false; world.setPumpOn(false); message('توقفت المضخة: نفد الرصيد.'); }
 }
 
+/** سعر النبتة: ضمن الحد المجاني = عملات، فوق الحد = جواهر فقط (ignore = النبتة اللي راح تنبدل) */
+function priceOf(id: CropType, ignore?: Crop): { coins: number; gems: number } {
+  const def = CROPS[id];
+  if (!def) return { coins: 0, gems: 0 };
+  const g = limitGroupOf(def.kind);
+  const coins = def.seedCost;
+  if (!g) return { coins, gems: 0 };
+  const grp = (c: Crop) => c !== ignore && limitGroupOf(CROPS[c.type].kind) === g;
+  if (g === 'veg') {
+    const same = farm.countWhere(c => c !== ignore && c.type === id);
+    return same >= PLANT_FREE_LIMIT.vegPerType ? { coins: 0, gems: PLANT_GEM_COST.veg } : { coins, gems: 0 };
+  }
+  const n = farm.countWhere(grp);
+  return n >= PLANT_FREE_LIMIT[g] ? { coins: 0, gems: PLANT_GEM_COST[g] } : { coins, gems: 0 };
+}
+const priceText = (p: { coins: number; gems: number }) => p.gems > 0 ? `${fmt(p.gems)} جوهرة 💎` : `${fmt(p.coins)} د.ع`;
+const GROUP_NAMES = { palm: 'النخيل', citrus: 'الحمضيات', veg: 'هذا النوع من الخضروات', bloom: 'الورود والزهور' } as const;
+
 function plantCrop(id: CropType) {
   if (world.inside(player.position.x + player.facing.x * 1.5, player.position.z + player.facing.z * 1.5)) return message('ما تگدر تزرع داخل البيت.');
   const def = CROPS[id];
-  if (state.money < def.seedCost) return message(`الرصيد لا يكفي لشراء ${def.name} (${fmt(def.seedCost)} د.ع).`);
-  const r = farm.plant(id, player.position, player.facing);
+  const pr = priceOf(id);
+  if (pr.gems > 0) { if (state.gems < pr.gems) return message(`وصلت الحد المجاني لـ${GROUP_NAMES[limitGroupOf(def.kind)!]}، والنبتة الزايدة بـ ${fmt(pr.gems)} جوهرة 💎 وعندك ${fmt(state.gems)}.`); }
+  else if (state.money < pr.coins) return message(`الرصيد لا يكفي لشراء ${def.name} (${fmt(pr.coins)} د.ع).`);
+  const r = farm.plant(id, player.position, player.facing, pr.gems);
   if (r === 'ok') {
-    atm.scan(); state.money -= def.seedCost;
+    atm.scan();
+    if (pr.gems > 0) { state.gems -= pr.gems; message(`زرعت ${def.name} بـ ${fmt(pr.gems)} جوهرة 💎 (فوق الحد المجاني).`, 3500); } else state.money -= pr.coins;
     if (def.decor) { save(false); message(`تم وضع ${def.name} قدامك 🌸 (للزينة فقط، ما تحتاج سگي ولا حصاد).`); }
     else message(state.dripOwned && state.dripOn ? `تمت زراعة ${def.name} وانربطت بالتنقيط تلقائياً.` : `تمت زراعة ${def.name}. اسقها بالري وانتظر النضج.`);
   }
@@ -676,6 +698,8 @@ const ray = new THREE.Raycaster();
 let editing: Crop | null = null;
 const pmDelete = $('#pmDelete');
 const refundOf = (type: CropType) => Math.round(CROPS[type].seedCost * tool.refundRate());
+const gemRefundOf = (c: Crop) => Math.round(c.gem * GEM_REFUND_RATE);   // النبتة اللي انشترت بالجواهر ترجع جواهر مو عملات
+const refundText = (c: Crop) => c.gem > 0 ? `${fmt(gemRefundOf(c))} 💎` : fmt(refundOf(c.type));
 function openPlantMenu(c: Crop) {
   editing = c;
   const def = CROPS[c.type];
@@ -713,26 +737,32 @@ $('#plantMenu').querySelectorAll<HTMLButtonElement>('[data-pm]').forEach(b => b.
   if (act === 'move') { closePlantMenu(); return startPlantMove(c); }
   if (act === 'delete') {
     if (!pmDelete.classList.contains('armed')) {   // أول ضغطة: تأكيد
-      pmDelete.classList.add('armed'); pmDelete.textContent = `⚠️ تأكيد الحذف (+${fmt(refundOf(c.type))})`;
+      pmDelete.classList.add('armed'); pmDelete.textContent = `⚠️ تأكيد الحذف (+${refundText(c)})`;
       return;
     }
-    const back = refundOf(c.type);
-    farm.removeCrop(c); atm.scan(); state.money += back; save(false); closePlantMenu(); updateHud();
-    return message(`تم حذف ${def.name} ورجع لك ${fmt(back)} د.ع.`);
+    const gemBack = gemRefundOf(c), back = c.gem > 0 ? 0 : refundOf(c.type);
+    farm.removeCrop(c); atm.scan(); state.money += back; state.gems += gemBack; save(false); closePlantMenu(); updateHud();
+    return message(gemBack > 0 ? `تم حذف ${def.name} ورجعت لك ${fmt(gemBack)} جوهرة 💎.` : `تم حذف ${def.name} ورجع لك ${fmt(back)} د.ع.`);
   }
   if (act === 'swap') {
     closePlantMenu();
-    message(`اختر الصنف الجديد بدل ${def.name} (يرجع لك ${fmt(refundOf(c.type))} د.ع من القديم).`);
+    message(`اختر الصنف الجديد بدل ${def.name} (يرجع لك ${refundText(c)} من القديم).`);
     plantStore.openPlant(name => {
       const id = CROP_BY_NAME[name];
       if (!id) return message(`المتجر: ${name}`);
       if (id === c.type) return message('هذا نفس الصنف، اختر صنف ثاني.');
-      const cost = CROPS[id].seedCost - refundOf(c.type);
-      if (state.money < cost) return message(`الرصيد لا يكفي: التبديل يكلّف ${fmt(cost)} د.ع.`);
+      const np = priceOf(id, c);                                   // سعر الجديد (بدون حساب القديم بالعدّ)
+      const coinNet = np.coins - (c.gem > 0 ? 0 : refundOf(c.type));   // العملات: الجديد - اللي يرجع من القديم
+      const gemNet = np.gems - gemRefundOf(c);                         // الجواهر: الجديد - اللي يرجع من القديم
+      if (coinNet > 0 && state.money < coinNet) return message(`الرصيد لا يكفي: التبديل يكلّف ${fmt(coinNet)} د.ع.`);
+      if (gemNet > 0 && state.gems < gemNet) return message(`جواهرك ما تكفي: التبديل يكلّف ${fmt(gemNet)} جوهرة 💎 وعندك ${fmt(state.gems)}.`);
       if (!farm.canReplace(c, id)) return message('ما يكفي مكان للصنف الجديد: يحتاج مسافة أكبر عن النباتات القريبة.');
-      farm.replaceCrop(c, id); atm.scan(); state.money -= cost; save(false);
+      farm.replaceCrop(c, id, np.gems); atm.scan(); state.money -= coinNet; state.gems -= gemNet; save(false);
       $('#store').classList.add('hidden'); updateHud();
-      message(`تم تبديل ${def.name} بـ ${CROPS[id].name} ${cost >= 0 ? `(دفعت ${fmt(cost)} د.ع)` : `(رجع لك ${fmt(-cost)} د.ع)`}.`);
+      const parts: string[] = [];
+      if (coinNet) parts.push(coinNet > 0 ? `دفعت ${fmt(coinNet)} د.ع` : `رجع لك ${fmt(-coinNet)} د.ع`);
+      if (gemNet) parts.push(gemNet > 0 ? `دفعت ${fmt(gemNet)} 💎` : `رجع لك ${fmt(-gemNet)} 💎`);
+      message(`تم تبديل ${def.name} بـ ${CROPS[id].name}${parts.length ? ` (${parts.join(' · ')})` : ''}.`);
     }, c.type);
   }
 }));

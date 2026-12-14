@@ -119,6 +119,7 @@ const CATEGORIES: Category[] = [
 const fmtN = (n: number) => Math.round(n).toLocaleString('en-US');
 const GEM = '<i class="gem"></i>';   // جواهر المزرعة 💎
 const COIN = '<i class="coin"></i>';   // العملة الصفراء
+let priceHook: ((name: string) => { coins: number; gems: number }) | null = null;
 const defOf = (it: Item) => { const id = CROP_BY_NAME[it[0]]; return id ? CROPS[id] : undefined; };
 // ترتيب من الأرخص للأغلى (الأصناف اللي ما إلها سعر تبقى بآخر القائمة بنفس ترتيبها)
 const byPrice = (items: Item[]) => [...items].sort((a, b) => (defOf(a)?.seedCost ?? Infinity) - (defOf(b)?.seedCost ?? Infinity));
@@ -145,7 +146,12 @@ function card(it: Item, onPick: (name: string) => void, picked = false): HTMLEle
   label.textContent = name;
   el.append(thumb, label);
   const d = defOf(it);
-  if (d) { const pr = document.createElement('small'); pr.className = 'store-price'; pr.innerHTML = `${fmtN(d.seedCost)}${COIN}`; el.appendChild(pr); }
+  if (d) {
+    const pr = document.createElement('small'); pr.className = 'store-price';
+    const pc = priceHook?.(name);
+    pr.innerHTML = pc && pc.gems > 0 ? `${fmtN(pc.gems)}${GEM}` : `${fmtN(d.seedCost)}${COIN}`;
+    el.appendChild(pr);
+  }
   el.addEventListener('click', () => onPick(name));
   return el;
 }
@@ -181,7 +187,8 @@ const TANK_COLORS: [string, number][] = [
 ];
 export function initStore(onPick: (name: string) => void = () => {}, shop?: WaterShop, getSelected: () => string = () => '', houses?: Pick<WaterShop, 'money' | 'rows' | 'buy'>, pavers?: PaverShop,
   estate?: Record<string, { icon: string; name: string; shop: Pick<WaterShop, 'money' | 'rows' | 'buy'>; rename?: { get(): string; set(n: string): void }; extra?: { label(): string; run(): void }; note?: () => string }>,
-  gems?: GemShop) {
+  gems?: GemShop, plantPrice?: (name: string) => { coins: number; gems: number }) {
+  priceHook = plantPrice ?? null;
   const panel = document.querySelector<HTMLElement>('#store')!;
   const $p = (s: string) => panel.querySelector<HTMLElement>(s)!;
   const home = $p('.store-home'), plantView = $p('.store-plant'), waterView = $p('.store-water'), paintView = $p('.store-paint'), paversView = $p('.store-pavers');
