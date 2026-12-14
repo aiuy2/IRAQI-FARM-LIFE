@@ -158,7 +158,7 @@ function plantReach() { return world.onPaver(player.position.x, player.position.
 function updateHud() {
   $('#money').innerHTML = `${COIN}<b class="cur-n">${fmt(state.money)}</b>`;
   $('#gems').innerHTML = `${GEM}<b class="cur-n">${fmt(state.gems)}${Date.now() < state.boostEnds ? ' 📈' : ''}</b><b class="gem-plus">+</b>`;
-  $('#water').textContent = `💧 ${fmt(state.tank)} / ${fmt(tankCap())} لتر${state.pumpOn ? ' 🔌' : ''}`;
+  $('#water').innerHTML = `💧 <span class="wn">${fmt(state.tank)} / ${fmt(tankCap())}</span> لتر${state.pumpOn ? ' 🔌' : ''}`;
   const wp = Math.max(0, Math.min(1, state.tank / Math.max(1, tankCap())));
   const wf = $('#waterFill'); wf.style.width = `${(wp * 100).toFixed(1)}%`; wf.classList.toggle('low', wp < 0.15);
   const h = Math.floor(state.time * 24), m = Math.floor((state.time * 24 - h) * 60);
