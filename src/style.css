@@ -247,3 +247,20 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #263b2a; fon
   .store-painttabs button { padding: 6px; font-size: 12px; }
   .store-note { font-size: 10.5px; }
 }
+
+
+/* ---------- العملة الصفراء (بدل كتابة د.ع) ---------- */
+.coin {
+  display: inline-block; width: 1.1em; height: 1.1em; border-radius: 50%;
+  margin: 0 .3em; vertical-align: -0.2em; box-sizing: border-box;
+  background: radial-gradient(circle at 35% 30%, #fff6b0 0, #ffd83a 38%, #e5a800 100%);
+  border: 0.12em solid #b57c00;
+  box-shadow: inset 0 0 0 0.1em rgba(255, 244, 170, .55), 0 1px 2px rgba(0, 0, 0, .45);
+  position: relative;
+}
+.coin::after {
+  content: ''; position: absolute; left: 50%; top: 50%; width: 38%; height: 38%;
+  transform: translate(-50%, -50%) rotate(45deg); border-radius: 18%;
+  background: #c98f00; opacity: .75;
+}
+#money { color: #ffd54a; font-weight: 700; }

@@ -125,19 +125,23 @@ atm.scan();
 // ---------- واجهة ----------
 const $ = (id: string) => document.querySelector<HTMLElement>(id)!;
 const fmt = (n: number) => Math.round(n).toLocaleString('en-US');
+const COIN = '<i class="coin"></i>';   // العملة الصفراء (بدل كتابة د.ع) بكل اللعبة
 let msgTimer = 0;
 /** كل رسالة تختفي لحالها بعد ثواني (حسب طولها). ms اختياري لتحديد المدة يدوياً */
+let curMsg = '';
 function message(text: string, ms?: number) {
-  const el = $('#message'); el.textContent = text; clearTimeout(msgTimer);
+  const el = $('#message'); curMsg = text; clearTimeout(msgTimer);
+  // "د.ع" بالرسائل تتحول لعملة صفراء
+  el.innerHTML = text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/ ?د\.ع/g, ' ' + COIN);
   const t = ms ?? Math.min(6500, Math.max(2500, 1500 + text.length * 55));
-  if (text) msgTimer = window.setTimeout(() => { if (el.textContent === text) el.textContent = ''; }, t);
+  if (text) msgTimer = window.setTimeout(() => { if (curMsg === text) { el.textContent = ''; curMsg = ''; } }, t);
 }
 /** مدى ظهور اسم النبتة وزر التعديل: ما يطلع وانت ماشي على الرصيف، فقط لمن تنزل منه وتقرّب من النبتة */
 const PLANT_REACH = 2.0;
 function plantReach() { return world.onPaver(player.position.x, player.position.z) ? 0 : PLANT_REACH; }
 
 function updateHud() {
-  $('#money').textContent = `الرصيد: ${fmt(state.money)} د.ع`;
+  $('#money').innerHTML = `${fmt(state.money)}${COIN}`;
   $('#water').textContent = `الماء: ${fmt(state.tank)} / ${fmt(tankCap())} لتر${state.pumpOn ? ' 🔌' : ''}`;
   const h = Math.floor(state.time * 24), m = Math.floor((state.time * 24 - h) * 60);
   $('#clock').textContent = `اليوم ${state.day} — ${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')} ${atm.icon} ${atm.tempC}°`;

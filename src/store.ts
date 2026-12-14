@@ -117,6 +117,7 @@ const CATEGORIES: Category[] = [
 ];
 
 const fmtN = (n: number) => Math.round(n).toLocaleString('en-US');
+const COIN = '<i class="coin"></i>';   // العملة الصفراء
 const defOf = (it: Item) => { const id = CROP_BY_NAME[it[0]]; return id ? CROPS[id] : undefined; };
 // ترتيب من الأرخص للأغلى (الأصناف اللي ما إلها سعر تبقى بآخر القائمة بنفس ترتيبها)
 const byPrice = (items: Item[]) => [...items].sort((a, b) => (defOf(a)?.seedCost ?? Infinity) - (defOf(b)?.seedCost ?? Infinity));
@@ -143,7 +144,7 @@ function card(it: Item, onPick: (name: string) => void, picked = false): HTMLEle
   label.textContent = name;
   el.append(thumb, label);
   const d = defOf(it);
-  if (d) { const pr = document.createElement('small'); pr.className = 'store-price'; pr.textContent = `${fmtN(d.seedCost)} د.ع`; el.appendChild(pr); }
+  if (d) { const pr = document.createElement('small'); pr.className = 'store-price'; pr.innerHTML = `${fmtN(d.seedCost)}${COIN}`; el.appendChild(pr); }
   el.addEventListener('click', () => onPick(name));
   return el;
 }
@@ -225,7 +226,7 @@ export function initStore(onPick: (name: string) => void = () => {}, shop?: Wate
   const fmt = (n: number) => Math.round(n).toLocaleString('en-US');
   const renderWater = (src: Pick<WaterShop, 'money' | 'rows' | 'buy'> | undefined = shop) => {
     if (!src) return;
-    $p('.store-money').textContent = `💰 رصيدك: ${fmt(src.money())} د.ع`;
+    $p('.store-money').innerHTML = `${fmt(src.money())}${COIN}`;
     const list = $p('.store-waterlist');
     const top = list.scrollTop;
     list.replaceChildren();
@@ -241,7 +242,7 @@ export function initStore(onPick: (name: string) => void = () => {}, shop?: Wate
       const n = document.createElement('b'); n.textContent = r.name;
       const d = document.createElement('small'); d.textContent = r.desc;
       const pr = document.createElement('small'); pr.className = 'store-price';
-      pr.textContent = r.price ? `${fmt(r.price)} د.ع` : 'مجاني';
+      pr.innerHTML = r.price ? `${fmt(r.price)}${COIN}` : 'مجاني';
       if (r.btn && !r.showPrice) tx.append(n, d); else tx.append(n, d, pr);   // صف التشغيل/الإيقاف ما يحتاج سعر
       const btn = document.createElement('button');
       btn.className = 'store-buy';
@@ -290,7 +291,7 @@ export function initStore(onPick: (name: string) => void = () => {}, shop?: Wate
   // الأرصفة: شبكة عمودين، مرتبة من الأرخص للأغلى (صور مثل الكتالوج)
   const renderPavers = () => {
     if (!pavers) return;
-    $p('.store-pmoney').textContent = `💰 رصيدك: ${fmt(pavers.money())} د.ع`;
+    $p('.store-pmoney').innerHTML = `${fmt(pavers.money())}${COIN}`;
     const pb = $p('.store-paverbody');
     const top = pb.scrollTop;
     pb.replaceChildren();
@@ -299,7 +300,7 @@ export function initStore(onPick: (name: string) => void = () => {}, shop?: Wate
       el.className = 'store-paver' + (pavers.money() < r.price ? ' poor' : '');
       const im = document.createElement('img'); im.src = r.thumb; im.alt = r.name;
       const nm = document.createElement('b'); nm.textContent = `${i + 1}. ${r.name}`;
-      const pr = document.createElement('small'); pr.textContent = `${fmt(r.price)} د.ع / متر`;
+      const pr = document.createElement('small'); pr.innerHTML = `${fmt(r.price)}${COIN} / متر`;
       el.append(im, nm, pr);
       el.addEventListener('click', () => pavers.buy(r.id));
       pb.appendChild(el);
