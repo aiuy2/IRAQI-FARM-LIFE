@@ -307,7 +307,6 @@ export const TV_ALBUMS: { name: string; file: string }[] = [
 // ---------- جواهر المزرعة 💎 (العملة الثانية) ----------
 export const START_GEMS = 25;            // هدية البداية
 export const DAILY_GEMS = 5;             // مكافأة الدخول اليومية (يوم حقيقي)
-export const GEMS_PER_SALE = 20000;      // جوهرة لكل 20,000 دينار من مبيعات الشاحنة
 export const BOOST_BONUS = 0.25;         // زيادة أسعار البيع
 export const BOOST_MINUTES = 30;         // مدة البونص
 export const BOOST_COST = 8;

@@ -14,7 +14,7 @@ import {
   CROPS, CROP_ORDER, CROP_BY_NAME, REFUND_RATE, type CropType, START_MONEY, TANK_TIERS, PUMP_TIERS,
   PUMP_COST_PER_LITRE, DAY_SECONDS, HOUSE_NAMES, HOUSE_COSTS, HOUSE_HOURS, DRIP_COST, DRIP_TANK_FACTOR, ESTATE, ESTATE_KINDS, MARKET_BONUS, type EstateKind,
   PLANT_FREE_LIMIT, PLANT_GEM_COST, PALM_GEM_COST, CITRUS_GEM_COST, TREE_GEM_COST, limitGroupOf,
-  START_GEMS, DAILY_GEMS, GEMS_PER_SALE, BOOST_BONUS, BOOST_MINUTES, BOOST_COST, FILL_TANK_COST, WATER_ALL_COST, GEM_PACKS, GEM_TOPUPS
+  START_GEMS, DAILY_GEMS, BOOST_BONUS, BOOST_MINUTES, BOOST_COST, FILL_TANK_COST, WATER_ALL_COST, GEM_PACKS, GEM_TOPUPS
 } from './config';
 
 // ---------- المشهد ----------
@@ -676,9 +676,8 @@ const actions: Record<string, () => void> = {
       if (!total) return message('الشاحنة ما لقت محاصيل.');
       const bonus = (MARKET_BONUS[state.estate.market] ?? 0) + tool.sellBonus(); total = Math.round(total * (1 + bonus));
       state.money += total;
-      const gemsGot = Math.floor(total / GEMS_PER_SALE);
-      save(false); updateHud(); if (gemsGot) setTimeout(() => addGems(gemsGot), 400);
-      message(`🚚 الشاحنة أخذت المحاصيل ودفعت ${fmt(total)} د.ع.${bonus ? ` (زيادة +${Math.round(bonus * 100)}%)` : ''}${gemsGot ? ` + ${gemsGot} 💎 جواهر` : ''}`);
+      save(false); updateHud();   // مبيعات الشاحنة بالعملات فقط (بدون جواهر)
+      message(`🚚 الشاحنة أخذت المحاصيل ودفعت ${fmt(total)} د.ع.${bonus ? ` (زيادة +${Math.round(bonus * 100)}%)` : ''}`);
     });
     message('تم طلب الشاحنة 🚚 — جاية للسوق.');
   },
