@@ -8,6 +8,7 @@ import { setFoliageLight } from './systems/trees';
 import { HouseUpgrade } from './systems/houseUpgrade';
 import { FlagPole, openFlagPanel, FLAG_UNLOCK_GATE_LEVEL, DEFAULT_FLAG } from './systems/flag';
 import { initStore, type ShopRow, type PaverShop } from './store';
+import { initSocial } from './systems/social';
 import { Pavers, PAVERS, PAVER_BY_ID, PAVER_REFUND, paverThumb, PAVER_LIMIT, type PaverItem, type PaverResult } from './systems/pavers';
 import { Atmosphere, QUALITY_NAMES, QUALITY_ORDER, getQuality, setQuality } from './systems/weather';
 import {
@@ -466,6 +467,10 @@ const plantStore = initStore(name => {
 $('#gems').addEventListener('click', () => plantStore.openGems('topup'));   // علامة + بجنب العداد تفتح الشحن مباشرة
 if (legacyRefund) { save(false); setTimeout(() => message(`انحذفت الكهرباء والإنارة من اللعبة، ورجعنا لك ${fmt(legacyRefund)} د.ع ثمن أعمدة الإنارة 💰`), 800); }
 $('#menuToggle').addEventListener('click', () => $('#side').classList.toggle('hidden'));
+// ---------- الأصدقاء والمراسلة ----------
+const social = initSocial();
+$('#friendsBtn').addEventListener('click', () => social.open());
+$('#friendsSide').addEventListener('click', () => { $('#side').classList.add('hidden'); social.open(); });
 
 // ---------- الحفظ ----------
 function collect(): SaveData {

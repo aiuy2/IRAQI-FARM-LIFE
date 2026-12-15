@@ -99,3 +99,17 @@ Start with low polygon counts, capped pixel ratio, instanced repeated trees, bak
 
 ## بناء APK للهاتف
 ارفع المشروع على GitHub، ثم: Actions ← Build Android APK ← Run workflow. بعد ما ينتهي (5–10 دقائق) نزّل الملف من Artifacts (IRAQI-FARM-LIFE-apk) وثبّته على الهاتف.
+
+
+## الأصدقاء والمراسلة (دردشة عامة + أصدقاء + رسائل خاصة)
+زر 👥 بجنب المتجر (وبالقائمة ☰). فيه: 🌍 دردشة عامة لكل اللاعبين · 👥 أصدقائي ومراسلة خاصة · ➕ بحث بالـ ID وطلبات الصداقة.
+اللاعب ما يحتاج تسجيل: ينفتح له حساب تلقائي وياخذ ID من 8 أرقام.
+
+**خطوات التفعيل (مرة وحدة):**
+1. سوّ مشروع مجاني على supabase.com.
+2. Authentication ← Sign In / Providers ← فعّل **Allow anonymous sign-ins**.
+3. SQL Editor ← الصق محتوى `supabase/social.sql` ← Run.
+4. Project Settings ← API ← انسخ **Project URL** و **anon/publishable key** والصقهم بملف `src/systems/social-config.ts` (`MY_URL` و `MY_KEY`).
+5. ارفع التعديلات لـ GitHub وانتظر النشر.
+
+ملاحظة: الحساب محفوظ بمتصفح اللاعب؛ إذا مسح بيانات الموقع يضيع الـ ID ويحصل على ID جديد.

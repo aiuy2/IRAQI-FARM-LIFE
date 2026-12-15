@@ -1,0 +1,365 @@
+// نظام الأصدقاء والمراسلة: دردشة عامة + طلبات صداقة بالـ ID + رسائل خاصة (Supabase عبر REST بدون مكتبات)
+import { SUPABASE_URL, SUPABASE_KEY } from './social-config';
+
+export type Profile = { id: string; friend_code: string; name: string };
+type Friendship = { id: number; from_id: string; to_id: string; status: 'pending' | 'accepted' };
+type Msg = { id: number; sender_id: string; receiver_id: string | null; sender_name: string; body: string; created_at: string };
+type Session = { access_token: string; refresh_token: string; exp: number; uid: string };
+
+const SESSION_KEY = 'iraqi-farm-life-social-v1';
+const SEEN_KEY = 'iraqi-farm-life-chat-seen-v1';
+const NAME_KEY = 'iraqi-farm-life-chat-name-v1';
+export const socialConfigured = !!SUPABASE_URL && !!SUPABASE_KEY;
+
+// ---------- الاتصال والحساب (حساب مجهول يُنشأ تلقائياً أول مرة) ----------
+let session: Session | null = null;
+function readSession(): Session | null {
+  try { const s = JSON.parse(localStorage.getItem(SESSION_KEY) ?? 'null') as Session | null; return s && s.access_token && s.refresh_token && s.uid ? s : null; }
+  catch { return null; }
+}
+function keepSession(r: { access_token: string; refresh_token: string; expires_in: number; user: { id: string } }) {
+  session = { access_token: r.access_token, refresh_token: r.refresh_token, exp: Date.now() / 1000 + (r.expires_in || 3600), uid: r.user.id };
+  try { localStorage.setItem(SESSION_KEY, JSON.stringify(session)); } catch { /* ignore */ }
+}
+async function authCall(path: string, body: unknown) {
+  const res = await fetch(`${SUPABASE_URL}/auth/v1/${path}`, { method: 'POST', headers: { apikey: SUPABASE_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  if (!res.ok) throw new Error(`auth ${res.status}: ${await res.text()}`);
+  return res.json();
+}
+let sessionBusy: Promise<Session> | null = null;
+async function ensureSession(): Promise<Session> {
+  if (!session) session = readSession();
+  if (session && session.exp - 60 > Date.now() / 1000) return session;
+  if (sessionBusy) return sessionBusy;
+  sessionBusy = (async () => {
+    if (session) {
+      try { keepSession(await authCall('token?grant_type=refresh_token', { refresh_token: session.refresh_token })); return session!; }
+      catch (e) { if (!(e instanceof TypeError)) session = null; else throw e; }   // خطأ شبكة: نحتفظ بالحساب ونعيد المحاولة لاحقاً
+    }
+    keepSession(await authCall('signup', {}));
+    return session!;
+  })();
+  try { return await sessionBusy; } finally { sessionBusy = null; }
+}
+async function api<T>(path: string, o: { method?: string; body?: unknown; prefer?: string } = {}): Promise<T> {
+  const s = await ensureSession();
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/${path}`, {
+    method: o.method ?? 'GET',
+    headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${s.access_token}`, 'Content-Type': 'application/json', ...(o.prefer ? { Prefer: o.prefer } : {}) },
+    body: o.body === undefined ? undefined : JSON.stringify(o.body)
+  });
+  const text = await res.text();
+  if (!res.ok) throw new Error(text || String(res.status));
+  return (text ? JSON.parse(text) : null) as T;
+}
+const errText = (e: unknown) => {
+  const m = String((e as Error)?.message ?? e);
+  if (m.includes('slow down')) return 'مهلاً، انتظر ثانية بين الرسائل.';
+  if (m.includes('23505') || m.includes('duplicate')) return 'الطلب موجود من قبل.';
+  if (m.includes('Failed to fetch') || m.includes('NetworkError') || m.includes('Load failed')) return 'ماكو اتصال بالإنترنت.';
+  if (m.includes('anonymous') || m.includes('auth 4')) return 'فعّل Anonymous sign-ins من إعدادات Supabase.';
+  return 'صار خطأ، جرّب مرة ثانية.';
+};
+
+// ---------- الواجهة ----------
+const mk = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text = ''): HTMLElementTagNameMap[K] => {
+  const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e;
+};
+const btn = (text: string, cls: string, fn: () => void) => { const b = mk('button', cls, text); b.type = 'button'; b.addEventListener('click', fn); return b; };
+const timeOf = (iso: string) => { try { return new Date(iso).toLocaleTimeString('ar-IQ', { hour: '2-digit', minute: '2-digit' }); } catch { return ''; } };
+
+export function initSocial() {
+  const panel = mk('div', 'fr-panel hidden'); panel.id = 'friends'; panel.dir = 'rtl';
+  document.body.appendChild(panel);
+  const badges: HTMLElement[] = [];
+  for (const sel of ['#friendsBtn', '#friendsSide']) {
+    const b = document.querySelector<HTMLElement>(sel); if (!b) continue;
+    const s = mk('span', 'fr-badge hidden'); b.appendChild(s); badges.push(s);
+  }
+
+  let tab: 'global' | 'friends' | 'add' = 'global';
+  let dm: Profile | null = null;
+  let me: Profile | null = null;
+  let meP: Promise<Profile> | null = null;
+  let timer = 0, token = 0;
+  let unreadBy: Record<string, number> = {}, pendingIn = 0;
+  let seen: Record<string, number> = {};
+  try { seen = JSON.parse(localStorage.getItem(SEEN_KEY) ?? '{}') as Record<string, number>; } catch { seen = {}; }
+  const saveSeen = () => { try { localStorage.setItem(SEEN_KEY, JSON.stringify(seen)); } catch { /* ignore */ } };
+
+  const defaultName = () => { try { return localStorage.getItem(NAME_KEY) || ''; } catch { return ''; } };
+  function getMe(): Promise<Profile> {
+    if (me) return Promise.resolve(me);
+    if (!meP) meP = (async () => {
+      const s = await ensureSession();
+      const rows = await api<Profile[]>(`social_profiles?id=eq.${s.uid}&select=id,friend_code,name`);
+      if (rows[0]) { me = rows[0]; return me; }
+      me = await api<Profile>('rpc/create_social_profile', { method: 'POST', body: { p_name: defaultName() || 'مزارع' } });
+      return me;
+    })().catch(e => { meP = null; throw e; });
+    return meP;
+  }
+
+  // ----- الشارات (رسائل غير مقروءة + طلبات صداقة) -----
+  const showBadges = () => {
+    const total = pendingIn + Object.values(unreadBy).reduce((a, b) => a + b, 0);
+    for (const b of badges) { b.textContent = total > 99 ? '99+' : String(total); b.classList.toggle('hidden', total <= 0); }
+  };
+  let badgeBusy = false;
+  async function refreshBadges() {
+    if (badgeBusy || !socialConfigured || !(session || readSession())) return;
+    badgeBusy = true;
+    try {
+      const u = (await ensureSession()).uid;
+      const [fs, ms] = await Promise.all([
+        api<Friendship[]>(`friendships?status=eq.pending&to_id=eq.${u}&select=id`),
+        api<{ id: number; sender_id: string }[]>(`chat_messages?receiver_id=eq.${u}&order=id.desc&limit=100&select=id,sender_id`)
+      ]);
+      pendingIn = fs.length; unreadBy = {};
+      for (const m of ms) if (m.id > (seen[m.sender_id] ?? 0)) unreadBy[m.sender_id] = (unreadBy[m.sender_id] ?? 0) + 1;
+      showBadges();
+      if (!panel.classList.contains('hidden') && !dm) paintTabs();
+    } catch { /* بدون اتصال: نتجاهل */ } finally { badgeBusy = false; }
+  }
+  setTimeout(refreshBadges, 4000);
+  setInterval(() => { if (!document.hidden) void refreshBadges(); }, 20000);
+
+  // ----- الهيكل العام -----
+  let head: HTMLElement, tabsBar: HTMLElement, body: HTMLElement, note: HTMLElement;
+  const say = (t: string) => { note.textContent = t; if (t) setTimeout(() => { if (note.textContent === t) note.textContent = ''; }, 3500); };
+  const stopTimer = () => { clearInterval(timer); timer = 0; };
+
+  function paintTabs() {
+    tabsBar.textContent = '';
+    const defs: ['global' | 'friends' | 'add', string, number][] = [
+      ['global', '🌍 العام', 0],
+      ['friends', '👥 أصدقائي', Object.values(unreadBy).reduce((a, b) => a + b, 0)],
+      ['add', '➕ إضافة', pendingIn]
+    ];
+    for (const [id, label, n] of defs) {
+      const b = btn(label, tab === id ? 'on' : '', () => { tab = id; dm = null; render(); });
+      if (n > 0) b.appendChild(mk('i', 'fr-dot', String(n)));
+      tabsBar.appendChild(b);
+    }
+  }
+
+  function render() {
+    stopTimer(); token++;
+    panel.textContent = '';
+    head = mk('div', 'fr-head');
+    const back = btn('➜', 'fr-back' + (dm ? '' : ' invisible'), () => { dm = null; render(); });
+    const title = mk('b', '', dm ? `💬 ${dm.name}` : tab === 'global' ? '🌍 الدردشة العامة' : tab === 'friends' ? '👥 أصدقائي' : '➕ إضافة صديق');
+    const close = btn('✕', 'fr-close', () => { stopTimer(); token++; panel.classList.add('hidden'); void refreshBadges(); });
+    head.append(back, title, close);
+    tabsBar = mk('div', 'fr-tabs'); paintTabs();
+    note = mk('div', 'fr-note');
+    body = mk('div', 'fr-body');
+    panel.append(head, ...(dm ? [] : [tabsBar]), note, body);
+    if (tab === 'global') void renderChat(null);
+    else if (tab === 'friends') { if (dm) void renderChat(dm); else void renderFriends(); }
+    else void renderAdd();
+  }
+
+  // ----- الدردشة (عامة أو خاصة) -----
+  async function renderChat(friend: Profile | null) {
+    const my = token;
+    body.className = 'fr-body fr-chat';
+    const list = mk('div', 'fr-msgs');
+    const row = mk('div', 'fr-input');
+    const inp = mk('input'); inp.type = 'text'; inp.maxLength = 300; inp.autocomplete = 'off';
+    inp.placeholder = friend ? `رسالة إلى ${friend.name}…` : 'اكتب رسالة للجميع…';
+    const send = btn('إرسال', 'fr-send', () => void doSend());
+    row.append(inp, send);
+    body.append(list, row);
+    list.appendChild(mk('div', 'fr-empty', 'جاري التحميل…'));
+    let who: Profile;
+    try { who = await getMe(); } catch (e) { list.textContent = ''; list.appendChild(mk('div', 'fr-empty', errText(e))); return; }
+    if (my !== token) return;
+
+    let lastId = 0, busy = false;
+    const ids = new Set<number>();
+    const append = (m: Msg) => {
+      if (ids.has(m.id)) return; ids.add(m.id); lastId = Math.max(lastId, m.id);
+      const mine = m.sender_id === who.id;
+      const nearEnd = list.scrollHeight - list.scrollTop - list.clientHeight < 80;
+      const b = mk('div', 'fr-msg' + (mine ? ' mine' : ''));
+      if (!friend && !mine) b.appendChild(mk('div', 'fr-from', m.sender_name));
+      b.appendChild(mk('div', 'fr-text', m.body));
+      b.appendChild(mk('div', 'fr-time', timeOf(m.created_at)));
+      list.appendChild(b);
+      if (nearEnd || mine) list.scrollTop = list.scrollHeight;
+    };
+    const filter = friend
+      ? `or=(and(sender_id.eq.${who.id},receiver_id.eq.${friend.id}),and(sender_id.eq.${friend.id},receiver_id.eq.${who.id}))`
+      : 'receiver_id=is.null';
+    const markRead = () => { if (friend && lastId > (seen[friend.id] ?? 0)) { seen[friend.id] = lastId; saveSeen(); delete unreadBy[friend.id]; showBadges(); } };
+    const poll = async () => {
+      if (busy || my !== token) return; busy = true;
+      try {
+        const rows = lastId === 0
+          ? (await api<Msg[]>(`chat_messages?${filter}&order=id.desc&limit=50`)).reverse()
+          : await api<Msg[]>(`chat_messages?${filter}&id=gt.${lastId}&order=id.asc&limit=100`);
+        if (my !== token) return;
+        if (lastId === 0) list.textContent = '';
+        rows.forEach(append);
+        if (!ids.size && !list.firstChild) list.appendChild(mk('div', 'fr-empty', friend ? 'ابدأ المحادثة 👋' : 'كن أول من يكتب 👋'));
+        if (ids.size) list.querySelector('.fr-empty')?.remove();
+        markRead();
+      } catch (e) { if (lastId === 0) { list.textContent = ''; list.appendChild(mk('div', 'fr-empty', errText(e))); } }
+      finally { busy = false; }
+    };
+    let lastSend = 0;
+    async function doSend() {
+      const t = inp.value.trim(); if (!t || Date.now() - lastSend < 1100) return;
+      lastSend = Date.now(); inp.value = '';
+      try {
+        const rows = await api<Msg[]>('chat_messages', { method: 'POST', body: { sender_id: who.id, receiver_id: friend?.id ?? null, body: t }, prefer: 'return=representation' });
+        if (my !== token) return;
+        list.querySelector('.fr-empty')?.remove();
+        rows.forEach(append); markRead();
+      } catch (e) { inp.value = t; say(errText(e)); }
+    }
+    inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); void doSend(); } });
+    await poll();
+    list.scrollTop = list.scrollHeight;
+    timer = window.setInterval(() => { if (!document.hidden) void poll(); }, 2500);
+  }
+
+  // ----- قائمة الأصدقاء -----
+  async function loadRelations() {
+    const u = (await getMe()).id;
+    const fs = await api<Friendship[]>(`friendships?or=(from_id.eq.${u},to_id.eq.${u})&select=id,from_id,to_id,status&order=id.desc`);
+    const otherIds = [...new Set(fs.map(f => (f.from_id === u ? f.to_id : f.from_id)))];
+    const profs = otherIds.length ? await api<Profile[]>(`social_profiles?id=in.(${otherIds.join(',')})&select=id,friend_code,name`) : [];
+    const byId = new Map(profs.map(p => [p.id, p]));
+    const rel = (f: Friendship) => ({ f, p: byId.get(f.from_id === u ? f.to_id : f.from_id) });
+    const all = fs.map(rel).filter((x): x is { f: Friendship; p: Profile } => !!x.p);
+    return {
+      friends: all.filter(x => x.f.status === 'accepted'),
+      incoming: all.filter(x => x.f.status === 'pending' && x.f.to_id === u),
+      outgoing: all.filter(x => x.f.status === 'pending' && x.f.from_id === u)
+    };
+  }
+  async function renderFriends() {
+    const my = token; body.className = 'fr-body';
+    body.appendChild(mk('div', 'fr-empty', 'جاري التحميل…'));
+    try {
+      const r = await loadRelations(); if (my !== token) return;
+      pendingIn = r.incoming.length; showBadges();
+      body.textContent = '';
+      if (!r.friends.length) body.appendChild(mk('div', 'fr-empty', 'ماكو أصدقاء بعد. من تبويب «➕ إضافة» ابحث عن صديقك بالـ ID.'));
+      for (const { f, p } of r.friends) {
+        const card = mk('div', 'fr-card');
+        const info = mk('div', 'fr-info'); info.append(mk('b', '', p.name), mk('small', '', `ID: ${p.friend_code}`));
+        const open = btn('💬 مراسلة', 'fr-act', () => { dm = p; render(); });
+        const n = unreadBy[p.id] ?? 0; if (n > 0) open.appendChild(mk('i', 'fr-dot', String(n)));
+        const del = btn('🗑', 'fr-del', async () => {
+          if (!confirm(`حذف ${p.name} من الأصدقاء؟`)) return;
+          try { await api(`friendships?id=eq.${f.id}`, { method: 'DELETE' }); void renderFriendsAgain(); } catch (e) { say(errText(e)); }
+        });
+        card.append(info, open, del); body.appendChild(card);
+      }
+    } catch (e) { if (my === token) { body.textContent = ''; body.appendChild(mk('div', 'fr-empty', errText(e))); } }
+  }
+  const renderFriendsAgain = () => { if (tab === 'friends' && !dm) { token++; body.textContent = ''; return renderFriends(); } };
+
+  // ----- إضافة صديق (ID + طلبات) -----
+  async function renderAdd() {
+    const my = token; body.className = 'fr-body';
+    body.appendChild(mk('div', 'fr-empty', 'جاري التحميل…'));
+    let who: Profile, rel: Awaited<ReturnType<typeof loadRelations>>;
+    try { who = await getMe(); rel = await loadRelations(); } catch (e) { if (my === token) { body.textContent = ''; body.appendChild(mk('div', 'fr-empty', errText(e))); } return; }
+    if (my !== token) return;
+    pendingIn = rel.incoming.length; showBadges(); paintTabs();
+    body.textContent = '';
+
+    // رقمك واسمك
+    const mine = mk('div', 'fr-box');
+    mine.appendChild(mk('div', 'fr-lbl', 'رقمك (ID) — أعطيه لأصدقائك'));
+    const codeRow = mk('div', 'fr-row');
+    codeRow.append(mk('b', 'fr-code', who.friend_code), btn('📋 نسخ', 'fr-act', () => {
+      try { void navigator.clipboard.writeText(who.friend_code); say('تم نسخ الـ ID ✅'); } catch { say('انسخه يدوياً'); }
+    }));
+    mine.appendChild(codeRow);
+    mine.appendChild(mk('div', 'fr-lbl', 'اسمك بالدردشة'));
+    const nameRow = mk('div', 'fr-row');
+    const nameIn = mk('input'); nameIn.type = 'text'; nameIn.maxLength = 16; nameIn.value = who.name;
+    nameRow.append(nameIn, btn('حفظ', 'fr-act', async () => {
+      const n = nameIn.value.trim();
+      if (n.length < 2) return say('الاسم لازم حرفين على الأقل.');
+      try {
+        await api(`social_profiles?id=eq.${who.id}`, { method: 'PATCH', body: { name: n }, prefer: 'return=minimal' });
+        who.name = n; try { localStorage.setItem(NAME_KEY, n); } catch { /* ignore */ }
+        say('تم تغيير الاسم ✅');
+      } catch (e) { say(errText(e)); }
+    }));
+    mine.appendChild(nameRow); body.appendChild(mine);
+
+    // البحث بالـ ID
+    const search = mk('div', 'fr-box');
+    search.appendChild(mk('div', 'fr-lbl', '🔎 ابحث عن صديق بالـ ID'));
+    const sRow = mk('div', 'fr-row');
+    const sIn = mk('input'); sIn.type = 'text'; sIn.inputMode = 'numeric'; sIn.maxLength = 8; sIn.placeholder = 'مثال: 12345678';
+    const result = mk('div', 'fr-result');
+    const doSearch = async () => {
+      const code = sIn.value.replace(/\D/g, ''); result.textContent = '';
+      if (code.length !== 8) return say('الـ ID مكوّن من 8 أرقام.');
+      if (code === who.friend_code) return say('هذا الـ ID مالتك 😄');
+      try {
+        const rows = await api<Profile[]>('rpc/find_social_profile', { method: 'POST', body: { p_code: code } });
+        const p = rows[0]; if (!p) return say('ماكو لاعب بهذا الـ ID.');
+        const card = mk('div', 'fr-card');
+        const info = mk('div', 'fr-info'); info.append(mk('b', '', p.name), mk('small', '', `ID: ${p.friend_code}`));
+        const existing = [...rel.friends, ...rel.incoming, ...rel.outgoing].find(x => x.p.id === p.id);
+        if (existing?.f.status === 'accepted') card.append(info, mk('span', 'fr-tag', 'صديقك ✅'));
+        else if (existing && existing.f.to_id === who.id) card.append(info, btn('✅ قبول', 'fr-act', async () => { await accept(existing.f.id); }));
+        else if (existing) card.append(info, mk('span', 'fr-tag', 'طلبك مرسل ⏳'));
+        else card.append(info, btn('➕ إرسال طلب', 'fr-act', async () => {
+          try { await api('friendships', { method: 'POST', body: { from_id: who.id, to_id: p.id }, prefer: 'return=minimal' }); say('انرسل طلب الصداقة ✅'); result.textContent = ''; void renderAddAgain(); }
+          catch (e) { say(errText(e)); }
+        }));
+        result.appendChild(card);
+      } catch (e) { say(errText(e)); }
+    };
+    sIn.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); void doSearch(); } });
+    sRow.append(sIn, btn('بحث', 'fr-act', () => void doSearch()));
+    search.append(sRow, result); body.appendChild(search);
+
+    const accept = async (id: number) => {
+      try { await api(`friendships?id=eq.${id}`, { method: 'PATCH', body: { status: 'accepted' }, prefer: 'return=minimal' }); say('صرتوا أصدقاء 🎉'); void renderAddAgain(); }
+      catch (e) { say(errText(e)); }
+    };
+    const drop = async (id: number) => { try { await api(`friendships?id=eq.${id}`, { method: 'DELETE' }); void renderAddAgain(); } catch (e) { say(errText(e)); } };
+
+    if (rel.incoming.length) {
+      const box = mk('div', 'fr-box'); box.appendChild(mk('div', 'fr-lbl', `📩 طلبات صداقة (${rel.incoming.length})`));
+      for (const { f, p } of rel.incoming) {
+        const card = mk('div', 'fr-card'); const info = mk('div', 'fr-info'); info.append(mk('b', '', p.name), mk('small', '', `ID: ${p.friend_code}`));
+        card.append(info, btn('✅', 'fr-act', () => void accept(f.id)), btn('❌', 'fr-del', () => void drop(f.id))); box.appendChild(card);
+      }
+      body.appendChild(box);
+    }
+    if (rel.outgoing.length) {
+      const box = mk('div', 'fr-box'); box.appendChild(mk('div', 'fr-lbl', '⏳ طلبات أرسلتها'));
+      for (const { f, p } of rel.outgoing) {
+        const card = mk('div', 'fr-card'); const info = mk('div', 'fr-info'); info.append(mk('b', '', p.name), mk('small', '', `ID: ${p.friend_code}`));
+        card.append(info, btn('إلغاء', 'fr-del', () => void drop(f.id))); box.appendChild(card);
+      }
+      body.appendChild(box);
+    }
+  }
+  const renderAddAgain = () => { if (tab === 'add') { token++; body.textContent = ''; return renderAdd(); } };
+
+  function open(startTab: 'global' | 'friends' | 'add' = 'global') {
+    panel.classList.remove('hidden');
+    if (!socialConfigured) {
+      panel.textContent = '';
+      const h = mk('div', 'fr-head'); h.append(mk('span', 'fr-back invisible'), mk('b', '', '👥 الأصدقاء'), btn('✕', 'fr-close', () => panel.classList.add('hidden')));
+      const b = mk('div', 'fr-body');
+      b.appendChild(mk('div', 'fr-empty', 'ميزة الأصدقاء تحتاج ربط قاعدة بيانات Supabase.\nافتح ملف README (قسم «الأصدقاء والمراسلة») وخلّص الخطوات، وبعدها تشتغل.'));
+      panel.append(h, b); return;
+    }
+    tab = startTab; dm = null; render(); void refreshBadges();
+  }
+  return { open };
+}
