@@ -147,9 +147,9 @@ const leafCol = (c0: Col, c1: Col, v = 1, vein?: Col) => (x: number, y: number) 
 // ---------------------------------------------------------------------------
 //  المواد (ريح بالشيدر مشتركة مع الأشجار)
 // ---------------------------------------------------------------------------
-const PALM_TRUNK_MAT = windMat('palm-trunk-v1', { bend: 0.0008, flutter: 0, start: 2.0, rough: 0.95 });
-const PALM_FROND_MAT = windMat('palm-frond-v2', { bend: 0.008, flutter: 0.02, start: 2.4, rough: 0.5, sss: 0.4 });
-const PALM_DATE_MAT = windMat('palm-date-v1', { bend: 0.008, flutter: 0, start: 2.4, rough: 0.45 });
+const PALM_TRUNK_MAT = windMat('palm-trunk-static-v1', { bend: 0, flutter: 0, start: 2.0, rough: 0.95 });
+const PALM_FROND_MAT = windMat('palm-frond-static-v1', { bend: 0, flutter: 0, start: 2.4, rough: 0.5, sss: 0.4 });
+const PALM_DATE_MAT = windMat('palm-date-static-v1', { bend: 0, flutter: 0, start: 2.4, rough: 0.45 });
 const VEG_LEAF_MAT = windMat('veg-leaf-v2', { bend: 0.05, flutter: 0.03, start: 0.0, rough: 0.46, sss: 0.55 });
 const VEG_FRUIT_MAT = windMat('veg-fruit-v2', { bend: 0.05, flutter: 0, start: 0.0, rough: 0.3, coat: 0.55 });
 const VEG_PROP_MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0 });
@@ -203,7 +203,7 @@ function trunkGeo(v: number) {
   return mergeGeometries(parts, false) as THREE.BufferGeometry;
 }
 
-const LEAFLET = blade(1, 0.075, 0.12, 0.8, 0.8, 2);
+const LEAFLET = blade(1, 0.115, 0.12, 0.8, 0.8, 2);   // وريقات أعرض وأقل عدداً (11 زوج بدل 18) = نفس الكثافة بمثلثات أقل
 function addFrond(P: Part, o: { c: V3; az: number; a0: number; bend: number; L: number; old: number; pairs: number }, rnd: () => number) {
   const Rad = V(Math.cos(o.az), 0, Math.sin(o.az)), S = V(-Math.sin(o.az), 0, Math.cos(o.az));
   const N = 12, pts: V3[] = [], tans: V3[] = [];
@@ -237,7 +237,7 @@ function frondGeo(v: number) {
   const S = PALM_SHAPES[v], rnd = rngOf(900 + v * 31), P = new Part(), c = V(S.lean, S.H + 0.04, S.lz);
   let i = 0;
   const go = (n: number, a0: number, aj: number, bend: number, bj: number, L: number, old: number) => {
-    for (let k = 0; k < n; k++, i++) addFrond(P, { c, az: i * GOLD + rnd() * 0.3, a0: a0 + rnd() * aj, bend: bend + rnd() * bj, L: L + rnd() * 0.3, old, pairs: 18 }, rnd);
+    for (let k = 0; k < n; k++, i++) addFrond(P, { c, az: i * GOLD + rnd() * 0.3, a0: a0 + rnd() * aj, bend: bend + rnd() * bj, L: L + rnd() * 0.3, old, pairs: 11 }, rnd);
   };
   go(4, 0.16, 0.14, 0.35, 0.2, 1.7, 0);       // سعف فتي منتصب بالوسط
   go(6, 0.65, 0.3, 0.7, 0.3, 2.1, 0.25);      // سعف متوسط مقوّس
