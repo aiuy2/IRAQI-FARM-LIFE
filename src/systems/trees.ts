@@ -276,7 +276,7 @@ const STYLES: Record<string, Partial<Style>> = {
 const CIT: Partial<Style> = {
   split: true, h: 2.6, bark: 0x6a4a30, trunkH: 0.8, trunkR: 0.1, lean: 0.18, twist: 0.8, depth: 3, kids: [3, 3, 2], spread: 1.0, lenTop: 0.8, lenK: 0.72,
   rK: 0.6, wob: 0.6, lift: 0.12, droop: 0.12, fill: true, blobR: 0.36, flat: 0.85, push: 0.3, rough: 0.18, sub: 1,
-  leafA: 0x1b5e2a, leafB: 0x3f8f3a, leafLen: 0.2, leafWid: 0.085, leafN: 34, leafUp: 0.1, leafDroop: 0.15
+  leafA: 0x1b5e2a, leafB: 0x3f8f3a, leafLen: 0.26, leafWid: 0.11, leafN: 20, leafUp: 0.1, leafDroop: 0.15
 };
 type FruitKind = 'round' | 'lemon' | 'flat' | 'lime' | 'fig' | 'pear' | 'pomegranate' | 'plum' | 'apricot' | 'grape';
 const FRUIT_KIND: Record<string, FruitKind> = { lemon: 'lemon', turunj: 'lemon', sweetlemon: 'lemon', lime: 'lime', yousfi: 'flat', mandarin: 'flat' };
@@ -567,8 +567,9 @@ export function windMat(key: string, o: { bend: number; flutter: number; start: 
   const m = new THREE.MeshStandardMaterial(base);   // (coat = لمعة خفيفة بخفض الخشونة فقط، بدون MeshPhysical الثقيل)
   const f = (v: number) => v.toFixed(5);
   m.onBeforeCompile = sh => {
-    sh.uniforms.uTime = windTime;
     if (o.sss) addTranslucency(sh, o.sss);
+    sh.uniforms.uTime = windTime;
+    if (!o.bend && !o.flutter) return;   // بدون ريح: شيدر عادي
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nuniform float uTime;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
@@ -613,9 +614,9 @@ export function contactShadow(radius: number, opacity = 0.42): THREE.Mesh {
   return m;
 }
 const TREE_MAT = windMat('tree-wind-v4', { bend: 0.0045, flutter: 0.012, start: 0.8, rough: 0.74, sss: 0.4, leaf: true });
-const CIT_LEAF_MAT = windMat('cit-leaf-wind-v3', { bend: 0.016, flutter: 0.022, start: 0.3, rough: 0.42, sss: 0.25, leaf: true });
-const CIT_FRUIT_MAT = windMat('cit-fruit-wind-v2', { bend: 0.016, flutter: 0, start: 0.3, rough: 0.34, coat: 0.45 });
-const CIT_WOOD_MAT = windMat('cit-wood-wind-v1', { bend: 0.016, flutter: 0, start: 0.3, rough: 0.9 });
+const CIT_LEAF_MAT = windMat('cit-leaf-static-v1', { bend: 0, flutter: 0, start: 0.3, rough: 0.42, sss: 0.25, leaf: true });
+const CIT_FRUIT_MAT = windMat('cit-fruit-static-v1', { bend: 0, flutter: 0, start: 0.3, rough: 0.34, coat: 0.45 });
+const CIT_WOOD_MAT = windMat('cit-wood-static-v1', { bend: 0, flutter: 0, start: 0.3, rough: 0.9 });
 /** يُستدعى كل فريم من FarmSystems.update */
 export function setTreeWindTime(t: number) { windTime.value = t; }
 
