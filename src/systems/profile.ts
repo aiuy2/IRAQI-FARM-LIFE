@@ -2,7 +2,7 @@
 import { NAME_CHANGE_GEMS, NAME_FREE_DAYS } from '../config';
 
 type Stored = { name: string; nameAt: number; avatar: string; localId: string };
-type Social = { getMe(): Promise<{ id: string; friend_code: string; name: string }>; setName(n: string): Promise<void>; configured: boolean };
+type Social = { getMe(): Promise<{ id: string; friend_code: string; name: string }>; setName(n: string): Promise<void>; setAvatar(url: string | null): Promise<void>; configured: boolean };
 export type ProfileHooks = {
   social: Social;
   gems: () => number;
@@ -16,6 +16,16 @@ export type ProfileHooks = {
 const KEY = 'iraqi-farm-life-profile-v1';
 const NAME_KEY = 'iraqi-farm-life-chat-name-v1';   // نفس مفتاح اسم الدردشة
 const DAY = 86400000;
+const AV_NEED_SQL = 'انحفظت عندك، بس حتى تبين لأصدقائك شغّل ملف supabase/avatars.sql بـ Supabase.';
+
+/** نسخة مصغّرة 96×96 تنرفع للسيرفر حتى تظهر بالدردشة */
+function thumb(dataUrl: string, size = 96): Promise<string> {
+  return new Promise((res, rej) => {
+    const i = new Image();
+    i.onload = () => { const c = document.createElement('canvas'); c.width = c.height = size; c.getContext('2d')!.drawImage(i, 0, 0, size, size); res(c.toDataURL('image/jpeg', 0.75)); };
+    i.onerror = () => rej(new Error('img')); i.src = dataUrl;
+  });
+}
 
 // ID محلي عشوائي من 8 أرقام (يُستعمل إذا ماكو اتصال). الأرقام من crypto حتى كل لاعب يطلع رقمه مختلف تماماً.
 function randomId(): string {
@@ -155,6 +165,7 @@ export function initProfile(h: ProfileHooks) {
           data.avatar = url;
           if (!persist()) { data.avatar = ''; return say('ما كدرت أحفظ الصورة (مساحة الجهاز).'); }
           render(); h.onSave(); say('تم تغيير الصورة ✅');
+          if (h.social.configured) void thumb(url).then(t => h.social.setAvatar(t)).catch(() => say(AV_NEED_SQL));
         });
       } catch { say('هذي الصورة ما انفتحت، جرّب صورة ثانية.'); }
     });
@@ -168,7 +179,7 @@ export function initProfile(h: ProfileHooks) {
     who.append(nameB, idRow);
     card.append(av, who, file);
     body.appendChild(card);
-    if (data.avatar) body.appendChild(btn('🗑 حذف الصورة', 'fr-del pf-delav', () => { data.avatar = ''; persist(); render(); h.onSave(); }));
+    if (data.avatar) body.appendChild(btn('🗑 حذف الصورة', 'fr-del pf-delav', () => { data.avatar = ''; persist(); render(); h.onSave(); if (h.social.configured) void h.social.setAvatar(null).catch(() => { /* ignore */ }); }));
 
     // الـ ID الحقيقي من السيرفر (نفس رقم الأصدقاء)
     if (h.social.configured) void h.social.getMe().then(p => { if (p.friend_code) idB.textContent = p.friend_code; }).catch(() => { /* بدون اتصال: نعرض الرقم المحلي */ });
@@ -209,7 +220,11 @@ export function initProfile(h: ProfileHooks) {
   }
 
   return {
-    open() { panel.classList.remove('hidden'); render(); },
+    open() {
+      panel.classList.remove('hidden'); render();
+      // مزامنة صورتك مع السيرفر (إذا اخترتها قبل تشغيل ملف SQL)
+      if (h.social.configured && data.avatar) void thumb(data.avatar).then(t => h.social.setAvatar(t)).catch(() => { /* ignore */ });
+    },
     get name() { return data.name; },
     get avatar() { return data.avatar; }
   };

@@ -65,6 +65,41 @@ const errText = (e: unknown) => {
   return 'صار خطأ، جرّب مرة ثانية. (' + m.replace(/\s+/g, ' ').slice(0, 90) + ')';
 };
 
+// ---------- صور اللاعبين (تتخزن بسيرفر Supabase مصغّرة، وتنجلب بدالة get_social_avatars) ----------
+const avCache = new Map<string, { url: string; t: number }>();
+let avPending = new Set<string>(), avTimer = 0, avBroken = 0;
+function repaintAvatars() {
+  document.querySelectorAll<HTMLElement>('.fr-av[data-uid]').forEach(el => {
+    const c = avCache.get(el.dataset.uid!);
+    if (c?.url) { el.style.backgroundImage = `url(${c.url})`; el.textContent = ''; }
+  });
+}
+function wantAvatar(id: string) {
+  const c = avCache.get(id);
+  if (c && Date.now() - c.t < 120000) return;
+  if (Date.now() < avBroken) return;   // الدالة ناقصة بالسيرفر: لا نكرر الطلب
+  avPending.add(id);
+  if (avTimer) return;
+  avTimer = window.setTimeout(async () => {
+    avTimer = 0; const ids = [...avPending].slice(0, 60); avPending = new Set([...avPending].slice(60));
+    try {
+      const rows = await api<{ id: string; avatar: string | null }[]>('rpc/get_social_avatars', { method: 'POST', body: { p_ids: ids } });
+      for (const id of ids) avCache.set(id, { url: '', t: Date.now() });
+      for (const r of rows) if (r.avatar) avCache.set(r.id, { url: r.avatar, t: Date.now() });
+      repaintAvatars();
+    } catch { avBroken = Date.now() + 60000; }
+    if (avPending.size) { const n = [...avPending]; avPending = new Set(); n.forEach(wantAvatar); }
+  }, 60);
+}
+/** دائرة صورة اللاعب (حرف الاسم الأول إذا ماكو صورة) */
+function avatarEl(id: string, name: string, size = 'sm'): HTMLElement {
+  const el = mk('div', `fr-av ${size}`); el.dataset.uid = id;
+  const c = avCache.get(id);
+  if (c?.url) el.style.backgroundImage = `url(${c.url})`; else el.textContent = (name || '?').trim().slice(0, 1);
+  wantAvatar(id);
+  return el;
+}
+
 // ---------- الواجهة ----------
 const mk = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text = ''): HTMLElementTagNameMap[K] => {
   const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e;
@@ -187,10 +222,13 @@ export function initSocial() {
       const mine = m.sender_id === who.id;
       const nearEnd = list.scrollHeight - list.scrollTop - list.clientHeight < 80;
       const b = mk('div', 'fr-msg' + (mine ? ' mine' : ''));
-      if (!friend && !mine) b.appendChild(mk('div', 'fr-from', m.sender_name));
+      b.appendChild(mk('div', 'fr-from', mine ? who.name : m.sender_name));
       b.appendChild(mk('div', 'fr-text', m.body));
       b.appendChild(mk('div', 'fr-time', timeOf(m.created_at)));
-      list.appendChild(b);
+      const rowEl = mk('div', 'fr-mrow' + (mine ? ' mine' : ''));
+      const av = avatarEl(m.sender_id, mine ? who.name : m.sender_name);
+      if (mine) rowEl.append(av, b); else rowEl.append(b, av);
+      list.appendChild(rowEl);
       if (nearEnd || mine) list.scrollTop = list.scrollHeight;
     };
     const filter = friend
@@ -261,7 +299,7 @@ export function initSocial() {
           if (!confirm(`حذف ${p.name} من الأصدقاء؟`)) return;
           try { await api(`friendships?id=eq.${f.id}`, { method: 'DELETE' }); void renderFriendsAgain(); } catch (e) { say(errText(e)); }
         });
-        card.append(info, open, del); body.appendChild(card);
+        card.append(avatarEl(p.id, p.name), info, open, del); body.appendChild(card);
       }
     } catch (e) { if (my === token) { body.textContent = ''; body.appendChild(mk('div', 'fr-empty', errText(e))); } }
   }
@@ -285,7 +323,7 @@ export function initSocial() {
       try { void navigator.clipboard.writeText(who.friend_code); say('تم نسخ الـ ID ✅'); } catch { say('انسخه يدوياً'); }
     }));
     mine.appendChild(codeRow);
-    mine.appendChild(mk('div', 'fr-lbl', `اسمك: ${who.name} — تغيّره من ⚙️ الإعدادات`));
+    mine.appendChild(mk('div', 'fr-lbl', `اسمك: ${who.name} — اسمك وصورتك من ⚙️ الإعدادات`));
     body.appendChild(mine);
 
     // البحث بالـ ID
@@ -304,10 +342,10 @@ export function initSocial() {
         const card = mk('div', 'fr-card');
         const info = mk('div', 'fr-info'); info.append(mk('b', '', p.name), mk('small', '', `ID: ${p.friend_code}`));
         const existing = [...rel.friends, ...rel.incoming, ...rel.outgoing].find(x => x.p.id === p.id);
-        if (existing?.f.status === 'accepted') card.append(info, mk('span', 'fr-tag', 'صديقك ✅'));
-        else if (existing && existing.f.to_id === who.id) card.append(info, btn('✅ قبول', 'fr-act', async () => { await accept(existing.f.id); }));
-        else if (existing) card.append(info, mk('span', 'fr-tag', 'طلبك مرسل ⏳'));
-        else card.append(info, btn('➕ إرسال طلب', 'fr-act', async () => {
+        if (existing?.f.status === 'accepted') card.append(avatarEl(p.id, p.name), info, mk('span', 'fr-tag', 'صديقك ✅'));
+        else if (existing && existing.f.to_id === who.id) card.append(avatarEl(p.id, p.name), info, btn('✅ قبول', 'fr-act', async () => { await accept(existing.f.id); }));
+        else if (existing) card.append(avatarEl(p.id, p.name), info, mk('span', 'fr-tag', 'طلبك مرسل ⏳'));
+        else card.append(avatarEl(p.id, p.name), info, btn('➕ إرسال طلب', 'fr-act', async () => {
           try { await api('friendships', { method: 'POST', body: { from_id: who.id, to_id: p.id }, prefer: 'return=minimal' }); say('انرسل طلب الصداقة ✅'); result.textContent = ''; void renderAddAgain(); }
           catch (e) { say(errText(e)); }
         }));
@@ -328,7 +366,7 @@ export function initSocial() {
       const box = mk('div', 'fr-box'); box.appendChild(mk('div', 'fr-lbl', `📩 طلبات صداقة (${rel.incoming.length})`));
       for (const { f, p } of rel.incoming) {
         const card = mk('div', 'fr-card'); const info = mk('div', 'fr-info'); info.append(mk('b', '', p.name), mk('small', '', `ID: ${p.friend_code}`));
-        card.append(info, btn('✅', 'fr-act', () => void accept(f.id)), btn('❌', 'fr-del', () => void drop(f.id))); box.appendChild(card);
+        card.append(avatarEl(p.id, p.name), info, btn('✅', 'fr-act', () => void accept(f.id)), btn('❌', 'fr-del', () => void drop(f.id))); box.appendChild(card);
       }
       body.appendChild(box);
     }
@@ -336,7 +374,7 @@ export function initSocial() {
       const box = mk('div', 'fr-box'); box.appendChild(mk('div', 'fr-lbl', '⏳ طلبات أرسلتها'));
       for (const { f, p } of rel.outgoing) {
         const card = mk('div', 'fr-card'); const info = mk('div', 'fr-info'); info.append(mk('b', '', p.name), mk('small', '', `ID: ${p.friend_code}`));
-        card.append(info, btn('إلغاء', 'fr-del', () => void drop(f.id))); box.appendChild(card);
+        card.append(avatarEl(p.id, p.name), info, btn('إلغاء', 'fr-del', () => void drop(f.id))); box.appendChild(card);
       }
       body.appendChild(box);
     }
@@ -359,5 +397,10 @@ export function initSocial() {
     await api(`social_profiles?id=eq.${who.id}`, { method: 'PATCH', body: { name: n }, prefer: 'return=minimal' });
     who.name = n; try { localStorage.setItem(NAME_KEY, n); } catch { /* ignore */ }
   }
-  return { open, getMe, setName, configured: socialConfigured };
+  async function setAvatar(url: string | null) {
+    const who = await getMe();
+    await api(`social_profiles?id=eq.${who.id}`, { method: 'PATCH', body: { avatar: url }, prefer: 'return=minimal' });
+    avCache.set(who.id, { url: url ?? '', t: Date.now() }); avBroken = 0; repaintAvatars();
+  }
+  return { open, getMe, setName, setAvatar, configured: socialConfigured };
 }
