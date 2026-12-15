@@ -9,6 +9,7 @@ import { HouseUpgrade } from './systems/houseUpgrade';
 import { FlagPole, openFlagPanel, FLAG_UNLOCK_GATE_LEVEL, DEFAULT_FLAG } from './systems/flag';
 import { initStore, type ShopRow, type PaverShop } from './store';
 import { Pavers, PAVERS, PAVER_BY_ID, PAVER_REFUND, paverThumb, PAVER_LIMIT, type PaverItem, type PaverResult } from './systems/pavers';
+import { initImpostors } from './systems/impostor';
 import { Atmosphere, QUALITY_NAMES, QUALITY_ORDER, getQuality, setQuality } from './systems/weather';
 import {
   CROPS, CROP_ORDER, CROP_BY_NAME, REFUND_RATE, type CropType, START_MONEY, TANK_TIERS, PUMP_TIERS,
@@ -44,6 +45,7 @@ renderer.shadowMap.type = quality === 'high' ? THREE.PCFSoftShadowMap : THREE.PC
 if (quality !== 'low') { renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0; }
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 host.appendChild(renderer.domElement);
+initImpostors(renderer);
 // إذا الموبايل سحب ذاكرة الكرت (هذا سبب "توقف اللعبة")، نحفظ ونعيد التحميل تلقائياً بدل ما تتجمد
 renderer.domElement.addEventListener('webglcontextlost', e => { e.preventDefault(); try { save(false); } catch { /* ignore */ } });
 renderer.domElement.addEventListener('webglcontextrestored', () => location.reload());
@@ -57,6 +59,7 @@ const world = createWorld(scene);
 const flagPole = new FlagPole(scene);   // سارية العلم (تنفتح من باب المستوى 3)
 const player = createPlayer(scene);
 const farm = new FarmSystems(scene, world);
+farm.setViewer(camera.position);   // للـ LOD: الأشجار تتبدل تفاصيلها حسب بعدها عن الكاميرا
 const pavers = new Pavers(scene, world);
 farm.paved = (x, z) => pavers.covers(x, z) || world.onTrack(x, z);   // ممنوع الزراعة على الأرصفة
 // وضع التحكم الحر بالأرصفة (وضع جديدة أو نقل قطعة موجودة)
@@ -970,10 +973,20 @@ function animate() {
   runPump(dt);
   runDrip(dt);
   farm.update(dt);
+  adaptDpr();
 
   hudTimer += dt;
   if (hudTimer > 0.25) { hudTimer = 0; updateHud(); }
   renderer.render(scene, camera);
+}
+// ---------- دقة ديناميكية: نخفض الـ pixel ratio لما الكاميرا قريبة من شجرة (الأوراق تتراكب وتثقل الكرت) ----------
+const baseDpr = Math.min(devicePixelRatio, quality === 'high' ? 2 : quality === 'medium' ? 1.5 : 1);
+let curDpr = baseDpr, dprAt = 0;
+function adaptDpr() {
+  const d = farm.nearestTree, now = performance.now();
+  if (now - dprAt < 1500) return;   // لا نغيّر الدقة كثير (كل تغيير يعيد إنشاء الـ canvas)
+  const want = d < 5 ? Math.max(0.85, baseDpr * 0.7) : d > 7 ? baseDpr : curDpr;
+  if (Math.abs(want - curDpr) > 0.01) { curDpr = want; dprAt = now; renderer.setPixelRatio(want); }
 }
 updateHud();
 message('مرحباً بك في أرضك الجديدة', 4000);   // ترحيب يختفي بعد ثواني

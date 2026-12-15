@@ -5,6 +5,11 @@ import type { CropSave } from './save';
 import { buildBloomPlant, setWindTime } from './flowers';
 import { buildTree, buildCitrus, setTreeWindTime } from './trees';
 import { buildPalm, buildVeg } from './crops';
+import { staticOf, requestImpostor, impostorMesh, tickImpostors } from './impostor';
+import { getQuality } from './weather';
+
+// ---------- LOD للأشجار (نخيل / حمضيات / أشجار): 0 = كامل (الأقرب فقط) · 1 = خفيف بلا ريح · 2 = impostor ----------
+const LOD = ({ low: { near: 2, nearD: 9, midD: 24 }, medium: { near: 4, nearD: 12, midD: 32 }, high: { near: 6, nearD: 16, midD: 42 } } as const)[getQuality()];
 
 const PALM_SPACING = 4;   // المسافة بين نخلة ونخلة (متر) — تكفي لسعف النخلة وهي كبيرة
 const PLANT_REACH = 1.6;  // مسافة الزراعة أمام اللاعب
@@ -59,6 +64,7 @@ export interface Crop {
   pool?: THREE.Mesh; drops?: THREE.Mesh[]; ex: number; ez: number; phase: number; lastPool: number;
   group: THREE.Group; body: THREE.Group; fruits: THREE.Group; leaves: THREE.Mesh[];
   dry: boolean; lastScale: number;
+  lod: number; treeLike: boolean; dist: number; parts?: THREE.Mesh[]; imp?: THREE.Mesh;   // مستوى التفاصيل
   gem: number;   // الجواهر اللي اندفعت على هذي النبتة (0 = انشترت بالعملات)
 }
 
@@ -143,6 +149,48 @@ export class FarmSystems {
   constructor(private scene: THREE.Scene, private world: World) { scene.add(this.pipes); }
 
   setDrip(on: boolean) { this.dripOn = on; }
+  private viewer = new THREE.Vector3(0, 0, 1e5);
+  private lodT = 0;
+  /** أقرب شجرة للكاميرا (متر) — يستعملها main.ts لتخفيف الدقة عند الاقتراب */
+  nearestTree = 999;
+  setViewer(p: THREE.Vector3) { this.viewer = p; }
+
+  private updateLod() {
+    const v = this.viewer, list: Crop[] = []; let nearest = 999;
+    for (const c of this.crops) {
+      if (!c.treeLike) continue;
+      c.dist = Math.hypot(c.x - v.x, c.z - v.z); list.push(c);
+      if (c.dist < nearest) nearest = c.dist;
+    }
+    this.nearestTree = nearest;
+    list.sort((a, b) => a.dist - b.dist);
+    list.forEach((c, i) => {
+      const d = c.dist, farAt = c.lod === 2 ? LOD.midD - 3 : LOD.midD, nearAt = c.lod === 0 ? LOD.nearD + 2 : LOD.nearD;
+      const want = d > farAt ? 2 : (i < LOD.near && d < nearAt ? 0 : 1);
+      if (want !== c.lod) this.setLod(c, want);
+    });
+  }
+
+  private setLod(c: Crop, want: number) {
+    c.parts ??= c.body.children.filter((o): o is THREE.Mesh => (o as THREE.Mesh).isMesh && !o.userData.impostor);
+    let to = want;
+    if (to === 2) {
+      if (!c.imp) {
+        const im = requestImpostor(c.parts.map(p => p.geometry.uuid).join('|'), c.parts);
+        if (im?.ready) { c.imp = impostorMesh(im); c.body.add(c.imp); }
+      }
+      if (!c.imp) to = 1;   // الصورة لسه تنبني: نبقى بالمتوسط وبعدين ننتقل
+    }
+    if (to === c.lod) return;
+    c.lod = to;
+    for (const p of c.parts) {
+      p.userData.fullMat ??= p.material;
+      p.material = to > 0 ? staticOf(p.userData.fullMat) : p.userData.fullMat;   // بدون ريح/SSS/Standard
+      p.visible = to < 2;
+    }
+    if (c.imp) c.imp.visible = to === 2;
+    c.fruits.visible = c.fruit >= 1 && to === 0;
+  }
   /** معاملات الأدوات: سرعة النمو، وسرعة رجوع ثمر النخيل والحمضيات (1 = بدون أداة) */
   mods = { growth: 1, treeRegrow: 1 };
   get palmCount() { return this.crops.reduce((n, c) => n + (CROPS[c.type].decor ? 0 : 1), 0); }   // كل المزروعات مربوطة بالتنقيط
@@ -256,7 +304,8 @@ export class FarmSystems {
     const parts = buildCrop(type);
     parts.group.position.set(x, 0, z);
     this.scene.add(parts.group);
-    const crop: Crop = { type, x, z, growth, fruit, water, harvests, ...parts, dry: false, gem, lastScale: -1, ex: 0, ez: 0.9, phase: Math.random(), lastPool: -1 };
+    const kd = CROPS[type].kind;
+    const crop: Crop = { type, x, z, growth, fruit, water, harvests, ...parts, dry: false, gem, lastScale: -1, lod: 0, dist: 999, treeLike: kd === 'palm' || kd === 'tree' || isFruitTreeKind(kd), ex: 0, ez: 0.9, phase: Math.random(), lastPool: -1 };
     this.crops.push(crop); this.pipesDirty = true; this.refresh(crop, true);
   }
 
@@ -339,6 +388,9 @@ export class FarmSystems {
   update(dt: number) {
     this.t += dt;
     setWindTime(this.t); setTreeWindTime(this.t);
+    this.lodT -= dt;
+    if (this.lodT <= 0) { this.lodT = 0.2; this.updateLod(); }   // 5 مرات بالثانية تكفي
+    tickImpostors(5);   // بناء صور الـ impostor تدريجياً (5ms بالفريم كحد أقصى)
     const key = `${TANK_POS.x},${TANK_POS.z}`;
     if (key !== this.tankKey) { this.tankKey = key; this.pipesDirty = true; }
     if (this.pipesDirty) this.rebuildPipes();
@@ -380,7 +432,7 @@ export class FarmSystems {
   private refresh(c: Crop, force: boolean) {
     const s = isPalm(c.type) ? 0.25 + 0.75 * c.growth : 0.3 + 0.7 * c.growth;
     if (force || Math.abs(s - c.lastScale) > 0.004) { c.body.scale.setScalar(s); c.lastScale = s; }
-    c.fruits.visible = c.fruit >= 1;
+    c.fruits.visible = c.fruit >= 1 && c.lod === 0;
     if (c.pool) {
       const vis = c.water > 0.12; c.pool.visible = vis;
       if (vis) { const sc = 0.3 + 0.7 * Math.min(1, c.water); if (force || Math.abs(sc - c.lastPool) > 0.01) { c.pool.scale.set(sc, sc, 1); c.lastPool = sc; } }
@@ -388,7 +440,10 @@ export class FarmSystems {
     const dry = c.water < 0.12;
     if (force || dry !== c.dry) {
       c.dry = dry;
-      for (const l of c.leaves) l.material = dry ? mat.dry : (l.userData.mat ?? (isPalm(c.type) ? mat.palmLeaf : mat.leaf));
+      for (const l of c.leaves) {
+        const full = dry ? mat.dry : (l.userData.mat ?? (isPalm(c.type) ? mat.palmLeaf : mat.leaf));
+        l.userData.fullMat = full; l.material = c.lod > 0 ? staticOf(full) : full;
+      }
     }
   }
 
