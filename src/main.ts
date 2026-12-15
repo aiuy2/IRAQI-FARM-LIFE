@@ -510,9 +510,11 @@ social.setFarmSource(() => {
 });
 // ---------- وضع الزيارة: كاميرا فقط تجول فوق مزرعة لاعب ثاني ----------
 let visitR = 18;
+const touches = new Map<number, { x: number; y: number }>();
+let pinchD = 0;
 if (visiting) {
   document.body.classList.add('visiting');
-  social.mountVisitBar(d => { visitR = THREE.MathUtils.clamp(visitR + d, 7, 46); });
+  social.mountVisitBar();
 }
 setInterval(() => save(false), 15000);
 document.addEventListener('visibilitychange', () => { if (document.hidden) save(false); });
@@ -568,6 +570,7 @@ canvas.style.touchAction = 'none';
 let downX = 0, downY = 0, downT = 0;
 canvas.addEventListener('pointerdown', e => { dragId = e.pointerId; lastX = downX = e.clientX; lastY = downY = e.clientY; downT = performance.now(); canvas.setPointerCapture(e.pointerId); });
 canvas.addEventListener('pointermove', e => {
+  if (visiting && touches.size >= 2) { lastX = e.clientX; lastY = e.clientY; return; }   // قرص بإصبعين = تكبير/تصغير فقط
   if (e.pointerId !== dragId) return;
   cameraAngle -= (e.clientX - lastX) * 0.006;
   cameraPitch = THREE.MathUtils.clamp(cameraPitch + (e.clientY - lastY) * 0.004, 0.15, 1.1);
@@ -580,6 +583,20 @@ canvas.addEventListener('pointerup', e => {
   if (tap) onCanvasTap(e.clientX, e.clientY);
 });
 canvas.addEventListener('pointercancel', endDrag);
+if (visiting) {   // التكبير والتصغير بالإصبعين (أو عجلة الماوس)
+  canvas.addEventListener('pointerdown', e => { touches.set(e.pointerId, { x: e.clientX, y: e.clientY }); pinchD = 0; });
+  canvas.addEventListener('pointermove', e => {
+    if (!touches.has(e.pointerId)) return;
+    touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (touches.size !== 2) return;
+    const [a, b] = [...touches.values()], d = Math.hypot(a.x - b.x, a.y - b.y);
+    if (pinchD > 0 && d > 0) visitR = THREE.MathUtils.clamp(visitR * pinchD / d, 7, 46);
+    pinchD = d;
+  });
+  const lift = (e: PointerEvent) => { touches.delete(e.pointerId); pinchD = 0; };
+  canvas.addEventListener('pointerup', lift); canvas.addEventListener('pointercancel', lift);
+  canvas.addEventListener('wheel', e => { visitR = THREE.MathUtils.clamp(visitR + Math.sign(e.deltaY) * 2, 7, 46); }, { passive: true });
+}
 
 const dist = (v: THREE.Vector3) => Math.hypot(v.x - player.position.x, v.z - player.position.z);
 

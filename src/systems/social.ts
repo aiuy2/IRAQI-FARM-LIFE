@@ -417,22 +417,17 @@ export function initSocial() {
     } catch (e) { say(errText(e)); } finally { visitBusy = false; }
   }
   /** شريط الزيارة (يطلع فقط إذا اللعبة مفتوحة بوضع الزيارة) */
-  function mountVisitBar(zoom: (d: number) => void) {
+  function mountVisitBar() {
     if (!visiting) return;
     const v = visiting;
     const bar = mk('div', 'vs-bar'); bar.dir = 'rtl';
     const top = mk('div', 'vs-top');
     const av = mk('div', 'fr-av'); if (v.avatar) av.style.backgroundImage = `url(${v.avatar})`; else av.textContent = (v.name || '?').trim().slice(0, 1);
-    const title = mk('b', 'vs-title', `🌾 مزرعة ${v.name}`);
-    top.append(av, title, btn('✕ خروج', 'fr-del', () => endVisit()));
-    const sub = mk('div', 'vs-sub');
-    let ago = '';
-    if (v.at) { const m = Math.max(0, Math.round((Date.now() - new Date(v.at).getTime()) / 60000)); ago = m < 2 ? ' · محدّثة الحين' : m < 60 ? ` · قبل ${m} دقيقة` : m < 1440 ? ` · قبل ${Math.round(m / 60)} ساعة` : ` · قبل ${Math.round(m / 1440)} يوم`; }
-    sub.textContent = `👀 وضع المشاهدة — حرّك العصا للتجول واسحب للدوران${ago}`;
-    const acts = mk('div', 'vs-acts');
+    const title = mk('b', 'vs-title', `🌾 ${v.name}`);
     const fr = mk('span', 'vs-fr');
-    acts.append(fr, btn('🔍＋', 'fr-act', () => zoom(-4)), btn('🔍－', 'fr-act', () => zoom(4)));
-    bar.append(top, sub, acts); document.body.appendChild(bar);
+    top.append(av, title, fr, btn('✕', 'fr-del', () => endVisit()));
+    const sub = mk('div', 'vs-sub');
+    bar.append(top, sub); document.body.appendChild(bar);
     type Rel = { id: number; from_id: string; to_id: string; status: 'pending' | 'accepted' };
     const paint = async () => {
       fr.textContent = '';

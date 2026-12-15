@@ -438,9 +438,13 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #263b2a; fon
 /* ---------- وضع زيارة مزرعة لاعب ---------- */
 body.visiting #hud, body.visiting #autoBtn { display: none !important; }
 .vs-tap { cursor: pointer; }
-.vs-bar { position: fixed; top: 0; left: 0; right: 0; z-index: 70; display: flex; flex-direction: column; gap: 6px; padding: max(8px, env(safe-area-inset-top)) 10px 10px; color: #fff; background: linear-gradient(rgba(14, 28, 18, .94), rgba(14, 28, 18, .72)); pointer-events: auto; }
-.vs-top { display: flex; align-items: center; gap: 8px; }
-.vs-title { flex: 1; min-width: 0; font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.vs-sub { font-size: 11.5px; opacity: .85; line-height: 1.5; }
-.vs-acts { display: flex; align-items: center; gap: 6px; }
-.vs-fr { flex: 1; display: flex; align-items: center; }
+.vs-bar { position: fixed; top: 0; left: 0; right: 0; z-index: 70; display: flex; flex-direction: column; gap: 3px; padding: max(4px, env(safe-area-inset-top)) 8px 5px; color: #fff; background: linear-gradient(rgba(14, 28, 18, .88), rgba(14, 28, 18, 0)); pointer-events: none; }
+.vs-bar > * { pointer-events: auto; }
+.vs-top { display: flex; align-items: center; gap: 6px; }
+.vs-bar .fr-av { width: 28px; height: 28px; font-size: 13px; border-width: 1.5px; }
+.vs-title { flex: 1; min-width: 0; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vs-fr { display: flex; align-items: center; }
+.vs-bar .fr-act, .vs-bar .fr-del { min-height: 28px; padding: 0 10px; font-size: 12px; border-radius: 10px; }
+.vs-bar .fr-tag { font-size: 11px; }
+.vs-sub { font-size: 11px; text-align: center; color: #ffd54a; }
+.vs-sub:empty { display: none; }
