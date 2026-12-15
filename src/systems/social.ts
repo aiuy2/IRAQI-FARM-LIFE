@@ -58,7 +58,11 @@ const errText = (e: unknown) => {
   if (m.includes('23505') || m.includes('duplicate')) return 'الطلب موجود من قبل.';
   if (m.includes('Failed to fetch') || m.includes('NetworkError') || m.includes('Load failed')) return 'ماكو اتصال بالإنترنت.';
   if (m.includes('anonymous') || m.includes('auth 4')) return 'فعّل Anonymous sign-ins من إعدادات Supabase.';
-  return 'صار خطأ، جرّب مرة ثانية.';
+  if (m.includes('42501') || m.includes('permission denied')) return 'خطأ صلاحيات بقاعدة البيانات: شغّل ملف supabase/social.sql مرة ثانية (قسم GRANT).';
+  if (m.includes('PGRST202') || m.includes('PGRST205') || m.includes('42P01') || m.includes('schema cache')) return 'الجداول/الدوال ناقصة: شغّل ملف supabase/social.sql كامل بـ SQL Editor.';
+  if (m.includes('PGRST301') || m.includes('JWT')) return 'جلسة الحساب خربانة، أعد تحميل اللعبة.';
+  console.error('[social]', m);
+  return 'صار خطأ، جرّب مرة ثانية. (' + m.replace(/\s+/g, ' ').slice(0, 90) + ')';
 };
 
 // ---------- الواجهة ----------

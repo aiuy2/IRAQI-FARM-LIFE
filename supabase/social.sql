@@ -123,6 +123,13 @@ create policy "chat: send" on public.chat_messages for insert to authenticated w
         or (f.to_id = auth.uid() and f.from_id = receiver_id))))
 );
 
+-- صلاحيات الوصول عبر الـ API (مشاريع Supabase الجديدة ما تمنحها تلقائياً → هذا سبب خطأ "permission denied")
+grant usage on schema public to authenticated;
+grant select on public.social_profiles to authenticated;
+grant select, insert, delete on public.friendships to authenticated;
+grant select, insert on public.chat_messages to authenticated;
+grant usage, select on all sequences in schema public to authenticated;
+
 revoke all on function public.create_social_profile(text) from public, anon;
 revoke all on function public.find_social_profile(text) from public, anon;
 grant execute on function public.create_social_profile(text) to authenticated;
@@ -130,3 +137,6 @@ grant execute on function public.find_social_profile(text) to authenticated;
 
 -- (اختياري) تنظيف الدردشة العامة القديمة كل فترة حتى ما يكبر الجدول:
 -- delete from public.chat_messages where receiver_id is null and created_at < now() - interval '3 days';
+
+-- تحديث كاش الـ API بعد التشغيل
+notify pgrst, 'reload schema';
