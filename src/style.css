@@ -434,3 +434,13 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #263b2a; fon
 .fr-mrow { display: flex; align-items: flex-end; gap: 6px; max-width: 88%; align-self: flex-end; }
 .fr-mrow.mine { align-self: flex-start; }
 .fr-mrow .fr-msg { max-width: none; align-self: auto; min-width: 0; }
+
+/* ---------- وضع زيارة مزرعة لاعب ---------- */
+body.visiting #hud, body.visiting #autoBtn { display: none !important; }
+.vs-tap { cursor: pointer; }
+.vs-bar { position: fixed; top: 0; left: 0; right: 0; z-index: 70; display: flex; flex-direction: column; gap: 6px; padding: max(8px, env(safe-area-inset-top)) 10px 10px; color: #fff; background: linear-gradient(rgba(14, 28, 18, .94), rgba(14, 28, 18, .72)); pointer-events: auto; }
+.vs-top { display: flex; align-items: center; gap: 8px; }
+.vs-title { flex: 1; min-width: 0; font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vs-sub { font-size: 11.5px; opacity: .85; line-height: 1.5; }
+.vs-acts { display: flex; align-items: center; gap: 6px; }
+.vs-fr { flex: 1; display: flex; align-items: center; }

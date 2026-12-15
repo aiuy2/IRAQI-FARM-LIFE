@@ -1,5 +1,6 @@
 // نظام الأصدقاء والمراسلة: دردشة عامة + طلبات صداقة بالـ ID + رسائل خاصة (Supabase عبر REST بدون مكتبات)
 import { SUPABASE_URL, SUPABASE_KEY } from './social-config';
+import { visiting, beginVisit, endVisit } from './save';
 
 export type Profile = { id: string; friend_code: string; name: string };
 type Friendship = { id: number; from_id: string; to_id: string; status: 'pending' | 'accepted' };
@@ -61,6 +62,7 @@ const errText = (e: unknown) => {
   if (m.includes('42501') || m.includes('permission denied')) return 'خطأ صلاحيات بقاعدة البيانات: شغّل ملف supabase/social.sql مرة ثانية (قسم GRANT).';
   if (m.includes('PGRST202') || m.includes('PGRST205') || m.includes('42P01') || m.includes('schema cache')) return 'الجداول/الدوال ناقصة: شغّل ملف supabase/social.sql كامل بـ SQL Editor.';
   if (m.includes('PGRST301') || m.includes('JWT')) return 'جلسة الحساب خربانة، أعد تحميل اللعبة.';
+  if (m.includes('get_farm_visit') || m.includes('farm_snapshots')) return 'ميزة زيارة المزارع تحتاج تشغيل ملف supabase/visit.sql بـ SQL Editor.';
   console.error('[social]', m);
   return 'صار خطأ، جرّب مرة ثانية. (' + m.replace(/\s+/g, ' ').slice(0, 90) + ')';
 };
@@ -99,6 +101,23 @@ function avatarEl(id: string, name: string, size = 'sm'): HTMLElement {
   wantAvatar(id);
   return el;
 }
+
+// ---------- نشر لقطة من مزرعتك حتى يكدر الباقين يزورونها (بدون فلوس أو مخزون: بس شكل المزرعة) ----------
+let farmSource: (() => unknown) | null = null, lastPub = '', pubBusy = false;
+async function publishFarm() {
+  if (!farmSource || visiting || pubBusy || !socialConfigured || !(session || readSession())) return;
+  const json = JSON.stringify(farmSource());
+  if (json === lastPub || json.length > 300000) return;
+  pubBusy = true;
+  try {
+    const s = await ensureSession();
+    await api('farm_snapshots?on_conflict=user_id', { method: 'POST', body: { user_id: s.uid, data: JSON.parse(json), updated_at: new Date().toISOString() }, prefer: 'resolution=merge-duplicates,return=minimal' });
+    lastPub = json;
+  } catch { /* بدون اتصال أو الجدول ناقص: نتجاهل */ } finally { pubBusy = false; }
+}
+setTimeout(() => void publishFarm(), 8000);
+setInterval(() => { if (!document.hidden) void publishFarm(); }, 120000);
+document.addEventListener('visibilitychange', () => { if (document.hidden) void publishFarm(); });
 
 // ---------- الواجهة ----------
 const mk = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text = ''): HTMLElementTagNameMap[K] => {
@@ -222,11 +241,13 @@ export function initSocial() {
       const mine = m.sender_id === who.id;
       const nearEnd = list.scrollHeight - list.scrollTop - list.clientHeight < 80;
       const b = mk('div', 'fr-msg' + (mine ? ' mine' : ''));
-      b.appendChild(mk('div', 'fr-from', mine ? who.name : m.sender_name));
+      const fromEl = mk('div', 'fr-from', mine ? who.name : m.sender_name + ' 🌾');
+      b.appendChild(fromEl);
       b.appendChild(mk('div', 'fr-text', m.body));
       b.appendChild(mk('div', 'fr-time', timeOf(m.created_at)));
       const rowEl = mk('div', 'fr-mrow' + (mine ? ' mine' : ''));
       const av = avatarEl(m.sender_id, mine ? who.name : m.sender_name);
+      if (!mine) { const go = () => void startVisit(m.sender_id); for (const el of [av, fromEl]) { el.classList.add('vs-tap'); el.addEventListener('click', go); } }
       if (mine) rowEl.append(av, b); else rowEl.append(b, av);
       list.appendChild(rowEl);
       if (nearEnd || mine) list.scrollTop = list.scrollHeight;
@@ -294,12 +315,13 @@ export function initSocial() {
         const card = mk('div', 'fr-card');
         const info = mk('div', 'fr-info'); info.append(mk('b', '', p.name), mk('small', '', `ID: ${p.friend_code}`));
         const open = btn('💬 مراسلة', 'fr-act', () => { dm = p; render(); });
+        const visit = btn('🌾', 'fr-act', () => void startVisit(p.id));
         const n = unreadBy[p.id] ?? 0; if (n > 0) open.appendChild(mk('i', 'fr-dot', String(n)));
         const del = btn('🗑', 'fr-del', async () => {
           if (!confirm(`حذف ${p.name} من الأصدقاء؟`)) return;
           try { await api(`friendships?id=eq.${f.id}`, { method: 'DELETE' }); void renderFriendsAgain(); } catch (e) { say(errText(e)); }
         });
-        card.append(avatarEl(p.id, p.name), info, open, del); body.appendChild(card);
+        card.append(avatarEl(p.id, p.name), info, visit, open, del); body.appendChild(card);
       }
     } catch (e) { if (my === token) { body.textContent = ''; body.appendChild(mk('div', 'fr-empty', errText(e))); } }
   }
@@ -381,6 +403,58 @@ export function initSocial() {
   }
   const renderAddAgain = () => { if (tab === 'add') { token++; body.textContent = ''; return renderAdd(); } };
 
+  // ----- زيارة مزرعة لاعب (كاميرا فقط) -----
+  let visitBusy = false;
+  async function startVisit(id: string) {
+    if (visitBusy) return; visitBusy = true; say('جاري فتح المزرعة… 🌾');
+    try {
+      const rows = await api<{ id: string; name: string; avatar: string | null; data: unknown; updated_at: string | null }[]>('rpc/get_farm_visit', { method: 'POST', body: { p_id: id } });
+      const r = rows[0];
+      if (!r) { say('ماكو لاعب بهذا الحساب.'); return; }
+      if (!r.data || typeof r.data !== 'object') { say(`مزرعة ${r.name} مو جاهزة للزيارة بعد (لازم يفتح اللعبة بآخر نسخة).`); return; }
+      if (!beginVisit({ id: r.id, name: r.name, avatar: r.avatar, at: r.updated_at ?? undefined, data: r.data as object })) { say('تعذر فتح وضع الزيارة على هذا الجهاز.'); return; }
+      location.reload();
+    } catch (e) { say(errText(e)); } finally { visitBusy = false; }
+  }
+  /** شريط الزيارة (يطلع فقط إذا اللعبة مفتوحة بوضع الزيارة) */
+  function mountVisitBar(zoom: (d: number) => void) {
+    if (!visiting) return;
+    const v = visiting;
+    const bar = mk('div', 'vs-bar'); bar.dir = 'rtl';
+    const top = mk('div', 'vs-top');
+    const av = mk('div', 'fr-av'); if (v.avatar) av.style.backgroundImage = `url(${v.avatar})`; else av.textContent = (v.name || '?').trim().slice(0, 1);
+    const title = mk('b', 'vs-title', `🌾 مزرعة ${v.name}`);
+    top.append(av, title, btn('✕ خروج', 'fr-del', () => endVisit()));
+    const sub = mk('div', 'vs-sub');
+    let ago = '';
+    if (v.at) { const m = Math.max(0, Math.round((Date.now() - new Date(v.at).getTime()) / 60000)); ago = m < 2 ? ' · محدّثة الحين' : m < 60 ? ` · قبل ${m} دقيقة` : m < 1440 ? ` · قبل ${Math.round(m / 60)} ساعة` : ` · قبل ${Math.round(m / 1440)} يوم`; }
+    sub.textContent = `👀 وضع المشاهدة — حرّك العصا للتجول واسحب للدوران${ago}`;
+    const acts = mk('div', 'vs-acts');
+    const fr = mk('span', 'vs-fr');
+    acts.append(fr, btn('🔍＋', 'fr-act', () => zoom(-4)), btn('🔍－', 'fr-act', () => zoom(4)));
+    bar.append(top, sub, acts); document.body.appendChild(bar);
+    type Rel = { id: number; from_id: string; to_id: string; status: 'pending' | 'accepted' };
+    const paint = async () => {
+      fr.textContent = '';
+      try {
+        const me = (await getMe()).id; if (me === v.id) return;
+        const rows = await api<Rel[]>(`friendships?or=(and(from_id.eq.${me},to_id.eq.${v.id}),and(from_id.eq.${v.id},to_id.eq.${me}))&select=id,from_id,to_id,status&limit=1`);
+        const f = rows[0];
+        if (!f) fr.appendChild(btn('➕ طلب صداقة', 'fr-act', async () => {
+          try { await api('friendships', { method: 'POST', body: { from_id: me, to_id: v.id }, prefer: 'return=minimal' }); sub.textContent = 'انرسل طلب الصداقة ✅'; void paint(); }
+          catch (e) { sub.textContent = errText(e); }
+        }));
+        else if (f.status === 'accepted') fr.appendChild(mk('span', 'fr-tag', 'صديقك ✅'));
+        else if (f.to_id === me) fr.appendChild(btn('✅ قبول الصداقة', 'fr-act', async () => {
+          try { await api(`friendships?id=eq.${f.id}`, { method: 'PATCH', body: { status: 'accepted' }, prefer: 'return=minimal' }); sub.textContent = 'صرتوا أصدقاء 🎉'; void paint(); }
+          catch (e) { sub.textContent = errText(e); }
+        }));
+        else fr.appendChild(mk('span', 'fr-tag', 'طلبك مرسل ⏳'));
+      } catch (e) { sub.textContent = errText(e); }
+    };
+    void paint();
+  }
+
   function open(startTab: 'global' | 'friends' | 'add' = 'global') {
     panel.classList.remove('hidden');
     if (!socialConfigured) {
@@ -402,5 +476,5 @@ export function initSocial() {
     await api(`social_profiles?id=eq.${who.id}`, { method: 'PATCH', body: { avatar: url }, prefer: 'return=minimal' });
     avCache.set(who.id, { url: url ?? '', t: Date.now() }); avBroken = 0; repaintAvatars();
   }
-  return { open, getMe, setName, setAvatar, configured: socialConfigured };
+  return { open, getMe, setName, setAvatar, configured: socialConfigured, mountVisitBar, setFarmSource: (fn: () => unknown) => { farmSource = fn; } };
 }

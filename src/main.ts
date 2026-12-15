@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import './style.css';
 import { createWorld, PUMP_POS, MARKET_POS, HOUSE_POS, type PlaceKind } from './world';
 import { createPlayer } from './player';
-import { loadGame, saveGame, type SaveData } from './systems/save';
+import { loadGame, saveGame, visiting, type SaveData } from './systems/save';
 import { FarmSystems, type Crop } from './systems/farm';
 import { setFoliageLight } from './systems/trees';
 import { HouseUpgrade } from './systems/houseUpgrade';
@@ -446,7 +446,7 @@ const gemShop = {
 // مكافأة الدخول اليومية (يوم حقيقي)
 const today = new Date().toLocaleDateString('en-CA');
 let lastDaily = typeof saved.lastDaily === 'string' ? saved.lastDaily : '';
-if (lastDaily !== today) {
+if (lastDaily !== today && !visiting) {
   lastDaily = today;
   setTimeout(() => { addGems(DAILY_GEMS); save(false); message(`🎁 مكافأة الدخول اليومية: ${DAILY_GEMS} جواهر 💎`, 4500); }, 1500);
 }
@@ -493,10 +493,26 @@ function collect(): SaveData {
   };
 }
 function save(manual: boolean) {
+  if (visiting) return;   // وضع الزيارة: ما نحفظ شي
   const ok = saveGame(collect());
   $('#saveInfo').textContent = ok ? '💾 تم الحفظ' : '⚠ فشل الحفظ';
   setTimeout(() => { $('#saveInfo').textContent = ''; }, 1800);
   if (manual) message(ok ? 'تم حفظ تقدمك على هذا الجهاز.' : 'تعذر الحفظ: مساحة التخزين غير متاحة.');
+}
+// لقطة مزرعتك للزوار: بس الشكل (مزروعات/بيت/أرصفة/بوابة…) بدون فلوس ولا جواهر ولا مخزون
+social.setFarmSource(() => {
+  const c = collect();
+  return {
+    houseBuilt: c.houseBuilt, houseLevel: c.houseLevel, places: c.places, marketV: c.marketV, marketName: c.marketName,
+    crops: c.crops, pavers: c.pavers, tankLevel: c.tankLevel, tankColor: c.tankColor, pumpLevel: c.pumpLevel, dripOwned: c.dripOwned,
+    estate: c.estate, estateMax: c.estateMax, flag: c.flag === 'u:custom' ? DEFAULT_FLAG : c.flag, day: c.day, time: 0.4
+  };
+});
+// ---------- وضع الزيارة: كاميرا فقط تجول فوق مزرعة لاعب ثاني ----------
+let visitR = 18;
+if (visiting) {
+  document.body.classList.add('visiting');
+  social.mountVisitBar(d => { visitR = THREE.MathUtils.clamp(visitR + d, 7, 46); });
 }
 setInterval(() => save(false), 15000);
 document.addEventListener('visibilitychange', () => { if (document.hidden) save(false); });
@@ -504,7 +520,7 @@ addEventListener('pagehide', () => save(false));
 
 // ---------- الإدخال ----------
 const keys = new Set<string>();
-let cameraAngle = 0, cameraPitch = 0.55;
+let cameraAngle = 0, cameraPitch = visiting ? 0.85 : 0.55;
 addEventListener('keydown', e => { if ((e.target as HTMLElement)?.tagName === 'INPUT') return; keys.add(e.key.toLowerCase()); });   // لا تتحرك اللاعب أثناء كتابة اسم السوق
 addEventListener('keyup', e => keys.delete(e.key.toLowerCase()));
 // ---------- عصا التحكم الدائرية ----------
@@ -720,6 +736,7 @@ function openPlantMenu(c: Crop) {
 }
 function closePlantMenu() { editing = null; $('#plantMenu').classList.add('hidden'); pmDelete.classList.remove('armed'); }
 function onCanvasTap(cx: number, cy: number) {
+  if (visiting) return;
   if (mv || pm || pe || player.sleeping || !$('#store').classList.contains('hidden')) return;
   const r = canvas.getBoundingClientRect();
   ray.setFromCamera(new THREE.Vector2(((cx - r.left) / r.width) * 2 - 1, -((cy - r.top) / r.height) * 2 + 1), camera);
@@ -870,6 +887,30 @@ function animate() {
   const moving = power > 0.12;
   const running = power > 0.9;
   base.classList.toggle('run', running && stick.id !== -1);
+  if (visiting) {   // كاميرا حرة فوق المزرعة: بدون لاعب ولا تفاعل
+    if (moving) {
+      move.normalize().applyAxisAngle(up, cameraAngle);
+      const sp = dt * (running ? 26 : 5 + 14 * power);
+      player.position.x = THREE.MathUtils.clamp(player.position.x + move.x * sp, -75, 75);
+      player.position.z = THREE.MathUtils.clamp(player.position.z + move.z * sp, -75, 75);
+    }
+    player.position.y = 0; player.group.visible = false;
+    const vp = Math.max(cameraPitch, 0.5), vx = player.position.x, vz = player.position.z;
+    camera.position.set(vx + Math.sin(cameraAngle) * Math.cos(vp) * visitR, 1.2 + Math.sin(vp) * visitR, vz + Math.cos(cameraAngle) * Math.cos(vp) * visitR);
+    camera.lookAt(vx, 0.5, vz); camera.updateMatrixWorld();
+    state.time += dt / DAY_SECONDS * 0.4;
+    if (state.time >= 0.7) { state.time = 0.3 + (state.time - 0.7); state.day++; }
+    world.update(dt, vx, vz, false);
+    flagPole.setWallLevel(state.estate.wall);
+    flagPole.update(dt, camera.position.x, camera.position.z);
+    atm.houseLevel = world.houseLevel;
+    atm.update(dt, state.time, state.day, player.position, false);
+    setFoliageLight(hemi.intensity / 2.0 - 0.18);
+    upgrade.update(dt, 0, false);
+    farm.update(dt);
+    renderer.render(scene, camera);
+    return;
+  }
   if (moving || player.sleeping || mv || pm) autoOn = false;   // أي تحكم يدوي يلغي المشي التلقائي
   const auto = autoOn;
   base.classList.toggle('auto', auto);

@@ -35,11 +35,33 @@ export type SaveData = {
 };
 
 const KEY = 'iraqi-farm-life-save-v1'; // نفس المفتاح القديم حتى لا يضيع تقدم اللاعب
+
+// ---------- وضع زيارة مزرعة لاعب ثاني (مشاهدة فقط، ما يلمس حفظك أبداً) ----------
+export type VisitInfo = { id: string; name: string; avatar?: string | null; at?: string; data: Partial<SaveData> };
+const VISIT_KEY = 'iraqi-farm-life-visit-v1';
+function readVisit(): VisitInfo | null {
+  try {
+    const v = JSON.parse(sessionStorage.getItem(VISIT_KEY) ?? 'null') as VisitInfo | null;
+    return v && typeof v.id === 'string' && v.data && typeof v.data === 'object' ? v : null;
+  } catch { return null; }
+}
+/** إذا مو null: اللعبة مفتوحة بوضع الزيارة (كاميرا فقط) */
+export const visiting: VisitInfo | null = readVisit();
+export function beginVisit(v: VisitInfo): boolean {
+  try { sessionStorage.setItem(VISIT_KEY, JSON.stringify(v)); return true; } catch { return false; }
+}
+export function endVisit() {
+  try { sessionStorage.removeItem(VISIT_KEY); } catch { /* ignore */ }
+  location.reload();
+}
+
 export function saveGame(data: SaveData): boolean {
+  if (visiting) return true;   // أثناء الزيارة ممنوع الكتابة فوق مزرعتك
   try { localStorage.setItem(KEY, JSON.stringify({ ...data, version: 2 })); return true; }
   catch { return false; /* device storage unavailable */ }
 }
 export function loadGame(): Partial<SaveData> {
+  if (visiting) return { ...visiting.data, money: 0, gems: 0, boostEnds: 0, buildEndsAt: 0, inventory: {}, player: [0, 0, 26] };
   try { return JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<SaveData>; }
   catch { return {}; }
 }
