@@ -9,6 +9,7 @@ import { HouseUpgrade } from './systems/houseUpgrade';
 import { FlagPole, openFlagPanel, FLAG_UNLOCK_GATE_LEVEL, DEFAULT_FLAG } from './systems/flag';
 import { initStore, type ShopRow, type PaverShop } from './store';
 import { initSocial } from './systems/social';
+import { initProfile } from './systems/profile';
 import { Pavers, PAVERS, PAVER_BY_ID, PAVER_REFUND, paverThumb, PAVER_LIMIT, type PaverItem, type PaverResult } from './systems/pavers';
 import { Atmosphere, QUALITY_NAMES, QUALITY_ORDER, getQuality, setQuality } from './systems/weather';
 import {
@@ -471,6 +472,13 @@ $('#menuToggle').addEventListener('click', () => $('#side').classList.toggle('hi
 const social = initSocial();
 $('#friendsBtn').addEventListener('click', () => social.open());
 $('#friendsSide').addEventListener('click', () => { $('#side').classList.add('hidden'); social.open(); });
+// ---------- الإعدادات والبروفايل (زر الترس) ----------
+const profile = initProfile({
+  social, gems: () => state.gems, message,
+  spendGems: n => { const ok = spendGems(n); if (ok) { save(false); updateHud(); } return ok; },
+  onQuality: () => actions.quality(), onSave: () => save(true), onChange: () => { save(false); updateHud(); }
+});
+$('#settingsBtn').addEventListener('click', () => profile.open());
 
 // ---------- الحفظ ----------
 function collect(): SaveData {

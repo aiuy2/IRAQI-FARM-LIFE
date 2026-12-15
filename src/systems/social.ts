@@ -285,19 +285,8 @@ export function initSocial() {
       try { void navigator.clipboard.writeText(who.friend_code); say('تم نسخ الـ ID ✅'); } catch { say('انسخه يدوياً'); }
     }));
     mine.appendChild(codeRow);
-    mine.appendChild(mk('div', 'fr-lbl', 'اسمك بالدردشة'));
-    const nameRow = mk('div', 'fr-row');
-    const nameIn = mk('input'); nameIn.type = 'text'; nameIn.maxLength = 16; nameIn.value = who.name;
-    nameRow.append(nameIn, btn('حفظ', 'fr-act', async () => {
-      const n = nameIn.value.trim();
-      if (n.length < 2) return say('الاسم لازم حرفين على الأقل.');
-      try {
-        await api(`social_profiles?id=eq.${who.id}`, { method: 'PATCH', body: { name: n }, prefer: 'return=minimal' });
-        who.name = n; try { localStorage.setItem(NAME_KEY, n); } catch { /* ignore */ }
-        say('تم تغيير الاسم ✅');
-      } catch (e) { say(errText(e)); }
-    }));
-    mine.appendChild(nameRow); body.appendChild(mine);
+    mine.appendChild(mk('div', 'fr-lbl', `اسمك: ${who.name} — تغيّره من ⚙️ الإعدادات`));
+    body.appendChild(mine);
 
     // البحث بالـ ID
     const search = mk('div', 'fr-box');
@@ -365,5 +354,10 @@ export function initSocial() {
     }
     tab = startTab; dm = null; render(); void refreshBadges();
   }
-  return { open };
+  async function setName(n: string) {
+    const who = await getMe();
+    await api(`social_profiles?id=eq.${who.id}`, { method: 'PATCH', body: { name: n }, prefer: 'return=minimal' });
+    who.name = n; try { localStorage.setItem(NAME_KEY, n); } catch { /* ignore */ }
+  }
+  return { open, getMe, setName, configured: socialConfigured };
 }

@@ -401,3 +401,29 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #263b2a; fon
 .fr-act { border: 0; border-radius: 12px; min-height: 38px; padding: 0 12px; font-size: 13px; font-weight: 700; color: #fff; background: rgba(38, 120, 70, .95); white-space: nowrap; }
 .fr-del { border: 0; border-radius: 12px; min-height: 38px; padding: 0 12px; font-size: 14px; color: #fff; background: rgba(140, 40, 40, .9); }
 .fr-tag { font-size: 12px; opacity: .8; white-space: nowrap; }
+
+/* ===== الإعدادات والبروفايل ===== */
+#settingsBtn { position: fixed; top: max(8px, env(safe-area-inset-top)); left: calc(max(8px, env(safe-area-inset-left)) + 52px + 74px + 48px); width: 40px; height: 40px; border: 0; border-radius: 12px; padding: 0; font-size: 20px; color: #fff; background: rgba(70, 70, 80, .95); pointer-events: auto; }
+.pf-panel { z-index: 61; }
+.pf-card { display: flex; align-items: center; gap: 12px; }
+.pf-avatar { position: relative; flex: 0 0 auto; width: 84px; height: 84px; border-radius: 50%; border: 3px solid #ffd54a; background: #2d4a35 center / cover no-repeat; font-size: 38px; color: #fff; padding: 0; }
+.pf-cam { position: absolute; bottom: -4px; right: -4px; width: 28px; height: 28px; line-height: 28px; border-radius: 50%; background: rgba(35, 90, 140, .98); font-style: normal; font-size: 14px; }
+.pf-who { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.pf-name { font-size: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pf-idrow { display: flex; align-items: center; gap: 6px; direction: ltr; justify-content: flex-end; }
+.pf-idrow small { opacity: .6; font-size: 11px; }
+.pf-id { font-size: 20px; font-weight: 800; letter-spacing: 3px; color: #ffd54a; }
+.pf-copy { border: 0; border-radius: 10px; height: 30px; padding: 0 8px; background: rgba(38, 120, 70, .95); color: #fff; }
+.pf-delav { width: 100%; margin-bottom: 10px; }
+.pf-hint { display: block; font-size: 11.5px; opacity: .75; line-height: 1.6; margin: 2px 2px 0; }
+.pf-games { display: flex; gap: 8px; flex-wrap: wrap; }
+.pf-games .fr-act { flex: 1; }
+.pf-crop { position: fixed; inset: 0; z-index: 80; display: flex; align-items: center; justify-content: center; background: rgba(0, 0, 0, .82); pointer-events: auto; }
+.pf-cropbox { display: flex; flex-direction: column; align-items: center; gap: 10px; width: min(92vw, 340px); padding: 14px; border-radius: 16px; background: #1b2c20; color: #fff; }
+.pf-cropbox small { font-size: 12px; opacity: .75; }
+.pf-cropbox canvas { width: min(86vw, 300px); height: auto; aspect-ratio: 1; touch-action: none; border-radius: 12px; }
+.pf-cropbox input[type=range] { width: 86%; }
+.pf-croprow { display: flex; gap: 8px; width: 100%; }
+.pf-croprow button { flex: 1; min-height: 42px; border: 0; border-radius: 12px; font-size: 14px; font-weight: 700; color: #fff; }
+.pf-ok { background: rgba(38, 120, 70, .98); }
+.pf-cancel { background: rgba(140, 40, 40, .95); }

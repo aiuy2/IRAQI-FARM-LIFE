@@ -1,0 +1,216 @@
+// الإعدادات (زر الترس ⚙️) + البروفايل: اسم اللاعب · ID من 8 أرقام · صورة من الاستوديو مع قص وتكبير
+import { NAME_CHANGE_GEMS, NAME_FREE_DAYS } from '../config';
+
+type Stored = { name: string; nameAt: number; avatar: string; localId: string };
+type Social = { getMe(): Promise<{ id: string; friend_code: string; name: string }>; setName(n: string): Promise<void>; configured: boolean };
+export type ProfileHooks = {
+  social: Social;
+  gems: () => number;
+  spendGems: (n: number) => boolean;   // يخصم ويعرض رسالة إذا الجواهر ما تكفي
+  message: (t: string, ms?: number) => void;
+  onQuality: () => void;
+  onSave: () => void;
+  onChange: () => void;                // بعد خصم جواهر (تحديث الواجهة والحفظ)
+};
+
+const KEY = 'iraqi-farm-life-profile-v1';
+const NAME_KEY = 'iraqi-farm-life-chat-name-v1';   // نفس مفتاح اسم الدردشة
+const DAY = 86400000;
+
+// ID محلي عشوائي من 8 أرقام (يُستعمل إذا ماكو اتصال). الأرقام من crypto حتى كل لاعب يطلع رقمه مختلف تماماً.
+function randomId(): string {
+  const a = new Uint32Array(2); crypto.getRandomValues(a);
+  const n = 10000000 + Number((BigInt(a[0]) * 4294967296n + BigInt(a[1])) % 90000000n);
+  return String(n);
+}
+function load(): Stored {
+  let s: Partial<Stored> = {};
+  try { s = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Stored>; } catch { s = {}; }
+  let name = typeof s.name === 'string' ? s.name : '';
+  if (!name) { try { name = localStorage.getItem(NAME_KEY) || ''; } catch { name = ''; } }
+  return { name: name || 'مزارع', nameAt: Number(s.nameAt) || 0, avatar: typeof s.avatar === 'string' ? s.avatar : '', localId: /^\d{8}$/.test(String(s.localId)) ? String(s.localId) : randomId() };
+}
+let data = load();
+function persist(): boolean {
+  try { localStorage.setItem(KEY, JSON.stringify(data)); return true; } catch { return false; }
+}
+persist();
+
+const mk = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text = ''): HTMLElementTagNameMap[K] => {
+  const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e;
+};
+const btn = (text: string, cls: string, fn: () => void) => { const b = mk('button', cls, text); b.type = 'button'; b.addEventListener('click', fn); return b; };
+
+// ---------- قص الصورة ----------
+const VIEW = 300, R = 130, OUT = 256;
+function loadBitmap(file: File): Promise<HTMLImageElement> {
+  return new Promise((res, rej) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => { res(img); };   // المتصفحات الحديثة تلف الصورة حسب EXIF تلقائياً
+    img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('bad image')); };
+    img.src = url;
+  });
+}
+function openCropper(img: HTMLImageElement, done: (dataUrl: string | null) => void) {
+  const wrap = mk('div', 'pf-crop'); wrap.dir = 'rtl';
+  const box = mk('div', 'pf-cropbox');
+  box.appendChild(mk('b', '', '✂️ اضبط الصورة'));
+  box.appendChild(mk('small', '', 'اسحب الصورة لتحريكها · كبّر بالسلايدر أو بإصبعين'));
+  const cv = mk('canvas'); cv.width = VIEW; cv.height = VIEW;
+  const g = cv.getContext('2d')!;
+  const zoom = mk('input'); zoom.type = 'range'; zoom.min = '0'; zoom.max = '100'; zoom.value = '0';
+  const row = mk('div', 'pf-croprow');
+  box.append(cv, zoom, row); wrap.appendChild(box); document.body.appendChild(wrap);
+
+  const iw = img.naturalWidth, ih = img.naturalHeight;
+  const minS = (2 * R) / Math.min(iw, ih), maxS = minS * 5;
+  let s = minS, ox = VIEW / 2, oy = VIEW / 2;
+  const clamp = () => {
+    s = Math.max(minS, Math.min(maxS, s));
+    const hw = (iw * s) / 2, hh = (ih * s) / 2, c = VIEW / 2;
+    ox = Math.max(c + R - hw, Math.min(c - R + hw, ox));
+    oy = Math.max(c + R - hh, Math.min(c - R + hh, oy));
+  };
+  const draw = () => {
+    clamp();
+    g.clearRect(0, 0, VIEW, VIEW);
+    g.fillStyle = '#111'; g.fillRect(0, 0, VIEW, VIEW);
+    g.drawImage(img, ox - (iw * s) / 2, oy - (ih * s) / 2, iw * s, ih * s);
+    g.save(); g.fillStyle = 'rgba(0,0,0,.62)'; g.beginPath();
+    g.rect(0, 0, VIEW, VIEW); g.arc(VIEW / 2, VIEW / 2, R, 0, Math.PI * 2);
+    g.fill('evenodd'); g.restore();
+    g.strokeStyle = '#ffd54a'; g.lineWidth = 2; g.beginPath(); g.arc(VIEW / 2, VIEW / 2, R, 0, Math.PI * 2); g.stroke();
+  };
+  zoom.addEventListener('input', () => { s = minS + (maxS - minS) * (Number(zoom.value) / 100); draw(); });
+  const syncZoom = () => { zoom.value = String(Math.round(((s - minS) / (maxS - minS)) * 100)); };
+
+  const ptrs = new Map<number, { x: number; y: number }>();
+  let pinch = 0;
+  const pos = (e: PointerEvent) => { const r = cv.getBoundingClientRect(); return { x: ((e.clientX - r.left) / r.width) * VIEW, y: ((e.clientY - r.top) / r.height) * VIEW }; };
+  cv.addEventListener('pointerdown', e => { e.preventDefault(); cv.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, pos(e)); pinch = 0; });
+  cv.addEventListener('pointermove', e => {
+    const old = ptrs.get(e.pointerId); if (!old) return;
+    const p = pos(e); ptrs.set(e.pointerId, p);
+    if (ptrs.size === 1) { ox += p.x - old.x; oy += p.y - old.y; }
+    else if (ptrs.size >= 2) {
+      const [a, b] = [...ptrs.values()]; const d = Math.hypot(a.x - b.x, a.y - b.y);
+      if (pinch > 0) s *= d / pinch; pinch = d;
+    }
+    draw(); syncZoom();
+  });
+  const up = (e: PointerEvent) => { ptrs.delete(e.pointerId); pinch = 0; };
+  cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+  cv.addEventListener('wheel', e => { e.preventDefault(); s *= e.deltaY < 0 ? 1.06 : 0.94; draw(); syncZoom(); }, { passive: false });
+
+  const close = (v: string | null) => { wrap.remove(); URL.revokeObjectURL(img.src); done(v); };
+  row.append(
+    btn('✅ حفظ الصورة', 'pf-ok', () => {
+      const out = mk('canvas'); out.width = OUT; out.height = OUT;
+      const o = out.getContext('2d')!; const k = OUT / (2 * R);
+      const left = ox - (iw * s) / 2 - (VIEW / 2 - R), top = oy - (ih * s) / 2 - (VIEW / 2 - R);
+      o.fillStyle = '#fff'; o.fillRect(0, 0, OUT, OUT);
+      o.drawImage(img, left * k, top * k, iw * s * k, ih * s * k);
+      close(out.toDataURL('image/jpeg', 0.86));
+    }),
+    btn('❌ إلغاء', 'pf-cancel', () => close(null))
+  );
+  draw();
+}
+
+// ---------- لوحة الإعدادات ----------
+export function initProfile(h: ProfileHooks) {
+  const panel = mk('div', 'fr-panel pf-panel hidden'); panel.id = 'settings'; panel.dir = 'rtl';
+  document.body.appendChild(panel);
+  let noteEl: HTMLElement;
+  const say = (t: string) => { noteEl.textContent = t; if (t) setTimeout(() => { if (noteEl.textContent === t) noteEl.textContent = ''; }, 3500); };
+
+  const setAvatarEl = (el: HTMLElement) => {
+    el.textContent = ''; el.style.backgroundImage = '';
+    if (data.avatar) el.style.backgroundImage = `url(${data.avatar})`; else el.textContent = '👤';
+  };
+  const freeIn = () => Math.max(0, Math.ceil((data.nameAt + NAME_FREE_DAYS * DAY - Date.now()) / DAY));
+  const isFree = () => data.nameAt === 0 || Date.now() - data.nameAt >= NAME_FREE_DAYS * DAY;
+
+  function render() {
+    panel.textContent = '';
+    const head = mk('div', 'fr-head');
+    head.append(mk('span', 'fr-back invisible'), mk('b', '', '⚙️ الإعدادات'), btn('✕', 'fr-close', () => panel.classList.add('hidden')));
+    noteEl = mk('div', 'fr-note');
+    const body = mk('div', 'fr-body');
+    panel.append(head, noteEl, body);
+
+    // --- البروفايل ---
+    const card = mk('div', 'fr-box pf-card');
+    const av = mk('button', 'pf-avatar'); av.type = 'button'; setAvatarEl(av);
+    av.appendChild(mk('i', 'pf-cam', '📷'));
+    const file = mk('input'); file.type = 'file'; file.accept = 'image/*'; file.hidden = true;
+    av.addEventListener('click', () => file.click());
+    file.addEventListener('change', async () => {
+      const f = file.files?.[0]; file.value = ''; if (!f) return;
+      try {
+        const img = await loadBitmap(f);
+        openCropper(img, url => {
+          if (!url) return;
+          data.avatar = url;
+          if (!persist()) { data.avatar = ''; return say('ما كدرت أحفظ الصورة (مساحة الجهاز).'); }
+          render(); h.onSave(); say('تم تغيير الصورة ✅');
+        });
+      } catch { say('هذي الصورة ما انفتحت، جرّب صورة ثانية.'); }
+    });
+    const who = mk('div', 'pf-who');
+    const nameB = mk('b', 'pf-name', data.name);
+    const idRow = mk('div', 'pf-idrow');
+    const idB = mk('span', 'pf-id', data.localId);
+    idRow.append(mk('small', '', 'ID'), idB, btn('📋', 'pf-copy', () => {
+      try { void navigator.clipboard.writeText(idB.textContent || ''); say('تم نسخ الـ ID ✅'); } catch { say('انسخه يدوياً'); }
+    }));
+    who.append(nameB, idRow);
+    card.append(av, who, file);
+    body.appendChild(card);
+    if (data.avatar) body.appendChild(btn('🗑 حذف الصورة', 'fr-del pf-delav', () => { data.avatar = ''; persist(); render(); h.onSave(); }));
+
+    // الـ ID الحقيقي من السيرفر (نفس رقم الأصدقاء)
+    if (h.social.configured) void h.social.getMe().then(p => { if (p.friend_code) idB.textContent = p.friend_code; }).catch(() => { /* بدون اتصال: نعرض الرقم المحلي */ });
+
+    // --- تغيير الاسم ---
+    const nb = mk('div', 'fr-box');
+    nb.appendChild(mk('div', 'fr-lbl', '✏️ اسم اللاعب'));
+    const row = mk('div', 'fr-row');
+    const inp = mk('input'); inp.type = 'text'; inp.maxLength = 16; inp.value = data.name; inp.placeholder = 'اسمك';
+    const free = isFree();
+    const go = btn(free ? 'تغيير مجاني' : `تغيير بـ ${NAME_CHANGE_GEMS} 💎`, 'fr-act', async () => {
+      const n = inp.value.trim().replace(/\s+/g, ' ');
+      if (n.length < 2) return say('الاسم لازم حرفين على الأقل.');
+      if (n === data.name) return say('هذا نفس اسمك الحالي.');
+      const isF = isFree();
+      if (!isF && h.gems() < NAME_CHANGE_GEMS) { h.spendGems(NAME_CHANGE_GEMS); return; }   // يعرض رسالة «جواهرك ما تكفي»
+      if (!isF && !confirm(`تغيير الاسم الآن يكلّف ${NAME_CHANGE_GEMS} جوهرة. تكمل؟`)) return;
+      try { if (h.social.configured) await h.social.setName(n); }
+      catch { return say('ما كدرت أغيّر الاسم بالسيرفر، تأكد من الإنترنت وجرّب مرة ثانية.'); }
+      if (!isF && !h.spendGems(NAME_CHANGE_GEMS)) return;
+      data.name = n; data.nameAt = Date.now(); persist();
+      try { localStorage.setItem(NAME_KEY, n); } catch { /* ignore */ }
+      h.onChange(); render(); say('تم تغيير الاسم ✅');
+    });
+    row.append(inp, go); nb.appendChild(row);
+    nb.appendChild(mk('small', 'pf-hint', free ? `التغيير المجاني متاح الآن. بعده كل ${NAME_FREE_DAYS} يوم مرة مجاناً، أو بأي وقت بـ ${NAME_CHANGE_GEMS} جوهرة.` : `التغيير المجاني الجاي بعد ${freeIn()} يوم — أو غيّره الآن بـ ${NAME_CHANGE_GEMS} جوهرة (عندك ${h.gems()}).`));
+    body.appendChild(nb);
+
+    // --- اللعبة ---
+    const gb = mk('div', 'fr-box');
+    gb.appendChild(mk('div', 'fr-lbl', '🎮 اللعبة'));
+    const g1 = mk('div', 'pf-games');
+    g1.append(
+      btn('🎨 الرسوميات', 'fr-act', () => { panel.classList.add('hidden'); h.onQuality(); }),
+      btn('💾 حفظ اللعبة', 'fr-act', () => { h.onSave(); say('تم الحفظ ✅'); })
+    );
+    gb.appendChild(g1); body.appendChild(gb);
+  }
+
+  return {
+    open() { panel.classList.remove('hidden'); render(); },
+    get name() { return data.name; },
+    get avatar() { return data.avatar; }
+  };
+}

@@ -306,6 +306,8 @@ export const TV_ALBUMS: { name: string; file: string }[] = [
 
 // ---------- جواهر المزرعة 💎 (العملة الثانية) ----------
 export const START_GEMS = 25;            // هدية البداية
+export const NAME_FREE_DAYS = 30;         // تغيير الاسم مجاناً مرة كل كم يوم
+export const NAME_CHANGE_GEMS = 30;       // تغيير الاسم بأي وقت (قبل انتهاء المدة) بالجواهر
 export const DAILY_GEMS = 5;             // مكافأة الدخول اليومية (يوم حقيقي)
 export const BOOST_BONUS = 0.25;         // زيادة أسعار البيع
 export const BOOST_MINUTES = 30;         // مدة البونص
