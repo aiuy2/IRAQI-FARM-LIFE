@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { buildCharacter } from './character';
+import { attachRemy } from './remy';
 import { createActions, type ActionKind } from './systems/actions';
 
 // مقاسات مفاصل الهيكل العظمي
@@ -68,7 +69,14 @@ export function createPlayer(scene: THREE.Scene) {
 
   const actions = createActions({ group, torso, head, skirt, armL, armR, legL, legR, reachArm });
 
-  return {
+  // شخصية Remy (FBX): تنحمّل بالخلفية وتتبع الهيكل العظمي أعلاه
+  let syncRemy: (() => void) | null = null;
+  const thighLen = (HIP[1] - KNEE_Y) * S;
+  attachRemy({ group, torso, head, armL, armR, legL, legR, forearm: L2, shin: HIP_Y - thighLen - 0.085 },
+    import.meta.env.BASE_URL + 'models/remy.fbx')
+    .then(f => { syncRemy = f; f?.(); });
+
+  const api = {
     group, position, facing,
     /** حركة تفاعلية (زرع/سقي/حصاد) — بصرية فقط */
     act(kind: ActionKind, target: THREE.Vector3 | null, onDone?: () => void) {
@@ -165,4 +173,11 @@ export function createPlayer(scene: THREE.Scene) {
       torso.position.y = Math.abs(c) * (0.035 * blend + 0.05 * run) + Math.sin(idle * 2) * 0.006;
     }
   };
+  // بعد أي حركة نزامن عظام Remy مع الهيكل العظمي
+  const wrap = <A extends unknown[], R>(f: (...x: A) => R) => (...x: A): R => { const r = f(...x); syncRemy?.(); return r; };
+  api.animate = wrap(api.animate);
+  api.holdWheel = wrap(api.holdWheel);
+  api.setSeated = wrap(api.setSeated);
+  api.setSleeping = wrap(api.setSleeping);
+  return api;
 }
