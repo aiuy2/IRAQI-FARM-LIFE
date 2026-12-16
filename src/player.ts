@@ -1,32 +1,20 @@
 import * as THREE from 'three';
 import { createActions, type ActionKind } from './systems/actions';
 
-// نقشة اليشماغ (أحمر وأبيض) مرسومة بالكود بدون صور خارجية
-function shemaghTexture() {
-  const c = document.createElement('canvas'); c.width = c.height = 64;
-  const g = c.getContext('2d')!;
-  g.fillStyle = '#f1ece0'; g.fillRect(0, 0, 64, 64);
-  g.fillStyle = '#a3262a';
-  for (let y = 0; y < 64; y += 8)
-    for (let x = (y / 8) % 2 ? 4 : 0; x < 64; x += 8) g.fillRect(x, y, 4, 4);
-  const t = new THREE.CanvasTexture(c);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(3, 2);
-  t.colorSpace = THREE.SRGBColorSpace;
-  return t;
-}
-
-// ألوان الملابس — غيّر هذي الأرقام حتى تبدّل اللبس
-const THOBE_COLOR = 0x4e6a86;   // الدشداشة (أزرق رمادي)
-const VEST_COLOR = 0xcbb48a;    // الصدرية (رملي)
-const PANTS_COLOR = 0x39414b;   // البنطلون (رمادي غامق)
+// ألوان الفلاح — غيّر هذي الأرقام حتى تبدّل اللبس
+const JACKET_COLOR = 0x46586f;  // القمصلة (أزرق)
+const SHIRT_COLOR = 0xe6e2da;   // التيشيرت والأكمام المطوية (أبيض)
+const PANTS_COLOR = 0x454a55;   // البنطلون (رمادي غامق)
+const BOOT_COLOR = 0x5c5a3c;    // الجزمة (زيتوني)
+const STRAW_COLOR = 0xd8bd86;   // شفقة الخوص
 
 export function createPlayer(scene: THREE.Scene) {
   const group = new THREE.Group();
   const mat = (color: number, roughness = 0.85) => new THREE.MeshStandardMaterial({ color, roughness });
-  const cloth = mat(THOBE_COLOR), skin = mat(0xb07a52, 0.7), vest = mat(VEST_COLOR, 0.95);
-  const dark = mat(0x1c1512), leather = mat(0x5a3a22), pants = mat(PANTS_COLOR);
-  const shemagh = new THREE.MeshStandardMaterial({ map: shemaghTexture(), roughness: 1, side: THREE.DoubleSide });
-  cloth.side = vest.side = THREE.DoubleSide;
+  const cloth = mat(JACKET_COLOR), skin = mat(0xe0a077, 0.65), shirt = mat(SHIRT_COLOR, 0.9);
+  const dark = mat(0x2a1c15), leather = mat(0x4a452f), pants = mat(PANTS_COLOR);
+  const boot = mat(BOOT_COLOR, 0.6), straw = mat(STRAW_COLOR, 1), brass = mat(0xc9b183, 0.45), white = mat(0xf7f4ee, 0.5);
+  cloth.side = straw.side = THREE.DoubleSide;
 
   const add = (parent: THREE.Object3D, geo: THREE.BufferGeometry, m: THREE.Material,
     x = 0, y = 0, z = 0, sx = 1, sy = 1, sz = 1) => {
@@ -42,40 +30,50 @@ export function createPlayer(scene: THREE.Scene) {
   };
 
   const torso = new THREE.Group(); group.add(torso);
-  // دشداشة بقصة جسم: واسعة من الأسفل، خصر، صدر، أكتاف
-  add(torso, lathe([[0.23, 1.02], [0.27, 1.32], [0.28, 1.46], [0.17, 1.56], [0.08, 1.6]]), cloth, 0, 0, 0, 1, 1, 0.72);
-  // ذيل الدشداشة مفصول عند الخصر حتى يتحرك مع المشي
-  const skirt = joint(torso, 0, 1.02);
-  add(skirt, lathe([[0.32, -0.64], [0.27, -0.32], [0.23, 0]]), cloth, 0, 0, 0, 1, 1, 0.72);
-  // صدرية مفتوحة من الأمام
-  const vestGeo = new THREE.LatheGeometry(
-    [[0.25, 0.98], [0.29, 1.32], [0.3, 1.46], [0.18, 1.57]].map(p => new THREE.Vector2(p[0], p[1])),
-    18, 0.38, Math.PI * 2 - 0.76);
-  add(torso, vestGeo, vest, 0, 0, 0, 1, 1, 0.76);
-  add(torso, tube(0.24, 0.24, 0.07), leather, 0, 1.0, 0, 1.02, 1, 0.75); // حزام
-
-  // الرأس والوجه
-  add(torso, tube(0.075, 0.085, 0.14), skin, 0, 1.62);
-  const head = joint(torso, 0, 1.8);
-  add(head, ball(0.17), skin, 0, 0, 0, 0.92, 1.12, 0.96);
+  const v2 = (pts: number[][]) => pts.map(p => new THREE.Vector2(p[0], p[1]));
+  // التيشيرت الأبيض (ببطن خفيف)
+  add(torso, lathe([[0.22, 1.0], [0.262, 1.14], [0.255, 1.3], [0.265, 1.45], [0.16, 1.57], [0.08, 1.6]]), shirt, 0, 0, 0, 1, 1, 0.76);
+  // القمصلة مفتوحة من الأمام
+  add(torso, new THREE.LatheGeometry(v2([[0.295, 0.9], [0.28, 1.12], [0.278, 1.3], [0.293, 1.45], [0.18, 1.575], [0.1, 1.61]]), 24, 0.48, Math.PI * 2 - 0.96), cloth, 0, 0, 0, 1, 1, 0.8);
+  // ورك البنطلون + الحزام والبكلة
+  add(torso, tube(0.23, 0.19, 0.18), pants, 0, 0.93, 0, 1, 1, 0.76);
+  add(torso, tube(0.248, 0.248, 0.065), leather, 0, 1.02, 0, 1, 1, 0.79);
+  add(torso, new THREE.BoxGeometry(0.11, 0.08, 0.02), brass, 0, 1.02, 0.198);
+  add(torso, new THREE.BoxGeometry(0.065, 0.042, 0.022), leather, 0, 1.02, 0.2);
+  // أزرار وجيوب وياخة
+  for (const y of [1.1, 1.2, 1.3, 1.4]) add(torso, ball(0.014), brass, -0.134, y, 0.2);
+  const front = (geo: THREE.BufferGeometry, m: THREE.Material, a: number, y: number, r: number) => {
+    const o = add(torso, geo, m, Math.sin(a) * r, y, Math.cos(a) * r * 0.8); o.rotation.y = a; return o;
+  };
   for (const s of [-1, 1]) {
-    add(head, ball(0.028), mat(0xf4efe8), s * 0.058, 0.025, 0.148, 1.2, 0.8, 0.5);
-    add(head, ball(0.015), dark, s * 0.058, 0.025, 0.163);
-    add(head, new THREE.BoxGeometry(0.07, 0.016, 0.02), dark, s * 0.06, 0.07, 0.155);
-    add(head, ball(0.035), skin, s * 0.157, 0, 0, 0.5, 1, 0.8); // أذن
+    front(new THREE.BoxGeometry(0.11, 0.1, 0.02), cloth, s * 0.8, 1.35, 0.29);
+    front(new THREE.BoxGeometry(0.115, 0.03, 0.028), cloth, s * 0.8, 1.405, 0.293);
+    front(new THREE.BoxGeometry(0.12, 0.12, 0.022), cloth, s * 0.85, 1.02, 0.297);
+    const collar = add(torso, new THREE.BoxGeometry(0.075, 0.13, 0.025), cloth, s * 0.095, 1.54, 0.14);
+    collar.rotation.set(-0.45, s * 0.35, s * 0.55);
   }
-  add(head, new THREE.ConeGeometry(0.03, 0.09, 8), skin, 0, -0.015, 0.17);
-  add(head, ball(0.12), dark, 0, -0.095, 0.065, 1.05, 0.7, 0.85); // لحية
-  add(head, ball(0.05), dark, 0, -0.062, 0.155, 1.6, 0.4, 0.5);   // شارب
+  const skirt = joint(torso, 0, 1.02);   // باقي للحركات (بدون دشداشة)
 
-  // اليشماغ: غطاء + ذيل خلفي + عقال
-  add(head, new THREE.SphereGeometry(0.195, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.4), shemagh, 0, 0.035, -0.008);
-  const drape = new THREE.CylinderGeometry(0.19, 0.27, 0.38, 18, 1, true, Math.PI * 0.4, Math.PI * 1.2);
-  add(head, drape, shemagh, 0, -0.095, -0.015);
-  for (const y of [0.135, 0.165]) {
-    const agal = add(head, new THREE.TorusGeometry(0.162, 0.018, 8, 24), dark, 0, y, -0.008);
-    agal.rotation.x = Math.PI / 2;
+  // الرأس والوجه (كارتوني: أكبر شوية)
+  add(torso, tube(0.075, 0.085, 0.14), skin, 0, 1.62);
+  const head = joint(torso, 0, 1.82); head.scale.setScalar(1.18);
+  add(head, ball(0.17), skin, 0, 0, 0, 0.96, 1.08, 0.96);
+  for (const s of [-1, 1]) {
+    add(head, ball(0.034), white, s * 0.06, 0.022, 0.142, 1, 1.15, 0.6);
+    add(head, ball(0.017), dark, s * 0.056, 0.02, 0.164);
+    const brow = add(head, new THREE.CapsuleGeometry(0.013, 0.055, 3, 8), dark, s * 0.064, 0.082, 0.152);
+    brow.rotation.z = Math.PI / 2 - s * 0.14;
+    add(head, ball(0.047), skin, s * 0.17, 0, 0, 0.55, 1.1, 0.85); // أذن
   }
+  add(head, ball(0.033), skin, 0, -0.025, 0.168, 1, 0.9, 1);       // خشم
+  const smile = add(head, new THREE.TorusGeometry(0.052, 0.009, 8, 18, Math.PI * 0.7), dark, 0, -0.042, 0.148);
+  smile.rotation.z = Math.PI * 1.15;
+  // الشعر + شفقة الخوص
+  add(head, new THREE.SphereGeometry(0.178, 18, 12, Math.PI * 0.8, Math.PI * 1.4, 0, Math.PI * 0.62), dark, 0, 0.012, -0.012);
+  const hat = joint(head, 0, 0.115); hat.rotation.x = -0.12;
+  add(hat, lathe([[0.15, 0.012], [0.25, 0], [0.305, 0.022], [0.315, 0.035]]), straw);
+  add(hat, lathe([[0.168, 0], [0.155, 0.09], [0.11, 0.135], [0, 0.145]]), straw);
+  add(hat, tube(0.166, 0.17, 0.028), brass, 0, 0.025);
 
   // ذراع بمفصلين (كتف + كوع) وكف
   const arm = (s: number) => {
@@ -83,8 +81,9 @@ export function createPlayer(scene: THREE.Scene) {
     add(shoulder, ball(0.085), cloth);
     add(shoulder, tube(0.08, 0.065, 0.32), cloth, 0, -0.16);
     const elbow = joint(shoulder, 0, -0.32);
-    add(elbow, tube(0.065, 0.052, 0.32), cloth, 0, -0.15);                 // الكم يوصل للرسغ
-    add(elbow, tube(0.05, 0.05, 0.035), cloth, 0, -0.3);                   // طرف الكم
+    add(elbow, tube(0.065, 0.062, 0.17), cloth, 0, -0.08);
+    add(elbow, tube(0.077, 0.077, 0.07), shirt, 0, -0.18);                  // الكم المطوي
+    add(elbow, tube(0.05, 0.038, 0.13), skin, 0, -0.27);                    // الساعد
     const hand = joint(elbow, 0, -0.33);
     add(hand, tube(0.037, 0.033, 0.09), skin, 0, 0.0);                      // الرسغ (يسدّ الفراغ بين الكم واليد)
     add(hand, new THREE.BoxGeometry(0.036, 0.095, 0.086), skin, 0, -0.058); // الكف (عريض باتجاه الجسم)
@@ -108,11 +107,14 @@ export function createPlayer(scene: THREE.Scene) {
   // رجل بمفصلين (ورك + ركبة) ونعال
   const leg = (s: number) => {
     const hip = joint(group, s * 0.11, 0.92);
-    add(hip, tube(0.095, 0.075, 0.44), pants, 0, -0.22);
+    add(hip, tube(0.112, 0.095, 0.44), pants, 0, -0.22);
     const knee = joint(hip, 0, -0.44);
-    add(knee, tube(0.075, 0.055, 0.42), pants, 0, -0.21);
-    add(knee, ball(0.07), leather, 0, -0.43, 0.06, 1, 0.55, 1.9);
-    add(knee, new THREE.BoxGeometry(0.13, 0.025, 0.3), dark, 0, -0.465, 0.06);
+    add(knee, ball(0.095), pants);
+    add(knee, tube(0.095, 0.098, 0.2), pants, 0, -0.1);
+    add(knee, tube(0.092, 0.075, 0.25), boot, 0, -0.31);                    // ساق الجزمة
+    add(knee, tube(0.097, 0.097, 0.03), boot, 0, -0.19);
+    add(knee, ball(0.085), boot, 0, -0.42, 0.055, 1, 0.65, 1.75);
+    add(knee, new THREE.BoxGeometry(0.15, 0.028, 0.28), dark, 0, -0.464, 0.05);
     return { hip, knee };
   };
   const armL = arm(-1), armR = arm(1), legL = leg(-1), legR = leg(1);
