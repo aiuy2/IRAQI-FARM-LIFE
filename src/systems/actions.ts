@@ -4,7 +4,7 @@ export type ActionKind = 'plant' | 'water' | 'harvest';
 type Arm = { shoulder: THREE.Object3D; elbow: THREE.Object3D };
 type Leg = { hip: THREE.Object3D; knee: THREE.Object3D };
 export type Rig = {
-  group: THREE.Group; torso: THREE.Object3D; head: THREE.Object3D; skirt: THREE.Object3D;
+  group: THREE.Group; torso: THREE.Group; head: THREE.Object3D; skirt: THREE.Object3D;
   armL: Arm; armR: Arm; legL: Leg; legR: Leg;
   reachArm: (a: Arm, s: number, target: THREE.Vector3) => void;
 };
