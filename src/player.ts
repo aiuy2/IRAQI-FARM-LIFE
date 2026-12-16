@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { buildCharacter } from './character';
 import { createActions, type ActionKind } from './systems/actions';
 
-// مقاس المجسم داخل اللعبة (public/models/farmer.glb) ومفاصله بإحداثيات الملف
+// مقاسات مفاصل الهيكل العظمي
 const S = 0.87;
 const HIP = [0.16, 1.17], KNEE_Y = 0.58, SHOULDER = [0.28, 1.54], ELBOW = [0.53, 1.42], HAND = [0.86, 1.55], NECK_Y = 1.75;
 const HIP_Y = HIP[1] * S, SEAT_DROP = HIP_Y - 0.92;   // حتى يگعد على مقعد الجرار مضبوط
@@ -10,9 +10,9 @@ const HIP_Y = HIP[1] * S, SEAT_DROP = HIP_Y - 0.92;   // حتى يگعد على 
 export function createPlayer(scene: THREE.Scene) {
   const group = new THREE.Group();
   const joint = (parent: THREE.Object3D, x: number, y: number) => {
-    const p = new THREE.Group(); p.position.set(x, y, 0); parent.add(p); return p;
+    const p = new THREE.Bone(); p.position.set(x, y, 0); parent.add(p); return p;
   };
-  const torso = new THREE.Group(); group.add(torso);
+  const torso = new THREE.Bone(); group.add(torso);
   const skirt = joint(torso, 0, HIP_Y);   // باقي للحركات
   const head = joint(torso, 0, NECK_Y * S);
   const upperLen = Math.hypot(ELBOW[0] - SHOULDER[0], ELBOW[1] - SHOULDER[1]) * S;
@@ -29,33 +29,8 @@ export function createPlayer(scene: THREE.Scene) {
   };
   const armL = arm(-1), armR = arm(1), legL = leg(-1), legR = leg(1);
 
-  // تحميل المجسم وتوزيع قطعه على المفاصل
-  const smooth = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0 });
-  const flat = smooth.clone(); flat.flatShading = true;
-  new GLTFLoader().load(`${import.meta.env.BASE_URL}models/farmer.glb`, gltf => {
-    gltf.scene.updateMatrixWorld(true);
-    gltf.scene.traverse(o => {
-      const src = o as THREE.Mesh;
-      if (!src.isMesh) return;
-      const n = src.name, side = /_R/.test(n) ? 1 : -1;
-      const geo = src.geometry.clone().applyMatrix4(src.matrixWorld);
-      geo.computeVertexNormals();
-      let parent: THREE.Object3D = torso, px = 0, py = 0;
-      const q = new THREE.Quaternion();
-      const hang = (from: number[], to: number[]) =>   // ينزّل الذراع من وضع الفتح إلى جنب الجسم
-        q.setFromUnitVectors(new THREE.Vector3(side * (to[0] - from[0]), to[1] - from[1], 0).normalize(), new THREE.Vector3(0, -1, 0));
-      const l = side < 0;
-      if (/^trouser/.test(n)) { parent = (l ? legL : legR).hip; px = side * HIP[0]; py = HIP[1]; }
-      else if (/^(knee|boot)/.test(n)) { parent = (l ? legL : legR).knee; px = side * HIP[0]; py = KNEE_Y; }
-      else if (/^sleeve_upper/.test(n)) { parent = (l ? armL : armR).shoulder; [px, py] = [side * SHOULDER[0], SHOULDER[1]]; hang(SHOULDER, ELBOW); }
-      else if (/^(elbow|sleeve_forearm|cuff|hand|finger|thumb)/.test(n)) { parent = (l ? armL : armR).elbow; [px, py] = [side * ELBOW[0], ELBOW[1]]; hang(ELBOW, HAND); }
-      else if (/^(head|ear|hair|eye|pupil|brow|nose|smile|wide_straw|hat)/.test(n)) { parent = head; py = NECK_Y; }
-      geo.translate(-px, -py, 0).applyQuaternion(q).scale(S, S, S);
-      const mesh = new THREE.Mesh(geo, geo.attributes.position.count < 30 ? flat : smooth);
-      mesh.castShadow = true;
-      parent.add(mesh);
-    });
-  }, undefined, err => console.error('farmer.glb', err));
+  // جسم متصل واحد مربوط بهيكل عظمي (SkinnedMesh)
+  buildCharacter(group, { torso, pelvis: skirt, head, armL, armR, legL, legR });
 
   // ظل دائري خفيف تحت القدمين
   const shadow = new THREE.Object3D();   // الظل الدائري تحت القدمين انلغى (يبقى ظل الشمس الطبيعي)
