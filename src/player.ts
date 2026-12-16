@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createActions, type ActionKind } from './systems/actions';
 
 // نقشة اليشماغ (أحمر وأبيض) مرسومة بالكود بدون صور خارجية
 function shemaghTexture() {
@@ -150,12 +151,21 @@ export function createPlayer(scene: THREE.Scene) {
   const lieMatrix = new THREE.Matrix4().makeBasis(
     new THREE.Vector3(0, 0, -1), new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 1, 0));
 
+  const actions = createActions({ group, torso, head, skirt, armL, armR, legL, legR, reachArm });
+
   return {
     group, position, facing,
+    /** حركة تفاعلية (زرع/سقي/حصاد) — بصرية فقط */
+    act(kind: ActionKind, target: THREE.Vector3 | null, onDone?: () => void) {
+      if (sleeping || seated) return onDone?.();
+      actions.play(kind, target, onDone);
+      if (target) facing.set(target.x - position.x, 0, target.z - position.z).normalize();
+    },
     get sleeping() { return sleeping; },
     get seated() { return seated; },
     /** يجلس على مقعد الجرار (الرجلين للأمام والركبة مثنية) أو يقوم واقفاً */
     setSeated(on: boolean) {
+      actions.stop();
       seated = on; shadow.visible = !on && !sleeping;
       if (!on) {
         legL.hip.rotation.set(0, 0, 0); legR.hip.rotation.set(0, 0, 0);
@@ -172,6 +182,7 @@ export function createPlayer(scene: THREE.Scene) {
     },
     /** يتمدد على الجربايه (الرأس باتجاه الوسادة -x) أو يقوم واقفاً */
     setSleeping(on: boolean, bedX = 0, bedZ = 0) {
+      actions.stop();
       sleeping = on;
       shadow.visible = !on;
       if (on) {
@@ -216,21 +227,25 @@ export function createPlayer(scene: THREE.Scene) {
         torso.rotation.x = 0.04; torso.position.y = Math.sin(idle * 1.6) * 0.006;
         return;
       }
+      if (actions.busy) {   // أي حركة مشي تلغي الفعل فوراً
+        if (speed > 0.02) actions.stop(); else { actions.update(dt); return; }
+      }
       blend += (speed - blend) * Math.min(1, dt * 10);
-      phase += dt * (5 + 6 * blend) * (blend > 0.02 ? 1 : 0);
+      const run = THREE.MathUtils.smoothstep(blend, 0.72, 0.98);   // 0 مشي، 1 ركض
+      phase += dt * (4.5 + 5 * blend + 3 * run) * (blend > 0.02 ? 1 : 0);
       idle += dt;
-      const s = Math.sin(phase), c = Math.cos(phase), a = 0.65 * blend;
+      const s = Math.sin(phase), c = Math.cos(phase), a = 0.6 * blend + 0.3 * run;
       legL.hip.rotation.x = s * a; legR.hip.rotation.x = -s * a;
-      legL.knee.rotation.x = Math.max(0, c) * blend * 0.9;
-      legR.knee.rotation.x = Math.max(0, -c) * blend * 0.9;
+      legL.knee.rotation.x = Math.max(0, c) * (blend * 0.9 + run * 0.8);
+      legR.knee.rotation.x = Math.max(0, -c) * (blend * 0.9 + run * 0.8);
       armL.shoulder.rotation.x = -s * a; armR.shoulder.rotation.x = s * a;
-      armL.elbow.rotation.x = armR.elbow.rotation.x = -0.15 - 0.7 * blend * blend;
-      torso.rotation.x = 0.12 * blend * blend + Math.sin(idle * 1.7) * 0.006 * (1 - blend);
+      armL.elbow.rotation.x = armR.elbow.rotation.x = -0.15 - 0.35 * blend - 1.05 * run;
+      torso.rotation.x = 0.07 * blend + 0.13 * run + Math.sin(idle * 1.7) * 0.006 * (1 - blend);
       torso.rotation.y = s * 0.09 * blend; torso.rotation.z = c * 0.02 * blend + Math.sin(idle * 0.7) * 0.01 * (1 - blend);
       head.rotation.y = -s * 0.05 * blend + Math.sin(idle * 0.4) * Math.sin(idle * 0.17) * 0.18 * (1 - blend);
       head.rotation.x = Math.sin(idle * 1.1) * 0.012 - 0.04 * blend * blend;
       skirt.rotation.x = -Math.abs(s) * 0.06 * blend; skirt.rotation.z = c * 0.04 * blend; skirt.scale.x = 1 + Math.abs(c) * 0.03 * blend;
-      torso.position.y = Math.abs(c) * 0.045 * blend + Math.sin(idle * 2) * 0.006;
+      torso.position.y = Math.abs(c) * (0.035 * blend + 0.05 * run) + Math.sin(idle * 2) * 0.006;
     }
   };
 }

@@ -657,6 +657,9 @@ function plantCrop(id: CropType) {
   else if (state.money < pr.coins) return message(`الرصيد لا يكفي لشراء ${def.name} (${fmt(pr.coins)} د.ع).`);
   const r = farm.plant(id, player.position, player.facing, pr.gems);
   if (r === 'ok') {
+    // النبتة تبين بعد ما المزارع يغطي البذرة
+    const planted = farm['crops'][farm['crops'].length - 1];
+    if (!def.decor && planted) { planted.group.visible = false; player.act('plant', planted.group.position, () => { planted.group.visible = true; }); }
     atm.scan();
     if (pr.gems > 0) { state.gems -= pr.gems; message(`زرعت ${def.name} بـ ${fmt(pr.gems)} جوهرة 💎 (فوق الحد المجاني).`, 3500); } else state.money -= pr.coins;
     if (def.decor) { save(false); message(`تم وضع ${def.name} قدامك 🌸 (للزينة فقط، ما تحتاج سگي ولا حصاد).`); }
@@ -696,14 +699,20 @@ const actions: Record<string, () => void> = {
   irrigate() {
     if (state.tank < 1) return message('الخزان فارغ. شغّل المضخة أولاً.');
     const wf = tool.waterFactor();   // الرشاش يوفّر ماء: النبات ياخذ الكمية كاملة والخزان ينقص أقل
+    const thirsty = farm['crops'].filter(c => (1 - c.water) * CROPS[c.type].litres >= 1)
+      .sort((a, b) => a.group.position.distanceTo(player.position) - b.group.position.distanceTo(player.position))[0];
     const r = farm.irrigate(player.position, tool.irrigateRadius(), state.tank / wf);
     if (!r.count) return message('لا توجد نباتات عطشانة قريبة منك.');
     const spent = Math.round(r.litres * wf);
+    player.act('water', thirsty?.group.position ?? null);
     state.tank = Math.max(0, state.tank - spent); world.setTankFraction(state.tank / tankCap());
     message(`تم ري ${r.count} نبات باستخدام ${fmt(spent)} لتر.`);
   },
   harvest() {
+    const ripe = farm['crops'].filter(c => c.fruit >= 1 && !CROPS[c.type].decor)
+      .sort((a, b) => a.group.position.distanceTo(player.position) - b.group.position.distanceTo(player.position))[0];
     const got = farm.harvest(player.position, tool.harvestRadius());
+    if (Object.keys(got).length) player.act('harvest', ripe?.group.position ?? null);
     const parts: string[] = [];
     const ym = tool.yieldMult();
     for (const t of CROP_ORDER) { const raw = got[t]; if (raw) { const n = Math.max(raw, Math.round(raw * ym)); state.inventory[t] += n; parts.push(`${n} ${CROPS[t].product}`); } }
