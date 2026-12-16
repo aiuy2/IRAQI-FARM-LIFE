@@ -4,7 +4,7 @@ import { createActions, type ActionKind } from './systems/actions';
 
 // مقاس المجسم داخل اللعبة (public/models/farmer.glb) ومفاصله بإحداثيات الملف
 const S = 0.87;
-const HIP = [0.16, 0.93], KNEE_Y = 0.57, SHOULDER = [0.28, 1.56], ELBOW = [0.53, 1.44], HAND = [0.86, 1.58], NECK_Y = 1.70;
+const HIP = [0.16, 1.17], KNEE_Y = 0.58, SHOULDER = [0.28, 1.54], ELBOW = [0.53, 1.42], HAND = [0.86, 1.55], NECK_Y = 1.75;
 const HIP_Y = HIP[1] * S, SEAT_DROP = HIP_Y - 0.92;   // حتى يگعد على مقعد الجرار مضبوط
 
 export function createPlayer(scene: THREE.Scene) {
@@ -29,33 +29,32 @@ export function createPlayer(scene: THREE.Scene) {
   };
   const armL = arm(-1), armR = arm(1), legL = leg(-1), legR = leg(1);
 
-  // تحميل المجسم ذو الهيكل العظمي: المفاصل أعلاه تحرّك عظامه، فتبقى كل حركات اللعبة
-  const DOWN_ARM = new THREE.Vector3(0, -1, 0);
-  const hang = (side: number, from: number[], to: number[]) => new THREE.Quaternion().setFromUnitVectors(
-    DOWN_ARM, new THREE.Vector3(side * (to[0] - from[0]), to[1] - from[1], 0).normalize()).invert();
+  // تحميل المجسم وتوزيع قطعه على المفاصل
+  const smooth = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0 });
+  const flat = smooth.clone(); flat.flatShading = true;
   new GLTFLoader().load(`${import.meta.env.BASE_URL}models/farmer.glb`, gltf => {
-    const model = gltf.scene; model.scale.setScalar(S);
-    model.traverse(o => { if ((o as THREE.Mesh).isMesh) { o.castShadow = true; o.frustumCulled = false; } });
-    const bone = (n: string) => model.getObjectByName(n)!;
-    const hips = bone('Hips'), spine = bone('Spine'), neck = bone('Neck');
-    const hipsY = hips.position.y;
-    const limbs = ([[-1, 'Left', armL, legL], [1, 'Right', armR, legR]] as const).map(([side, n, a, l]) => {
-      const upper = hang(side, SHOULDER, ELBOW);
-      return { a, l, upper, upperInv: upper.clone().invert(), fore: hang(side, ELBOW, HAND),
-        shoulder: bone(n + 'Shoulder'), elbow: bone(n + 'Elbow'), hip: bone(n + 'Hip'), knee: bone(n + 'Knee') };
+    gltf.scene.updateMatrixWorld(true);
+    gltf.scene.traverse(o => {
+      const src = o as THREE.Mesh;
+      if (!src.isMesh) return;
+      const n = src.name, side = /_R/.test(n) ? 1 : -1;
+      const geo = src.geometry.clone().applyMatrix4(src.matrixWorld);
+      geo.computeVertexNormals();
+      let parent: THREE.Object3D = torso, px = 0, py = 0;
+      const q = new THREE.Quaternion();
+      const hang = (from: number[], to: number[]) =>   // ينزّل الذراع من وضع الفتح إلى جنب الجسم
+        q.setFromUnitVectors(new THREE.Vector3(side * (to[0] - from[0]), to[1] - from[1], 0).normalize(), new THREE.Vector3(0, -1, 0));
+      const l = side < 0;
+      if (/^trouser/.test(n)) { parent = (l ? legL : legR).hip; px = side * HIP[0]; py = HIP[1]; }
+      else if (/^(knee|boot)/.test(n)) { parent = (l ? legL : legR).knee; px = side * HIP[0]; py = KNEE_Y; }
+      else if (/^sleeve_upper/.test(n)) { parent = (l ? armL : armR).shoulder; [px, py] = [side * SHOULDER[0], SHOULDER[1]]; hang(SHOULDER, ELBOW); }
+      else if (/^(elbow|sleeve_forearm|cuff|hand|finger|thumb)/.test(n)) { parent = (l ? armL : armR).elbow; [px, py] = [side * ELBOW[0], ELBOW[1]]; hang(ELBOW, HAND); }
+      else if (/^(head|ear|hair|eye|pupil|brow|nose|smile|wide_straw|hat)/.test(n)) { parent = head; py = NECK_Y; }
+      geo.translate(-px, -py, 0).applyQuaternion(q).scale(S, S, S);
+      const mesh = new THREE.Mesh(geo, geo.attributes.position.count < 30 ? flat : smooth);
+      mesh.castShadow = true;
+      parent.add(mesh);
     });
-    const sync = () => {
-      hips.position.y = hipsY + (torso.position.y + legL.hip.position.y - HIP_Y) / S;
-      spine.quaternion.copy(torso.quaternion); neck.quaternion.copy(head.quaternion);
-      for (const b of limbs) {
-        b.shoulder.quaternion.copy(b.a.shoulder.quaternion).multiply(b.upper);
-        b.elbow.quaternion.copy(b.upperInv).multiply(b.a.elbow.quaternion).multiply(b.fore);
-        b.hip.quaternion.copy(b.l.hip.quaternion); b.knee.quaternion.copy(b.l.knee.quaternion);
-      }
-    };
-    const update = group.updateMatrixWorld.bind(group);
-    group.updateMatrixWorld = (force?: boolean) => { sync(); update(force); };
-    group.add(model);
   }, undefined, err => console.error('farmer.glb', err));
 
   // ظل دائري خفيف تحت القدمين
@@ -167,7 +166,7 @@ export function createPlayer(scene: THREE.Scene) {
         idle += dt;
         legL.hip.rotation.set(-Math.PI / 2, 0, -0.1); legR.hip.rotation.set(-Math.PI / 2, 0, 0.1);
         legL.knee.rotation.set(Math.PI / 2, 0, 0); legR.knee.rotation.set(Math.PI / 2, 0, 0);
-        torso.rotation.x = 0.04; torso.position.y = Math.sin(idle * 1.6) * 0.006;
+        torso.rotation.x = 0.04; torso.position.y = Math.sin(idle * 1.6) * 0.006 - SEAT_DROP;
         return;
       }
       if (actions.busy) {   // أي حركة مشي تلغي الفعل فوراً
