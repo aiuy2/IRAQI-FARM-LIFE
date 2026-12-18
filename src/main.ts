@@ -14,7 +14,7 @@ import { Pavers, PAVERS, PAVER_BY_ID, PAVER_REFUND, paverThumb, PAVER_LIMIT, typ
 import { Atmosphere, QUALITY_NAMES, QUALITY_ORDER, getQuality, setQuality } from './systems/weather';
 import {
   CROPS, CROP_ORDER, CROP_BY_NAME, REFUND_RATE, type CropType, START_MONEY, TANK_TIERS, PUMP_TIERS,
-  PUMP_COST_PER_LITRE, DAY_SECONDS, HOUSE_NAMES, HOUSE_COSTS, HOUSE_HOURS, DRIP_COST, DRIP_TANK_FACTOR, ESTATE, ESTATE_KINDS, PEN_KINDS, MARKET_BONUS, type EstateKind,
+  PUMP_COST_PER_LITRE, DAY_SECONDS, HOUSE_NAMES, HOUSE_COSTS, HOUSE_HOURS, DRIP_COST, DRIP_TANK_FACTOR, ESTATE, ESTATE_KINDS, PEN_KINDS, PEN_DELETE_REFUND, MARKET_BONUS, type EstateKind,
   PLANT_FREE_LIMIT, PLANT_GEM_COST, PALM_GEM_COST, CITRUS_GEM_COST, TREE_GEM_COST, limitGroupOf,
   START_GEMS, DAILY_GEMS, BOOST_BONUS, BOOST_MINUTES, BOOST_COST, FILL_TANK_COST, WATER_ALL_COST, GEM_PACKS, GEM_TOPUPS
 } from './config';
@@ -320,6 +320,22 @@ const estateShop = (kind: EstateKind) => ({
 });
 
 
+// ---------- حذف الحظيرة (ضغطتين للتأكيد) ----------
+let penDelArm = { k: '', t: 0 };
+const penDelArmed = (k: string) => penDelArm.k === k && Date.now() - penDelArm.t < 4000;
+function deletePen(k: EstateKind) {
+  if (state.estate[k] < 1) { message('الحظيرة مو مبنية أصلاً.'); return; }
+  if (mv || pm) { message('أنت تنقل شيئاً الآن: ثبّته أو ألغِ أول.'); return; }
+  if (!penDelArmed(k)) { penDelArm = { k, t: Date.now() }; message(`⚠️ اضغط «تأكيد الحذف» مرة ثانية خلال 4 ثواني لحذف ${ESTATE[k].name}.`, 3500); return; }
+  penDelArm = { k: '', t: 0 };
+  let back = 0;
+  ESTATE[k].tiers.forEach((t, lv) => { if (lv >= 1 && lv <= state.estateMax[k]) back += t.cost; });
+  back = Math.round(back * PEN_DELETE_REFUND);
+  state.money += back; state.estate[k] = 0; state.estateMax[k] = 0; applyEstate(k); save(false); updateHud();
+  $('#store').classList.add('hidden');
+  message(back > 0 ? `تم حذف ${ESTATE[k].name} ورجع لك ${fmt(back)} د.ع.` : `تم حذف ${ESTATE[k].name}. تقدر تشتريها من جديد بأي وقت.`);
+}
+
 // ---------- الأرصفة: شراء قطعة 1م×1م وتنوضع قدام اللاعب مباشرة ----------
 function buyPaver(id: string) {
   const d = PAVER_BY_ID[id]; if (!d) return;
@@ -486,7 +502,7 @@ const plantStore = initStore(name => {
 }, waterShop, () => state.selected, houseShop, paverShop,
   Object.fromEntries(ESTATE_KINDS.map(k => [k, {
     icon: ESTATE[k].icon, name: ESTATE[k].name, shop: estateShop(k),
-    extra: k === 'gate' ? { label: () => flagPole.isUnlocked ? '🚩 علم المزرعة' : '🔒 🚩 علم المزرعة — يفتح بشراء المستوى 3', run: () => actions.flag() } : undefined,
+    extra: PEN_KINDS.includes(k) ? { label: () => state.estate[k] < 1 ? '🗑️ الحظيرة مو مبنية' : penDelArmed(k) ? '⚠️ تأكيد الحذف' : '🗑️ حذف الحظيرة', run: () => deletePen(k) } : k === 'gate' ? { label: () => flagPole.isUnlocked ? '🚩 علم المزرعة' : '🔒 🚩 علم المزرعة — يفتح بشراء المستوى 3', run: () => actions.flag() } : undefined,
     rename: k === 'market' ? { get: () => world.marketName, set: (n: string) => { world.setMarketName(n); save(false); message(`تم تغيير اسم السوق إلى «${world.marketName}» ✅`); } } : undefined
   }])) as Record<EstateKind, { icon: string; name: string; shop: ReturnType<typeof estateShop>; rename?: { get(): string; set(n: string): void }; extra?: { label(): string; run(): void }; note?: () => string }>,
   gemShop, name => priceOf(CROP_BY_NAME[name] ?? ''));
