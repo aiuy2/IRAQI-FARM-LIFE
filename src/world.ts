@@ -1955,59 +1955,72 @@ export function createWorld(scene: THREE.Scene) {
         const a = anchors[f], o = EXT[f];
         fixed.push({ x0: a.x + o.minX, x1: a.x + o.maxX, z0: a.z + o.minZ, z1: a.z + o.maxZ });
       }
-      // إزاحات مرتبة حسب الكلفة: الجنب (يمين/يسار) أرخص، وبعدها للأمام باتجاه المزرعة، والرجوع للخلف الأغلى
-      const R = 90, offs: [number, number, number][] = [];
-      for (let dx = -R; dx <= R; dx++) for (let dz = -R; dz <= R; dz++) offs.push([dx, dz, 0]);
-      const sortFor = (k: PenKind) => {
-        const fwd = start[k][1] > 0 ? -1 : 1;   // اتجاه المزرعة (الوسط)
-        for (const o of offs) { const f = o[1] * fwd; o[2] = Math.abs(o[0]) + (f >= 0 ? 1.4 * f : 3 * -f); }
-        return [...offs].sort((a, b) => a[2] - b[2]);
-      };
-      const sorted = {} as Record<PenKind, [number, number, number][]>;
-      for (const k of built) sorted[k] = sortFor(k);
+      // حل مشترك لكل الحظائر: نختار أقل مجموع حركة. المرحلة 1 = زحزحة جنبية بس (نفس الصف)، المرحلة 2 = يسمح بالأمام باتجاه المزرعة
+      const R = 90;
       const trySolve = (useCrops: boolean): Record<PenKind, [number, number]> | null => {
-        // مكان صالح للحظيرة k: داخل المزرعة، بعيد عن المباني، بعيد عن باقي الحظائر، وخالي من المحاصيل
-        const okAt = (k: PenKind, x: number, z: number, pos: Record<PenKind, [number, number]>, checkPens: boolean) => {
+        const okFix = (k: PenKind, x: number, z: number, m: number, crops: boolean) => {
           const r = rc(k, x, z);
           if (!inField(r)) return false;
-          for (const f of fixed) if (ov(r, f, M_FIX)) return false;
-          if (checkPens) for (const q of built) if (q !== k && ov(r, rc(q, pos[q][0], pos[q][1]), M_PEN)) return false;
-          if (useCrops && cropsIn(r.x0 - 0.3, r.x1 + 0.3, r.z0 - 0.3, r.z1 + 0.3)) return false;
+          for (const f of fixed) if (ov(r, f, m)) return false;
+          if (crops && useCrops && cropsIn(r.x0 - 0.3, r.x1 + 0.3, r.z0 - 0.3, r.z1 + 0.3)) return false;
           return true;
         };
-        const find = (k: PenKind, pos: Record<PenKind, [number, number]>, checkPens: boolean, max: number) => {
-          const out: [number, number][] = [];
-          for (const [dx, dz] of sorted[k]) {
-            const x = start[k][0] + dx, z = start[k][1] + dz;
-            if (okAt(k, x, z, pos, checkPens)) { out.push([x, z]); if (out.length >= max) break; }
+        const costOf = (k: PenKind, dx: number, dz: number) => {
+          const f = dz * (start[k][1] > 0 ? -1 : 1);   // الأمام = باتجاه وسط المزرعة
+          return Math.abs(dx) + (f >= 0 ? 1.5 * f : 4 * -f);
+        };
+        type C = { x: number; z: number; c: number; stay: boolean };
+        const cands = (k: PenKind, stage: 1 | 2, cap: number): C[] => {
+          const out: C[] = [];
+          if (okFix(k, start[k][0], start[k][1], 0, false)) out.push({ x: start[k][0], z: start[k][1], c: 0, stay: true });
+          const all: C[] = [];
+          for (let dx = -R; dx <= R; dx++) for (let dz = stage === 1 ? 0 : -R; dz <= (stage === 1 ? 0 : R); dz++) {
+            if (!dx && !dz) continue;
+            all.push({ x: start[k][0] + dx, z: start[k][1] + dz, c: costOf(k, dx, dz) + 1, stay: false });
           }
+          all.sort((p, q) => p.c - q.c);
+          for (const c of all) { if (okFix(k, c.x, c.z, M_FIX, true)) { out.push(c); if (out.length >= cap) break; } }
           return out;
         };
-        const stays = (k: PenKind, pos: Record<PenKind, [number, number]>) => {
-          const r = rc(k, pos[k][0], pos[k][1]);
-          if (!inField(r)) return false;
-          for (const f of fixed) if (ov(r, f, 0)) return false;
-          for (const q of built) if (q !== k && ov(r, rc(q, pos[q][0], pos[q][1]), M_STAY)) return false;
-          return true;
-        };
+        const gc = (stage: 1 | 2) => cands(kind, stage, 6).filter(c => c.stay ? okFix(kind, c.x, c.z, 0, true) : true);
         const others = built.filter(k => k !== kind);
-        const orders: PenKind[][] = others.length < 2 ? [others]
-          : others.length === 2 ? [others, [others[1], others[0]]]
-          : [[others[0], others[1]], [others[1], others[0]]];
-        // الحظيرة اللي تكبر: تظل مكانها إذا ممكن، وإلا أقرب مكان صالح (مع أول كم خيار)
-        const gCands = find(kind, null as never, false, 8);
-        for (const g of gCands) for (const order of orders) {
-          const pos = {} as Record<PenKind, [number, number]>;
-          for (const k of built) pos[k] = [...start[k]] as [number, number];
-          pos[kind] = g;
-          let ok = true;
-          for (const p of order) {
-            if (stays(p, pos)) continue;
-            const c = find(p, pos, true, 1)[0];
-            if (!c) { ok = false; break; }
-            pos[p] = c;
+        for (const stage of [1, 2] as const) {
+          const lists = others.map(k => cands(k, stage, stage === 1 ? 200 : 260));
+          let best: Record<PenKind, [number, number]> | null = null, bestC = Infinity;
+          for (const g of gc(stage)) {
+            const gCost = g.c * 2;
+            if (gCost >= bestC) continue;
+            const pos = {} as Record<PenKind, [number, number]>;
+            const moved = {} as Record<PenKind, boolean>;
+            pos[kind] = [g.x, g.z]; moved[kind] = !g.stay;
+            const clash = (k: PenKind, c: C, upto: number) => {
+              const r = rc(k, c.x, c.z);
+              const rg = rc(kind, g.x, g.z);
+              if (ov(r, rg, g.stay && c.stay ? M_STAY : M_PEN)) return true;
+              for (let i = 0; i < upto; i++) {
+                const q = others[i], pc = pos[q];
+                if (ov(r, rc(q, pc[0], pc[1]), c.stay && !moved[q] ? M_STAY : M_PEN)) return true;
+              }
+              return false;
+            };
+            const dfs = (i: number, acc: number) => {
+              if (acc >= bestC) return;
+              if (i === others.length) {
+                bestC = acc; best = {} as Record<PenKind, [number, number]>;
+                for (const k of built) best[k] = [...pos[k]] as [number, number];
+                return;
+              }
+              const k = others[i];
+              for (const c of lists[i]) {
+                if (acc + c.c >= bestC) break;   // القوائم مرتبة حسب الكلفة
+                if (clash(k, c, i)) continue;
+                pos[k] = [c.x, c.z]; moved[k] = !c.stay;
+                dfs(i + 1, acc + c.c);
+              }
+            };
+            dfs(0, gCost);
           }
-          if (ok) return pos;
+          if (best) return best;
         }
         return null;
       };
