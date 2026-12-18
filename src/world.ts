@@ -1722,6 +1722,7 @@ export function createWorld(scene: THREE.Scene) {
   // ---------- الحظائر: دجاج · ماعز · بقر (تنشرى من المتجر، وتنوضع وتنتقل بحرية) ----------
   const penGroups = {} as Record<PenKind, THREE.Group>;
   const PEN_MAX = 7;
+  const penRot: Record<PenKind, number> = { coop: 2, goatpen: 2, cowpen: 2 };   // أرباع دورة: 0 الباب +z، 1 +x، 2 -z، 3 -x
   for (const k of PEN_KINDS) {
     const g = new THREE.Group(); g.position.copy(anchors[k]); g.visible = false; scene.add(g); penGroups[k] = g;
   }
@@ -1733,14 +1734,18 @@ export function createWorld(scene: THREE.Scene) {
     for (const c of [...g.children]) { g.remove(c); c.traverse(o => (o as THREE.Mesh).geometry?.dispose()); }
     for (let i = obstacles.length - 1; i >= 0; i--) if (obstacles[i].kind === k) obstacles.splice(i, 1);
     if (lv < 1) return;
-    const inner = new THREE.Group(); inner.rotation.y = Math.PI; g.add(inner);
+    const rot = penRot[k], inner = new THREE.Group(); inner.rotation.y = rot * Math.PI / 2; g.add(inner);
     const on = () => penLv[k] >= 1;
     const s = 1 + 0.14 * (lv - 1), base = PEN_DIM[k];
     const w = base.w * s, d = base.d * s, hx = w / 2, hz = d / 2, gap = 2.4 + 0.3 * (lv - 1);
     const fh = 1.1 + 0.04 * (lv - 1);
-    Object.assign(EXT[k], { minX: -hx, maxX: hx, minZ: -hz, maxZ: hz });
-    // الجهة المقلوبة: العوائق تنعكس مع المجموعة
-    const blk = (dx: number, dz: number, bw: number, bd: number, h: number) => block(k, -dx, -dz, bw, bd, on, h);
+    const odd = rot % 2 === 1;
+    Object.assign(EXT[k], odd ? { minX: -hz, maxX: hz, minZ: -hx, maxZ: hx } : { minX: -hx, maxX: hx, minZ: -hz, maxZ: hz });
+    // العوائق تدور مع المجموعة (أرباع دورة): x' = x·cos + z·sin ، z' = -x·sin + z·cos
+    const blk = (dx: number, dz: number, bw: number, bd: number, h: number) => {
+      const [rx, rz] = rot === 0 ? [dx, dz] : rot === 1 ? [dz, -dx] : rot === 2 ? [-dx, -dz] : [-dz, dx];
+      block(k, rx, rz, odd ? bd : bw, odd ? bw : bd, on, h);
+    };
     const postC = lv >= 6 ? 0xe9e2d0 : lv >= 4 ? 0x3e2a18 : 0x5b3d22, railC = lv >= 6 ? 0xf3eee0 : lv >= 4 ? 0x5a4126 : 0x7a5a34;
     const floorC = lv >= 5 ? 0xb4a78c : k === 'coop' ? 0xa08560 : k === 'goatpen' ? 0x9a7f5a : 0x8f7550;
     const dirt = new THREE.Mesh(new THREE.PlaneGeometry(w, d), material(floorC));
@@ -1799,6 +1804,13 @@ export function createWorld(scene: THREE.Scene) {
     for (let i = 0; i < Math.min(lv + 1, 7); i++) hay(-hx + 0.9 + (i % 4) * 1.1, hz - 1.0 - Math.floor(i / 4) * 0.8, 0.05 * i);
     // ممر مفروش من الباب للداخل (المستوى 5+)
     if (lv >= 5) { const path = new THREE.Mesh(new THREE.PlaneGeometry(gap * 0.8, hz), material(0x8e8672)); path.rotation.x = -Math.PI / 2; path.position.set(0, 0.04, hz / 2); inner.add(path); }
+  };
+  /** اتجاه باب الحظيرة (0..3): يتغير أثناء النقل حتى يواجه اللاعب */
+  const setPenRot = (k: PenKind, q: number) => {
+    const n = ((Math.round(q) % 4) + 4) % 4;
+    if (n === penRot[k]) return;
+    penRot[k] = n;
+    if (penLv[k] >= 1) { buildPen(k, penLv[k]); refreshGrass(); }
   };
   const setPen = (k: PenKind, lv: number) => {
     const n = Math.max(0, Math.min(PEN_MAX, Math.floor(lv) || 0));
@@ -1928,6 +1940,9 @@ export function createWorld(scene: THREE.Scene) {
     startMove(kind: PlaceKind) { moving = kind; footprint.visible = true; },
     endMove() { moving = null; footprint.visible = false; },
     clampTarget,
+    setPenRot,
+    getPenRots(): Record<string, number> { return { ...penRot }; },
+    setPenRots(r: Record<string, number> | undefined) { if (r) for (const k of PEN_KINDS) if (Number.isFinite(r[k])) { penRot[k] = ((Math.round(r[k]) % 4) + 4) % 4; if (penLv[k] >= 1) buildPen(k, penLv[k]); } },
     callTruck: (onLoaded: () => void) => traffic.call(onLoaded),
     get truckBusy() { return traffic.busy; },
     setPosition,

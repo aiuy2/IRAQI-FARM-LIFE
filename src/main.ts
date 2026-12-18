@@ -97,6 +97,7 @@ const tankCap = () => TANK_TIERS[state.tankLevel].cap;
 world.setHouseLevel(saved.houseLevel ?? (saved.houseBuilt ? 1 : 0));
 world.setPlaces(saved.marketV === 5 ? saved.places : (saved.places ? { house: saved.places.house, well: saved.places.well } : undefined));   // مكان السوق القديم يُتجاهل مرة وحدة
 if (saved.marketName) world.setMarketName(saved.marketName);
+world.setPenRots(saved.penRot);
 const upgrade = new HouseUpgrade(scene);
 upgrade.setLevel(world.houseLevel, world.houseGroup);
 farm.restore(saved.crops);
@@ -506,7 +507,7 @@ function collect(): SaveData {
   return {
     money: state.money, gems: state.gems, boostEnds: state.boostEnds, lastDaily, waterLitres: Math.round(state.tank),
     player: [player.position.x, player.position.y, player.position.z],
-    houseBuilt: world.houseBuilt, houseLevel: world.houseLevel, buildEndsAt, places: world.getPlaces(), marketV: 5,
+    houseBuilt: world.houseBuilt, houseLevel: world.houseLevel, buildEndsAt, places: world.getPlaces(), penRot: world.getPenRots(), marketV: 5,
     crops: farm.serialize(), pavers: pavers.serialize(), inventory: state.inventory, pumpOn: state.pumpOn,
     tankLevel: state.tankLevel, pumpLevel: state.pumpLevel, tankColor: state.tankColor,
     dripOwned: state.dripOwned, dripOn: state.dripOn, weather: atm.serialize(),
@@ -524,7 +525,7 @@ function save(manual: boolean) {
 social.setFarmSource(() => {
   const c = collect();
   return {
-    houseBuilt: c.houseBuilt, houseLevel: c.houseLevel, places: c.places, marketV: c.marketV, marketName: c.marketName,
+    houseBuilt: c.houseBuilt, houseLevel: c.houseLevel, places: c.places, penRot: c.penRot, marketV: c.marketV, marketName: c.marketName,
     crops: c.crops, pavers: c.pavers, tankLevel: c.tankLevel, tankColor: c.tankColor, pumpLevel: c.pumpLevel, dripOwned: c.dripOwned,
     estate: c.estate, estateMax: c.estateMax, flag: c.flag === 'u:custom' ? DEFAULT_FLAG : c.flag, day: c.day, time: 0.4
   };
@@ -912,6 +913,11 @@ function updateMove() {
   const D = MOVE_DIST[mv.kind];
   const tx = Math.round(player.position.x - Math.sin(cameraAngle) * D);
   const tz = Math.round(player.position.z - Math.cos(cameraAngle) * D);
+  // الحظيرة: الباب يواجه اللاعب دائماً أثناء النقل
+  if (PEN_KINDS.includes(mv.kind as EstateKind)) {
+    const ex = player.position.x - mv.x, ez = player.position.z - mv.z;
+    if (Number.isFinite(ex)) world.setPenRot(mv.kind as 'coop' | 'goatpen' | 'cowpen', Math.abs(ex) > Math.abs(ez) ? (ex > 0 ? 1 : 3) : (ez > 0 ? 0 : 2));
+  }
   const c = world.clampTarget(mv.kind, tx, tz);
   if (c.x === mv.x && c.z === mv.z) return;
   mv.x = c.x; mv.z = c.z;
