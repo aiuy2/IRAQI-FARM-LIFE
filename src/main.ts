@@ -307,7 +307,7 @@ const estateShop = (kind: EstateKind) => ({
     let growMoves: [string, number, number][] = [];
     if (PEN_KINDS.includes(kind) && lv >= 2) {   // تطوير حظيرة: تكبر مكانها، والحظائر القريبة تتزحزح لحدها تلقائياً
       const plan = world.planPenGrow(kind as 'coop' | 'goatpen' | 'cowpen', lv, (a, b2, c2, d) => farm.anyIn(a, b2, c2, d));
-      if (plan.fail) return message(plan.fail === 'crops' ? 'ما كفى المكان لتكبير الحظيرة: المحاصيل (نخيل أو شتلات) سادّة كل الأماكن القريبة. انقل بعض المحاصيل وجرب.'
+      if (plan.fail) return message(plan.fail === 'crops' ? 'ما كفى المكان لتكبير الحظيرة: المحاصيل (نخيل أو شتلات) سادّة المكان. انقل بعض المحاصيل وجرب.'
         : 'ما كفى المكان لتكبير الحظيرة بالمزرعة. انقل بعض المحاصيل أو المباني وجرب.');
       growMoves = plan.moves as [string, number, number][];
     }
