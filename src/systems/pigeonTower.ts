@@ -1,4 +1,4 @@
-// بيت الحمام: بيت بسطح مستوي (مطيار) والحمام يطير ويحط عليه — 8 مستويات تطوير
+// بيت الحمام: بيت بطابق واحد وسطح مستوي (مطيار) والحمام يطير ويحط عليه — 8 مستويات تطوير (يكبر وتتغير ألوانه وزينته)
 import * as THREE from 'three';
 
 // ---------- أدوات صغيرة ----------
@@ -91,6 +91,8 @@ export class PigeonTower {
   height = 0;
   /** نصف قطر القاعدة (للتصادم) */
   radius = 0;
+  /** نصف عرض الحوش (يكبر مع المستوى) */
+  yardHalf = 3.1;
   private deckY = 0; private deckR = 0;
 
   constructor(private root: THREE.Group) { root.add(this.body, this.birdsG); root.visible = false; }
@@ -99,40 +101,42 @@ export class PigeonTower {
     lv = Math.max(0, Math.min(8, Math.floor(lv) || 0));
     this.level = lv; clear(this.body); this.birdsG.clear(); this.birds = []; this.flags = [];
     this.root.visible = lv >= 1;
-    if (lv < 1) { this.height = this.radius = 0; return; }
+    if (lv < 1) { this.height = this.radius = 0; this.yardHalf = 3.1; return; }
     const slots = this.build(lv);
     this.spawnBirds(lv, slots);
   }
 
   // ---------- البناء ----------
-  /** بيت حمام عراقي: بيت بسطح مستوي (السطح مطيار الحمام) وسلم من برّا يوصل للسطح.
-   *  1 = بيت طين بطابق وكشك خشب، 2 = صبغ وسلم، 3 = طابق ثاني وكشك مقفول، 4 = أبيض بحزام فيروزي،
-   *  5 = فوانيس، 6 = قبة وأعلام ونافورة، 7 = حزام ذهبي، 8 = ملكي بقبة ذهبية وحمامة ذهبية. */
+  /** بيت حمام عراقي بطابق واحد دائماً (حتى يبقى الحمام مبين من كل مكان) — كل مستوى يكبّر البيت أفقياً ويغيّر ألوانه ويضيف زينة جديدة.
+   *  1 = بيت طين صغير وكشك خشب · 2 = صبغ رملي + دكّة وسلم · 3 = أخضر فاتح + كشك مقفول بقرميد + عمود مطيار بقماشة حمرا
+   *  4 = أبيض بحزام فيروزي + شرفات · 5 = أزرق سماوي + فوانيس + ظلة بالسطح · 6 = قبة فيروزية + أعلام + نافورة + نخيل
+   *  7 = ذهبي + أعمدة مضيئة + أضواء زينة · 8 = ملكي: قبة ذهبية وحمامة ذهبية وتماثيل وسجادة. */
   private build(lv: number): Slot[] {
     const u = this.body, slots: Slot[] = [];
-    const S = 1.9, PH = .55, TH = .14;                       // نصف عرض البيت · ارتفاع وسمك سياج السطح
-    const floors = lv >= 3 ? 2 : 1;
-    const H = floors === 2 ? 3.5 : 1.9, fl = H + .2;          // ارتفاع الجدران · مستوى أرضية السطح
-    const wall = lv === 1 ? 0xb89a6e : lv >= 4 ? 0xf3eee2 : 0xe6d9bb;
-    const trim = lv >= 7 ? GOLD : lv >= 4 ? TURQ : 0x9c8157;
-    const deckC = lv >= 8 ? 0x6b4a2b : lv >= 4 ? 0x7a5a34 : 0x8a6a3a;
-    const roof = lv >= 4 ? 0xa0452f : lv >= 3 ? 0x8a3b2a : WOOD;
-    const px = S + .08;
-    this.radius = S + .9; this.deckY = fl; this.deckR = S + .4;
+    const S = [1.9, 2.05, 2.2, 2.35, 2.5, 2.6, 2.7, 2.8][lv - 1];   // نصف عرض البيت: يكبر كل مستوى
+    const PH = .55, TH = .14;                                         // ارتفاع وسمك سياج السطح
+    const H = 1.9 + (lv - 1) * .04, fl = H + .2;                      // طابق واحد بس: الجدران + مستوى أرضية السطح
+    const wall = [0xb89a6e, 0xe8d29a, 0xa8cfa0, 0xf3eee2, 0x9cc4e4, 0xf6f1e4, 0xfbf3d6, 0xfff6e0][lv - 1];
+    const trim = [0x9c8157, 0xb5651d, 0xf3eee2, TURQ, 0xf3eee2, TURQ, GOLD, GOLD][lv - 1];
+    const band = [0, 0x3f7fb5, 0xc0553a, TURQ, 0x2f6fb0, TURQ, GOLD, 0xa01822][lv - 1];   // حزام ملون حول البيت
+    const deckC = [0x8a6a3a, 0x8a6a3a, 0x7a5a34, 0x7a5a34, 0x6f5230, 0x6f5230, 0x5b3d22, 0x5b3d22][lv - 1];
+    const roof = lv >= 5 ? 0xb04a34 : lv >= 4 ? 0xa0452f : lv >= 3 ? 0x8a3b2a : WOOD;
+    const px = S + .08, Y = S + 1.35;                                 // موقع سياج السطح · نصف عرض الحوش
+    this.radius = S + .9; this.deckY = fl; this.deckR = S + .4; this.yardHalf = Y;
     const slot = (x: number, y: number, z: number, yaw: number) => slots.push({ p: new THREE.Vector3(x, y, z), yaw });
 
     // أرضية الحوش
-    if (lv >= 8) box(u, 6.3, .03, 6.3, GOLD, 0, .01, 0);
-    box(u, 6.1, .04, 6.1, lv >= 4 ? STONE : 0xa89270, 0, .02, 0);
+    if (lv >= 8) box(u, 2 * Y + .2, .03, 2 * Y + .2, GOLD, 0, .01, 0);
+    box(u, 2 * Y, .04, 2 * Y, lv >= 4 ? STONE : lv >= 2 ? 0xc2ad86 : 0xa89270, 0, .02, 0);
 
-    // البيت
+    // البيت (طابق واحد)
     if (lv >= 2) box(u, 2 * S + .1, .25, 2 * S + .1, 0x8b765e, 0, .125, 0);
     box(u, 2 * S, H, 2 * S, wall, 0, H / 2, 0);
-    if (floors === 2) box(u, 2 * S + .12, .1, 2 * S + .12, trim, 0, 1.9, 0);
+    if (lv >= 2) box(u, 2 * S + .05, .14, 2 * S + .05, band, 0, .55, 0);            // حزام ملون
     if (lv >= 4) box(u, 2 * S + .36, .07, 2 * S + .36, trim, 0, H - .035, 0);
     box(u, 2 * S + .3, .2, 2 * S + .3, deckC, 0, H + .1, 0);   // سقف البيت = أرضية السطح
 
-    // سياج السطح (جدار قصير) — الجهة الشرقية مفتوحة عند نهاية السلم
+    // سياج السطح — الجهة الشرقية مفتوحة عند نهاية السلم
     const piece = (w: number, d: number, x: number, z: number) => {
       box(u, w, PH, d, wall, x, fl + PH / 2, z);
       if (lv >= 4) box(u, w + .03, .05, d + .06, trim, x, fl + PH + .025, z);
@@ -140,9 +144,18 @@ export class PigeonTower {
     piece(2 * S + .3, TH, 0, px); piece(2 * S + .3, TH, 0, -px); piece(TH, 2 * S + .3, -px, 0);
     piece(TH, 2 * S - .95, px, .625);
     const pTop = fl + PH + (lv >= 4 ? .05 : 0);
-    for (let k = 0; k < 5; k++) { const x = -1.5 + k * .75; slot(x, pTop, px, rand(-1, 1)); slot(x, pTop, -px, Math.PI + rand(-1, 1)); }
-    for (let k = 0; k < 5; k++) slot(-px, pTop, -1.5 + k * .75, -Math.PI / 2 + rand(-1, 1));
-    for (const z of [-.2, .5, 1.2]) slot(px, pTop, z, Math.PI / 2 + rand(-1, 1));
+    for (let x = -S + .4; x <= S - .39; x += .75) { slot(x, pTop, px, rand(-1, 1)); slot(x, pTop, -px, Math.PI + rand(-1, 1)); }
+    for (let z = -S + .4; z <= S - .39; z += .75) slot(-px, pTop, z, -Math.PI / 2 + rand(-1, 1));
+    for (let z = -.2; z <= S - .1; z += .7) slot(px, pTop, z, Math.PI / 2 + rand(-1, 1));
+
+    // شرفات (من 4): قطع صغيرة فوق السياج
+    if (lv >= 4) {
+      const mc = lv >= 7 ? GOLD : trim, ms: THREE.Matrix4[] = [];
+      for (let x = -S + .2; x <= S + .01; x += .5) { ms.push(M4(x, pTop + .12, px)); ms.push(M4(x, pTop + .12, -px)); }
+      for (let z = -S + .45; z <= S - .1; z += .5) ms.push(M4(-px, pTop + .12, z));
+      for (let z = -.7; z <= S - .1; z += .5) ms.push(M4(px, pTop + .12, z));
+      instanced(u, new THREE.BoxGeometry(.2, .22, .12), mc, ms);
+    }
 
     // وجهات البيت (الباب جهة +z): الأمام والخلف والغرب
     const faces = [{ a: 0, nx: 0, nz: 1 }, { a: Math.PI, nx: 0, nz: -1 }, { a: -Math.PI / 2, nx: -1, nz: 0 }];
@@ -156,17 +169,13 @@ export class PigeonTower {
       const sl = box(u, .72, .06, .16, lv >= 4 ? MARBLE : 0x8b765e, 0, 0, 0), p3 = at(f, .08, t, y - .34); sl.position.copy(p3); sl.rotation.y = f.a;
     };
     if (lv >= 2) {
-      for (const t of [-1.15, 1.15]) win(faces[0], t, 1.0);
-      for (const t of [-.7, .7]) { win(faces[2], t, 1.0); win(faces[1], t, 1.0); }
-      if (floors === 2) {
-        for (const t of [-1.1, 0, 1.1]) win(faces[0], t, 2.6);
-        for (const t of [-.7, .7]) { win(faces[2], t, 2.6); win(faces[1], t, 2.6); }
-      }
+      for (const t of [-S * .6, S * .6]) win(faces[0], t, 1.0);
+      for (const t of [-S * .37, S * .37]) { win(faces[2], t, 1.0); win(faces[1], t, 1.0); }
     }
 
     // فتحات أعشاش الحمام تحت السطح + رف خشب تحت كل فتحة
     const holes: THREE.Matrix4[] = [], perches: THREE.Matrix4[] = [], frames: THREE.Matrix4[] = [];
-    const hy = H - .4, ts = lv >= 2 ? [-1.4, -.7, 0, .7, 1.4] : [-.7, 0, .7];
+    const hy = H - .4, ts = lv >= 5 ? [-1.86, -1.24, -.62, 0, .62, 1.24, 1.86] : lv >= 2 ? [-1.4, -.7, 0, .7, 1.4] : [-.7, 0, .7];
     for (const f of faces) ts.forEach((t, k) => {
       const h = at(f, .02, t, hy), pr = at(f, .1, t, hy - .17), fm = at(f, 0, t, hy + .01);
       holes.push(M4(h.x, h.y, h.z, f.a)); perches.push(M4(pr.x, pr.y, pr.z, f.a));
@@ -175,7 +184,7 @@ export class PigeonTower {
     });
     instanced(u, new THREE.BoxGeometry(.2, .26, .1), lv >= 6 ? 0x1d1410 : DARK, holes);
     instanced(u, new THREE.BoxGeometry(.3, .05, .2), lv >= 4 ? 0xdcd2b8 : WOOD, perches);
-    instanced(u, new THREE.BoxGeometry(.31, .37, .06), lv >= 8 ? GOLD : TURQ, frames);
+    instanced(u, new THREE.BoxGeometry(.31, .37, .06), lv >= 8 ? GOLD : lv >= 5 ? 0xf3eee2 : TURQ, frames);
 
     // الباب
     const dz = S + .03;
@@ -192,7 +201,7 @@ export class PigeonTower {
     for (let j = 0; j < n; j++) {
       const top = (j + 1) * fl / n, zc = z0 - run * (j + .5);
       box(u, .8, top, run, stairC, S + .5, top / 2, zc);
-      if (lv >= 2) box(u, .1, .35, run, wall, S + .85, top + .175, zc);
+      if (lv >= 2) box(u, .1, .35, run, lv >= 3 ? trim : wall, S + .85, top + .175, zc);
       if (j % 3 === 2 && j < n - 1) slot(S + .5, top, zc, Math.PI / 2 + rand(-1, 1));
     }
     box(u, .8, fl, 1.1, stairC, S + .5, fl / 2, -S + .55);
@@ -217,23 +226,35 @@ export class PigeonTower {
       for (const s of [-1, 1]) { const rf = box(u, .62, .05, 1.0, WOOD, cx + s * .26, fl + .88, cz); rf.rotation.z = -s * .55; }
       roofTop = fl + 1.15;
     }
-    if (lv >= 8) {   // حمامة ذهبية فوق القبة
-      const gp = new THREE.Group(); gp.position.set(cx, roofTop + .15, cz); u.add(gp);
+    const goldPigeon = (p: THREE.Object3D, x: number, y: number, z: number, sc = 1) => {
+      const gp = new THREE.Group(); gp.position.set(x, y, z); gp.scale.setScalar(sc); p.add(gp);
       const gb = ball(gp, .13, GOLD, 0, 0, 0); gb.scale.set(1, .85, 1.5); ball(gp, .07, GOLD, 0, .1, .2);
       box(gp, .08, .02, .2, GOLD, 0, 0, -.27);
       for (const s of [-1, 1]) { const w = box(gp, .26, .02, .18, GOLD, s * .15, .07, 0); w.rotation.z = s * .5; }
-      roofTop += .4;
-    }
+    };
+    if (lv >= 8) { goldPigeon(u, cx, roofTop + .15, cz); roofTop += .4; }   // حمامة ذهبية فوق القبة
 
     // عارضة وقوف + معلف + حوض ماي على السطح
-    box(u, 1.7, .05, .06, WOOD, .65, fl + .45, .5);
-    for (const x of [-.15, 1.45]) box(u, .06, .45, .06, WOOD, x, fl + .225, .5);
+    const barC = lv >= 7 ? GOLD : WOOD;
+    box(u, 1.7, .05, .06, barC, .65, fl + .45, .5);
+    for (const x of [-.15, 1.45]) box(u, .06, .45, .06, barC, x, fl + .225, .5);
     for (let i = 0; i < 4; i++) slot(-.1 + i * .5, fl + .475, .5, Math.PI / 2 * (i % 2 ? 1 : -1));
     if (lv >= 2) {
       box(u, .8, .18, .3, WOOD, .8, fl + .09, -1.15); box(u, .7, .03, .22, 0xe0c36a, .8, fl + .19, -1.15);
       cyl(u, .3, .26, .1, 0x8a9096, 1.3, fl + .25 - .2, -.15); cyl(u, .26, .26, .02, 0x3fb4e6, 1.3, fl + .105 + .05, -.15);
     }
     for (const [x, z] of [[-1.4, .6], [-1.4, 1.3], [-.6, 1.2], [0, 1.4], [.8, 1.4], [1.4, 1.2], [1.3, .1], [.1, -.5], [.5, -1.55]]) slot(x, fl, z, rand(0, 6.28));
+    if (S >= 2.2) for (const z of [-1.2, 0, 1.2]) slot(-S + .5, fl, z, rand(0, 6.28));
+    if (S >= 2.5) for (const [x, z] of [[1.4, S - .6], [-.2, S - .55], [-S + .9, S - .5]]) slot(x, fl, z, rand(0, 6.28));
+
+    // عمود المطيار (من 3): عمود طويل بقماشة حمرا يلوّحون بها للحمام
+    if (lv >= 3) {
+      const mx = -S + .45, mz = S - .5;
+      cyl(u, .03, .035, 2.5, 0x5b3d22, mx, fl + 1.25, mz, 6);
+      const piv = new THREE.Group(); piv.position.set(mx, fl + 2.3, mz); u.add(piv);
+      box(piv, 1.0, .5, .02, 0xc0392b, .5, 0, 0); box(piv, 1.0, .08, .025, lv >= 7 ? GOLD : 0xf3eee2, .5, 0, 0);
+      this.flags.push(piv);
+    }
 
     // فوانيس بالزوايا (من 5) وأعلام (من 6)
     if (lv >= 5) {
@@ -241,6 +262,10 @@ export class PigeonTower {
         cyl(u, .012, .012, .5, 0x24262a, x, pTop + .25, z, 5); box(u, .14, .2, .14, 0xffc864, x, pTop + .6, z, 0xffa530);
       }
       ball(u, .07, lv >= 8 ? GOLD : MARBLE, px, pTop + .06, -px);
+      for (const s of [-1, 1]) box(u, .12, .2, .12, 0xffc864, s * .85, .95, S + .1, 0xffa530);   // فانوس جنب الباب
+      // ظلة بالسطح فوق المعلف والحوض: أعمدة وقماش مقلّم
+      for (const [x, z] of [[.25, -1.45], [1.65, -1.45], [.25, .05], [1.65, .05]]) cyl(u, .025, .025, 1.05, WOOD, x, fl + .52, z, 6);
+      for (let i = 0; i < 4; i++) box(u, .36, .03, 1.7, i % 2 ? 0xf3eee2 : (lv >= 8 ? 0xa01822 : TURQ), .43 + i * .36, fl + 1.07, -.7);
     }
     if (lv >= 6) [[0, px], [-px, 0], [0, -px]].forEach(([x, z], i) => {
       cyl(u, .015, .015, 1.3, 0x24262a, x, pTop + .65, z, 5);
@@ -249,15 +274,45 @@ export class PigeonTower {
       this.flags.push(piv);
     });
 
-    // معلف وحوض ماي بالحوش (من 2) + نافورة (من 6)
+    // معلف وحوض ماي بالحوش (من 2) + دكّة طين على الجدار الغربي
     if (lv >= 2) {
-      box(u, .9, .18, .32, WOOD, 1.4, .09, 2.5); box(u, .8, .03, .24, 0xe0c36a, 1.4, .19, 2.5);
-      cyl(u, .34, .3, .1, 0x8a9096, -1.4, .06, 2.5); cyl(u, .3, .3, .02, 0x3fb4e6, -1.4, .115, 2.5);
+      box(u, .9, .18, .32, WOOD, 1.4, .09, S + .7); box(u, .8, .03, .24, 0xe0c36a, 1.4, .19, S + .7);
+      cyl(u, .34, .3, .1, 0x8a9096, -1.4, .06, S + .7); cyl(u, .3, .3, .02, 0x3fb4e6, -1.4, .115, S + .7);
+      box(u, .5, .4, 2.0, lv >= 4 ? 0xe9e1cc : 0xb08d5a, -S - .3, .2, 0);
+      box(u, .56, .06, 2.06, lv >= 3 ? trim : 0x8b765e, -S - .3, .43, 0);
     }
+    // جرّة وكيس علف قدام البيت (كل المستويات)
+    cyl(u, .2, .16, .5, 0x9a5a35, S + .55, .25, S + .55, 12); cyl(u, .13, .2, .1, 0x9a5a35, S + .55, .53, S + .55, 12);
+    ball(u, .24, 0xd8c9a0, -S - .55, .2, S + .5).scale.y = .8;
+    // أصص ورد (من 3)
+    if (lv >= 3) for (const s of [-1, 1]) {
+      cyl(u, .14, .11, .28, 0xa0452f, s * 1.0, .16, S + .25, 10);
+      ball(u, .17, lv >= 6 ? 0xd9467a : 0x3f7a32, s * 1.0, .42, S + .25);
+    }
+    // نخيل صغير بركن الحوش (من 6) + نافورة
     if (lv >= 6) {
-      const fx = -2.3, fz = -2.3;
+      for (const sx of [-1, 1]) {
+        const x = sx * (S + .85), z = S + .9;
+        cyl(u, .09, .12, 2.0, 0x6b4a2b, x, 1.0, z, 8);
+        for (let i = 0; i < 6; i++) {
+          const leaf = new THREE.Group(); leaf.position.set(x, 2.0, z); leaf.rotation.y = i * Math.PI / 3; u.add(leaf);
+          box(leaf, 1.1, .05, .22, 0x3f7a32, .5, -.08, 0).rotation.z = -.35;
+        }
+      }
+      const fx = -(S + .75), fz = -(S + .75);
       cyl(u, .5, .56, .3, 0xd8d3c4, fx, .15, fz, 20); cyl(u, .42, .42, .04, 0x3fb4e6, fx, .31, fz, 20);
       cyl(u, .07, .1, .8, 0xd8d3c4, fx, .7, fz, 10); cyl(u, .3, .08, .09, 0xd8d3c4, fx, 1.12, fz, 14); cyl(u, .25, .25, .02, 0x3fb4e6, fx, 1.17, fz, 14);
+    }
+    // أعمدة مضيئة عند مدخل الحوش (من 7) وتماثيل حمام ذهبية (8) + أضواء زينة على السياج
+    if (lv >= 7) {
+      for (const s of [-1, 1]) {
+        cyl(u, .13, .16, 1.0, MARBLE, s * 1.25, .5, S + 1.1, 12); box(u, .34, .06, .34, GOLD, s * 1.25, 1.03, S + 1.1);
+        if (lv >= 8) goldPigeon(u, s * 1.25, 1.2, S + 1.1, .9); else ball(u, .13, 0xffc864, s * 1.25, 1.2, S + 1.1, 0xffa530);
+      }
+      const ls: THREE.Matrix4[] = [];
+      for (let x = -S + .25; x <= S; x += .45) { ls.push(M4(x, pTop + .2, px)); ls.push(M4(x, pTop + .2, -px)); }
+      if (lv >= 8) for (let z = -S + .6; z <= S - .2; z += .45) ls.push(M4(-px, pTop + .2, z));
+      instanced(u, new THREE.SphereGeometry(.04, 6, 5), 0xffe2a0, ls, 0xffc040);
     }
     this.height = Math.max(roofTop, lv >= 6 ? pTop + 1.4 : 0) + .3;
     for (const s of slots) s.p.y += .09;

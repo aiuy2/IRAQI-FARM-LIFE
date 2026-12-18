@@ -1849,7 +1849,7 @@ export function createWorld(scene: THREE.Scene) {
     for (let i = obstacles.length - 1; i >= 0; i--) if (obstacles[i].kind === 'pigeon') obstacles.splice(i, 1);
     pigeonTower.setLevel(pigeonLv);
     if (pigeonLv >= 1) block('pigeon', 0, 0, pigeonTower.radius, pigeonTower.radius, undefined, pigeonTower.height);
-    const gr = 3.1;   // العشب يختفي بس تحت مساحة البرج الفعلية (مو مساحة النقل الكاملة)
+    const gr = pigeonLv >= 1 ? pigeonTower.yardHalf : 3.1;   // العشب يختفي بس تحت مساحة البرج الفعلية (مو مساحة النقل الكاملة)
     PEN_ACT.pigeon = { minX: -gr, maxX: gr, minZ: -gr, maxZ: gr };
     refreshGrass();
   };
