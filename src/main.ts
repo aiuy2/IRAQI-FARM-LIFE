@@ -14,7 +14,7 @@ import { Pavers, PAVERS, PAVER_BY_ID, PAVER_REFUND, paverThumb, PAVER_LIMIT, typ
 import { Atmosphere, QUALITY_NAMES, QUALITY_ORDER, getQuality, setQuality } from './systems/weather';
 import {
   CROPS, CROP_ORDER, CROP_BY_NAME, REFUND_RATE, type CropType, START_MONEY, TANK_TIERS, PUMP_TIERS,
-  PUMP_COST_PER_LITRE, DAY_SECONDS, HOUSE_NAMES, HOUSE_COSTS, HOUSE_HOURS, DRIP_COST, DRIP_TANK_FACTOR, ESTATE, ESTATE_KINDS, PEN_KINDS, PEN_DELETE_REFUND, MARKET_BONUS, type EstateKind,
+  PUMP_COST_PER_LITRE, DAY_SECONDS, HOUSE_NAMES, HOUSE_COSTS, HOUSE_HOURS, DRIP_COST, DRIP_TANK_FACTOR, ESTATE, ESTATE_KINDS, PEN_KINDS, PEN_DELETE_REFUND, PEN_SLOT, MARKET_BONUS, type EstateKind,
   PLANT_FREE_LIMIT, PLANT_GEM_COST, PALM_GEM_COST, CITRUS_GEM_COST, TREE_GEM_COST, limitGroupOf,
   START_GEMS, DAILY_GEMS, BOOST_BONUS, BOOST_MINUTES, BOOST_COST, FILL_TANK_COST, WATER_ALL_COST, GEM_PACKS, GEM_TOPUPS
 } from './config';
@@ -299,9 +299,17 @@ const estateShop = (kind: EstateKind) => ({
     state.estate[kind] = lv; state.estateMax[kind] = lv; applyEstate(kind); save(false); updateHud();
     if (PEN_KINDS.includes(kind)) {
       const pk = kind as PlaceKind;
-      if (lv === 1) {   // الحظيرة تنوضع فوراً: اللاعب يختار مكانها (إلغاء = استرجاع الفلوس)
+      if (lv === 1) {   // الحظيرة تنبني مباشرة بمكانها الثابت (إذا المكان مشغول بمحاصيل أو مبنى، اللاعب يختار مكان ثاني)
+        const slot = PEN_SLOT[kind as 'coop' | 'goatpen' | 'cowpen'];
+        world.setPenRot(pk as 'coop' | 'goatpen' | 'cowpen', 0);
+        world.setPosition(pk, slot[0], slot[1]);
+        if (world.canPlace(pk, slot[0], slot[1], (a, b2, c2, d) => farm.anyIn(a, b2, c2, d))) {
+          save(false); updateHud();
+          return message(`تم بناء ${t.name} ✅ — مكانها ثابت وتكبر فيه مع كل تطوير.`);
+        }
         $('#store').classList.add('hidden'); $('#side').classList.add('hidden');
         beginMove(pk, t.cost, undefined, 0);
+        message('مكان الحظيرة الثابت مشغول بمحاصيل أو مبنى: اختر لها مكان ثاني وثبّته. (الإلغاء يرجّع فلوسك)');
         return;
       }
       // تطوير: الحظيرة صارت أكبر، إذا تداخلت مع شي نخلي اللاعب يختار مكان جديد (إلغاء = ترجع للمستوى السابق)

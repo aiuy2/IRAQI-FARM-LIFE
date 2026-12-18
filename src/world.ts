@@ -25,7 +25,7 @@ const EXT: Record<PlaceKind, { minX: number; maxX: number; minZ: number; maxZ: n
 const FIELD_LIMIT = 44.9;
 /** مقاس الحظيرة الفعلي الحالي (لإخفاء العشب تحتها بس) — بينما EXT للحظيرة = مساحة المستوى الأخير المحجوزة */
 const PEN_ACT: Partial<Record<PlaceKind, { minX: number; maxX: number; minZ: number; maxZ: number }>> = {};
-const PEN_SCALE_PER_LV = 0.14;
+const PEN_SCALE_PER_LV = 0.10;
 
 const matCache = new Map<number, THREE.MeshStandardMaterial>();
 function material(color: number) {
