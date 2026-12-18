@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 import { HOUSE_COSTS, TV_ALBUMS } from './config';
 import { createTraffic } from './systems/traffic';
+import { PigeonTower } from './systems/pigeonTower';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
-export type PlaceKind = 'house' | 'well' | 'market' | 'coop' | 'goatpen' | 'cowpen';
-export const PLACE_KINDS: PlaceKind[] = ['house', 'well', 'market', 'coop', 'goatpen', 'cowpen'];
+export type PlaceKind = 'house' | 'well' | 'market' | 'coop' | 'goatpen' | 'cowpen' | 'pigeon';
+export const PLACE_KINDS: PlaceKind[] = ['house', 'well', 'market', 'coop', 'goatpen', 'cowpen', 'pigeon'];
 export type PenKind = 'coop' | 'goatpen' | 'cowpen';
 export const PEN_KINDS: PenKind[] = ['coop', 'goatpen', 'cowpen'];
 const isPen = (k: PlaceKind): k is PenKind => k === 'coop' || k === 'goatpen' || k === 'cowpen';
@@ -20,7 +21,8 @@ const EXT: Record<PlaceKind, { minX: number; maxX: number; minZ: number; maxZ: n
   market: { minX: -2.8, maxX: 2.8,  minZ: -1.4,  maxZ: 1.4 },
   coop:    { minX: -4,  maxX: 4,  minZ: -3,   maxZ: 3 },
   goatpen: { minX: -5,  maxX: 5,  minZ: -4,   maxZ: 4 },
-  cowpen:  { minX: -6,  maxX: 6,  minZ: -4.5, maxZ: 4.5 }
+  cowpen:  { minX: -6,  maxX: 6,  minZ: -4.5, maxZ: 4.5 },
+  pigeon:  { minX: -4.2, maxX: 4.2, minZ: -4.2, maxZ: 4.2 }   // برج الحمام + سياجه وأعمدته (ثابت المساحة بكل المستويات)
 };
 const FIELD_LIMIT = 44.9;
 /** مقاس الحظيرة الفعلي الحالي (لإخفاء العشب تحتها بس) — بينما EXT للحظيرة = مساحة المستوى الأخير المحجوزة */
@@ -156,9 +158,10 @@ export function createWorld(scene: THREE.Scene) {
   const obstacles: Rect[] = [];
   let moving: PlaceKind | null = null;   // المبنى الذي يُنقل الآن (عوائقه معطّلة)
   const anchors: Record<PlaceKind, THREE.Vector3> = { house: HOUSE_POS, well: WELL_POS, market: MARKET_POS,
-    coop: new THREE.Vector3(14, 0, -38), goatpen: new THREE.Vector3(27, 0, -38), cowpen: new THREE.Vector3(38, 0, -37) };
+    coop: new THREE.Vector3(14, 0, -38), goatpen: new THREE.Vector3(27, 0, -38), cowpen: new THREE.Vector3(38, 0, -37), pigeon: new THREE.Vector3(-9, 0, -32) };
   const penLv: Record<PenKind, number> = { coop: 0, goatpen: 0, cowpen: 0 };   // 0 = غير مبنية، 1..7 = مستوى الحظيرة
-  const placed = (k: PlaceKind) => !isPen(k) || penLv[k] >= 1;
+  let pigeonLv = 0;   // 0 = غير مبني، 1..10 = مستوى برج الحمام
+  const placed = (k: PlaceKind) => k === 'pigeon' ? pigeonLv >= 1 : (!isPen(k) || penLv[k] >= 1);
   // h = ارتفاع العائق (تستعمله الكاميرا حتى تعرف تمرّ من فوق الجدران القصيرة)
   // الإحداثيات نسبة لمرساة المبنى
   const block = (kind: PlaceKind, dx: number, dz: number, hw: number, hd: number, active?: () => boolean, h = 3.4) =>
@@ -1838,8 +1841,21 @@ export function createWorld(scene: THREE.Scene) {
     penLv[k] = n; penGroups[k].visible = n >= 1; buildPen(k, n); refreshGrass();
   };
 
+  // ---------- برج الحمام: ينشرى من المتجر (10 مستويات) وينوضع وينتقل بحرية، وفوقه المطيار والحمام يطير ويحط ----------
+  const pigeonG = new THREE.Group(); pigeonG.position.copy(anchors.pigeon); scene.add(pigeonG);
+  const pigeonTower = new PigeonTower(pigeonG);
+  const setPigeon = (lv: number) => {
+    pigeonLv = Math.max(0, Math.min(10, Math.floor(lv) || 0));
+    for (let i = obstacles.length - 1; i >= 0; i--) if (obstacles[i].kind === 'pigeon') obstacles.splice(i, 1);
+    pigeonTower.setLevel(pigeonLv);
+    if (pigeonLv >= 1) block('pigeon', 0, 0, pigeonTower.radius, pigeonTower.radius, undefined, pigeonTower.height);
+    const gr = pigeonLv >= 6 ? 3.7 : pigeonLv >= 4 ? 3.1 : 2.6;   // العشب يختفي بس تحت مساحة البرج الفعلية (مو مساحة النقل الكاملة)
+    PEN_ACT.pigeon = { minX: -gr, maxX: gr, minZ: -gr, maxZ: gr };
+    refreshGrass();
+  };
+
   // ---------- نقل المباني ----------
-  const groups: Record<PlaceKind, THREE.Group> = { house, well: wellG, market, coop: penGroups.coop, goatpen: penGroups.goatpen, cowpen: penGroups.cowpen };
+  const groups: Record<PlaceKind, THREE.Group> = { house, well: wellG, market, coop: penGroups.coop, goatpen: penGroups.goatpen, cowpen: penGroups.cowpen, pigeon: pigeonG };
   const footprint = new THREE.Mesh(new THREE.PlaneGeometry(1, 1),
     new THREE.MeshBasicMaterial({ color: 0x33ff66, transparent: true, opacity: 0.35, depthWrite: false }));
   footprint.rotation.x = -Math.PI / 2; footprint.position.y = 0.06; footprint.visible = false; scene.add(footprint);
@@ -1878,6 +1894,7 @@ export function createWorld(scene: THREE.Scene) {
       gateOpen += (((gd < 9 || traffic.gatePed) ? 1 : 0) - gateOpen) * Math.min(1, dt * 3);
       leaves[0].rotation.y = -gateOpen * 1.7; leaves[1].rotation.y = gateOpen * 1.7;
       traffic.update(dt);
+      pigeonTower.update(dt);
       tickWorkers(dt, x, z);
       // الباب أوتوماتيكي: ينفتح عند الاقتراب منه، وينقفل لمن يدخل البيت أو يبتعد
       const dd = Math.hypot(x - HOUSE_POS.x, z - (HOUSE_POS.z + 3));
@@ -1907,6 +1924,7 @@ export function createWorld(scene: THREE.Scene) {
       const n = Math.floor(lv) || 0;
       if (kind === 'tankfence') { fenceLv = n >= 1 ? 1 : 0; buildTank(tankLevel); return; }
       if (kind === 'coop' || kind === 'goatpen' || kind === 'cowpen') { setPen(kind, n); return; }
+      if (kind === 'pigeon') { setPigeon(n); return; }
       const v = Math.max(0, Math.min(kind === 'market' ? 4 : kind === 'gate' ? 5 : 3, n));
       if (kind === 'market') setMarket(v); else if (kind === 'gate') setGate(v); else if (kind === 'wall') setWall(v);
     },
@@ -2134,7 +2152,8 @@ export function createWorld(scene: THREE.Scene) {
     },
     getPlaces(): Record<PlaceKind, [number, number]> {
       return { house: [HOUSE_POS.x, HOUSE_POS.z], well: [WELL_POS.x, WELL_POS.z], market: [MARKET_POS.x, MARKET_POS.z],
-        coop: [anchors.coop.x, anchors.coop.z], goatpen: [anchors.goatpen.x, anchors.goatpen.z], cowpen: [anchors.cowpen.x, anchors.cowpen.z] };
+        coop: [anchors.coop.x, anchors.coop.z], goatpen: [anchors.goatpen.x, anchors.goatpen.z], cowpen: [anchors.cowpen.x, anchors.cowpen.z],
+        pigeon: [anchors.pigeon.x, anchors.pigeon.z] };
     },
     setPlaces(p: Partial<Record<string, [number, number]>> | undefined) {
       if (!p) return;

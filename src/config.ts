@@ -269,8 +269,8 @@ export const HOUSE_NAMES = ['أرض فارغة', 'بيت ريفي', 'بيت ري
 
 // ---------- تطوير المزرعة: السوق · بوابة المزرعة · الحائط  ----------
 // المستوى 0 = الوضع الأصلي (مجاني)، وكل مستوى يشتريه اللاعب بالترتيب
-export type EstateKind = 'market' | 'gate' | 'wall' | 'tankfence' | 'coop' | 'goatpen' | 'cowpen';
-export const ESTATE_KINDS: EstateKind[] = ['market', 'gate', 'wall', 'tankfence', 'coop', 'goatpen', 'cowpen'];
+export type EstateKind = 'market' | 'gate' | 'wall' | 'tankfence' | 'coop' | 'goatpen' | 'cowpen' | 'pigeon';
+export const ESTATE_KINDS: EstateKind[] = ['market', 'gate', 'wall', 'tankfence', 'coop', 'goatpen', 'cowpen', 'pigeon'];
 /** الحظائر: المستوى 0 = غير مبنية، 1..7 = مبنية ومطوّرة (تنوضع وتنتقل بحرية) */
 export const PEN_KINDS: EstateKind[] = ['coop', 'goatpen', 'cowpen'];
 export interface EstateTier { name: string; cost: number; desc: string; gems?: number }   // gems > 0 = السعر بالجواهر 💎 (والـcost يكون 0)
@@ -307,6 +307,31 @@ function penTiers(kind: 'coop' | 'goatpen' | 'cowpen', animal: string, base: num
         : { name, cost: 0, gems: PEN_GEM_PRICES[kind][i - PEN_COIN_LEVELS], desc };
     })];
 }
+/** برج الحمام: 10 مستويات (المستوى 1 = شراء + اختيار المكان، وبعدها ينتقل بحرية من ☰ نقل). أسعار المستويات 1..10 بالعملات (د.ع) — عدّلها من هنا */
+export const PIGEON_COSTS = [90000, 150000, 250000, 400000, 650000, 1000000, 1600000, 2400000, 3500000, 5000000];
+/** أسماء المستويات (تنعرض بالمتجر) */
+const PIGEON_NAMES = [
+  'غير مبني',
+  'برج طين صغير', 'برج طين بسلّم', 'برج طابوق ومطيار بكشك', 'برج طابوق بحزام أبيض', 'برج حجر بإطارات',
+  'برج أبيض بالقاشاني الفيروزي', 'برج بأعمدة وفوانيس وأعلام', 'برج بأقواس وزخارف ذهبية', 'برج بشرفة ونافورة', 'برج الحمام الملكي 👑'
+];
+const PIGEON_DESC = [
+  '',
+  'برج طين تقليدي بفتحات أعشاش، وفوقه مطيار خشب بسيط وعدد قليل من الحمام',
+  'برج أعلى بسلّم خشب للمطيار وصف أعشاش زيادة ومرابض خشب تحت كل فتحة',
+  'طابوق أحمر على قاعدة حجر، وفوق المطيار كشك صغير للحمام ودرابزين',
+  'حزام أبيض وكورنيش، وسقف قرميد للكشك، ومعلف وحوض ماي عند القاعدة',
+  'حجر كلسي بإطارات حول الفتحات وإطار للباب ومظلة، وأرضية مفروشة',
+  'تبييض ناصع وأحزمة قاشاني فيروزي، فوانيس تضيء المطيار، وسياج حجر حول البرج',
+  'أعمدة جانبية، شريط فسيفساء، وأعلام ترفرف فوق المطيار والحمام أكثر',
+  'أقواس وأعمدة حول القاعدة، وإطارات ذهبية للأعشاش، ودرابزين ذهبي',
+  'شرفة وسطى، كشك بقبة فيروزية، ونافورة ماي للحمام',
+  'قبة ذهبية فوق المطيار على أعمدة رخام، حمامة ذهبية بالقمة، وسجادة ملكية وأعلام'
+];
+
+function pigeonTiers(): EstateTier[] {
+  return PIGEON_NAMES.map((name, lv) => ({ name, cost: lv === 0 ? 0 : PIGEON_COSTS[lv - 1], desc: PIGEON_DESC[lv] }));
+}
 export const ESTATE: Record<EstateKind, { icon: string; name: string; bg: string; tiers: EstateTier[] }> = {
   market: { icon: '🏪', name: 'تطوير السوق', bg: '#b5651d', tiers: [
     { name: 'سوق عادي', cost: 0, desc: 'الخيمة المخططة الأصلية + عامل بيع واحد' },
@@ -336,6 +361,7 @@ export const ESTATE: Record<EstateKind, { icon: string; name: string; bg: string
   coop: { icon: '🐔', name: 'حظيرة الدجاج', bg: '#b8862b', tiers: penTiers('coop', 'دجاج', 60000) },
   goatpen: { icon: '🐐', name: 'حظيرة الماعز', bg: '#8a6d4a', tiers: penTiers('goatpen', 'ماعز', 120000) },
   cowpen: { icon: '🐄', name: 'حظيرة البقر', bg: '#6f5a3e', tiers: penTiers('cowpen', 'بقر', 250000) },
+  pigeon: { icon: '🕊️', name: 'برج الحمام', bg: '#8a6d4a', tiers: pigeonTiers() },
 };
 export const MARKET_BONUS = [0, 0.1, 0.2, 0.35, 0.5];   // زيادة سعر البيع حسب مستوى السوق
 

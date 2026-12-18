@@ -276,15 +276,15 @@ const estateShop = (kind: EstateKind) => ({
   money: () => state.money,
   rows: (): ShopRow[] => ESTATE[kind].tiers.map((t, lv) => {
     const cur = state.estate[kind], max = state.estateMax[kind];
-    const base = { id: `${kind}:${lv}`, name: `${lv + 1}. ${t.name}`, emoji: ESTATE[kind].icon, bg: ESTATE[kind].bg, price: t.gems ? t.gems : t.cost, gem: !!t.gems, desc: t.desc };
+    const base = { id: `${kind}:${lv}`, name: `${kind === 'pigeon' ? lv : lv + 1}. ${t.name}`, emoji: ESTATE[kind].icon, bg: ESTATE[kind].bg, price: t.gems ? t.gems : t.cost, gem: !!t.gems, desc: t.desc };
     if (lv === cur) return { ...base, status: 'current' } as ShopRow;
     if (lv <= max) return { ...base, status: 'owned', btn: 'تفعيل' } as ShopRow;   // مملوك: تقدر ترجع له أو تبدّل بأي وقت
     return { ...base, status: lv === max + 1 ? 'available' : 'locked' } as ShopRow;
-  }).filter((_r, lv) => !(PEN_KINDS.includes(kind) && lv === 0)),   // الحظيرة: ما نعرض «غير مبنية»
+  }).filter((_r, lv) => !((PEN_KINDS.includes(kind) || kind === 'pigeon') && lv === 0)),   // الحظيرة والبرج: ما نعرض «غير مبنية»
   buy(id: string) {
     const lv = Number(id.split(':')[1]), t = ESTATE[kind].tiers[lv];
     if (!t) return;
-    if (PEN_KINDS.includes(kind) && lv === 0) return;
+    if ((PEN_KINDS.includes(kind) || kind === 'pigeon') && lv === 0) return;
     if (lv <= state.estateMax[kind]) {   // مستوى مملوك: تبديل بدون دفع
       if (lv === state.estate[kind]) return;
       let swMoves: [string, number, number][] = [];
@@ -304,7 +304,7 @@ const estateShop = (kind: EstateKind) => ({
     const gemCost = t.gems ?? 0;
     if (gemCost > 0 ? state.gems < gemCost : state.money < t.cost)
       return message(gemCost > 0 ? `${t.name} سعره ${fmt(gemCost)} جوهرة 💎، وعندك ${fmt(state.gems)}.` : `${t.name} سعره ${fmt(t.cost)} د.ع، رصيدك ما يكفي.`);
-    if (PEN_KINDS.includes(kind) && (mv || pm)) return message('أنت تنقل شيئاً الآن: ثبّته أو ألغِ أول.');
+    if ((PEN_KINDS.includes(kind) || kind === 'pigeon') && (mv || pm)) return message('أنت تنقل شيئاً الآن: ثبّته أو ألغِ أول.');
     let growMoves: [string, number, number][] = [];
     if (PEN_KINDS.includes(kind) && lv >= 2) {   // تطوير حظيرة: تكبر مكانها، والحظائر القريبة تتزحزح لحدها تلقائياً
       const plan = world.planPenGrow(kind as 'coop' | 'goatpen' | 'cowpen', lv, (a, b2, c2, d) => farm.anyIn(a, b2, c2, d));
@@ -324,6 +324,14 @@ const estateShop = (kind: EstateKind) => ({
         return;
       }
       return message(growMoves.length ? `تم تطوير الحظيرة: ${t.name} ✅ — وتزحزحت الحظائر القريبة تلقائياً.` : `تم تطوير الحظيرة: ${t.name} ✅`);
+    }
+    if (kind === 'pigeon') {
+      if (lv === 1) {   // برج جديد: اللاعب يختار مكانه (إلغاء = استرجاع الفلوس)
+        $('#store').classList.add('hidden'); $('#side').classList.add('hidden');
+        beginMove('pigeon', t.cost, undefined, 0);
+        return;
+      }
+      return message(`تم تطوير برج الحمام: ${t.name} ✅ — والحمام صار أكثر 🕊️`);
     }
     message(kind === 'gate' && lv === FLAG_UNLOCK_GATE_LEVEL ? `تم شراء ${t.name} ✅ — انفتحت خاصية العلم 🚩 من القائمة ☰` : `تم شراء ${t.name} ✅`);
   }
@@ -792,7 +800,7 @@ const actions: Record<string, () => void> = {
     $('#side').classList.add('hidden'); $('#seedBar').classList.add('hidden');
     document.querySelectorAll<HTMLButtonElement>('[data-move]').forEach(b => {   // الحظائر تظهر بالقائمة بس إذا مشتراة
       const k = b.dataset.move as EstateKind;
-      if (PEN_KINDS.includes(k)) b.style.display = state.estate[k] >= 1 ? '' : 'none';
+      if (PEN_KINDS.includes(k) || k === 'pigeon') b.style.display = state.estate[k] >= 1 ? '' : 'none';
     });
     $('#moveMenu').classList.toggle('hidden');
     message('اختر المبنى الذي تريد نقله.');
@@ -875,8 +883,8 @@ $('#plantMenu').querySelectorAll<HTMLButtonElement>('[data-pm]').forEach(b => b.
 }));
 
 // ---------- نقل البيت / البئر / السوق ----------
-const MOVE_NAMES: Record<PlaceKind, string> = { house: 'البيت', well: 'البئر والخزان', market: 'السوق', coop: 'حظيرة الدجاج', goatpen: 'حظيرة الماعز', cowpen: 'حظيرة البقر' };
-const MOVE_DIST: Record<PlaceKind, number> = { house: 10, well: 7, market: 6, coop: 6, goatpen: 7, cowpen: 8 };
+const MOVE_NAMES: Record<PlaceKind, string> = { house: 'البيت', well: 'البئر والخزان', market: 'السوق', coop: 'حظيرة الدجاج', goatpen: 'حظيرة الماعز', cowpen: 'حظيرة البقر', pigeon: 'برج الحمام' };
+const MOVE_DIST: Record<PlaceKind, number> = { house: 10, well: 7, market: 6, coop: 6, goatpen: 7, cowpen: 8, pigeon: 7 };
 let mv: { kind: PlaceKind; orig: [number, number]; x: number; z: number; ok: boolean; refund?: number; refundGems?: number; revert?: { lv: number; max: number } } | null = null;
 // ---------- نقل نبتة (نخلة أو أي شتلة) ----------
 let pm: { crop: Crop; ox: number; oz: number; ok: boolean } | null = null;
