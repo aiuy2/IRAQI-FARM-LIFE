@@ -97,6 +97,9 @@ const tankCap = () => TANK_TIERS[state.tankLevel].cap;
 world.setHouseLevel(saved.houseLevel ?? (saved.houseBuilt ? 1 : 0));
 world.setPlaces(saved.marketV === 5 ? saved.places : (saved.places ? { house: saved.places.house, well: saved.places.well } : undefined));   // مكان السوق القديم يُتجاهل مرة وحدة
 if (saved.marketName) world.setMarketName(saved.marketName);
+const ANIMAL_DEFAULTS: Record<string, string> = { chicken: 'دجاج', goat: 'ماعز', cow: 'بقرة' };
+const animalNames: Record<string, string> = { ...ANIMAL_DEFAULTS };
+for (const k of Object.keys(ANIMAL_DEFAULTS)) { const v = saved.animalNames?.[k]; if (typeof v === 'string' && v.trim()) animalNames[k] = v.trim().slice(0, 20); }
 world.setPenRots(saved.penRot);
 const upgrade = new HouseUpgrade(scene);
 upgrade.setLevel(world.houseLevel, world.houseGroup);
@@ -513,8 +516,9 @@ const plantStore = initStore(name => {
   Object.fromEntries(ESTATE_KINDS.map(k => [k, {
     icon: ESTATE[k].icon, name: ESTATE[k].name, shop: estateShop(k),
     extra: PEN_KINDS.includes(k) ? { label: () => state.estate[k] < 1 ? '🗑️ الحظيرة مو مبنية' : penDelArmed(k) ? '⚠️ تأكيد الحذف' : '🗑️ حذف الحظيرة', run: () => deletePen(k) } : k === 'gate' ? { label: () => flagPole.isUnlocked ? '🚩 علم المزرعة' : '🔒 🚩 علم المزرعة — يفتح بشراء المستوى 3', run: () => actions.flag() } : undefined,
+    animals: PEN_KINDS.includes(k) ? { get: (a: string) => animalNames[a] ?? '', set: (a: string, n: string) => { animalNames[a] = n.trim().slice(0, 20) || ANIMAL_DEFAULTS[a]; save(false); message(`تم تغيير الاسم إلى «${animalNames[a]}» ✅`); } } : undefined,
     rename: k === 'market' ? { get: () => world.marketName, set: (n: string) => { world.setMarketName(n); save(false); message(`تم تغيير اسم السوق إلى «${world.marketName}» ✅`); } } : undefined
-  }])) as Record<EstateKind, { icon: string; name: string; shop: ReturnType<typeof estateShop>; rename?: { get(): string; set(n: string): void }; extra?: { label(): string; run(): void }; note?: () => string }>,
+  }])) as Record<EstateKind, { icon: string; name: string; shop: ReturnType<typeof estateShop>; rename?: { get(): string; set(n: string): void }; animals?: { get(a: string): string; set(a: string, n: string): void }; extra?: { label(): string; run(): void }; note?: () => string }>,
   gemShop, name => priceOf(CROP_BY_NAME[name] ?? ''));
 $('#gems').addEventListener('click', () => plantStore.openGems('topup'));   // علامة + بجنب العداد تفتح الشحن مباشرة
 if (legacyRefund) { save(false); setTimeout(() => message(`انحذفت الكهرباء والإنارة من اللعبة، ورجعنا لك ${fmt(legacyRefund)} د.ع ثمن أعمدة الإنارة 💰`), 800); }
@@ -540,7 +544,7 @@ function collect(): SaveData {
     crops: farm.serialize(), pavers: pavers.serialize(), inventory: state.inventory, pumpOn: state.pumpOn,
     tankLevel: state.tankLevel, pumpLevel: state.pumpLevel, tankColor: state.tankColor,
     dripOwned: state.dripOwned, dripOn: state.dripOn, weather: atm.serialize(),
-    time: state.time, day: state.day, estate: state.estate, estateMax: state.estateMax, marketName: world.marketName, flag: state.flag
+    time: state.time, day: state.day, estate: state.estate, estateMax: state.estateMax, marketName: world.marketName, animalNames: { ...animalNames }, flag: state.flag
   };
 }
 function save(manual: boolean) {

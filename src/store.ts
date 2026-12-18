@@ -187,7 +187,7 @@ const TANK_COLORS: [string, number][] = [
   ['أبيض', 0xf2f2f2], ['فضي', 0xb0b7bd], ['رمادي', 0x757575], ['أسود', 0x1c1c1c]
 ];
 export function initStore(onPick: (name: string) => void = () => {}, shop?: WaterShop, getSelected: () => string = () => '', houses?: Pick<WaterShop, 'money' | 'rows' | 'buy'>, pavers?: PaverShop,
-  estate?: Record<string, { icon: string; name: string; shop: Pick<WaterShop, 'money' | 'rows' | 'buy'>; rename?: { get(): string; set(n: string): void }; extra?: { label(): string; run(): void }; note?: () => string }>,
+  estate?: Record<string, { icon: string; name: string; shop: Pick<WaterShop, 'money' | 'rows' | 'buy'>; rename?: { get(): string; set(n: string): void }; animals?: { get(a: string): string; set(a: string, n: string): void }; extra?: { label(): string; run(): void }; note?: () => string }>,
   gems?: GemShop, plantPrice?: (name: string) => { coins: number; gems: number }) {
   priceHook = plantPrice ?? null;
   const panel = document.querySelector<HTMLElement>('#store')!;
@@ -218,6 +218,8 @@ export function initStore(onPick: (name: string) => void = () => {}, shop?: Wate
     panel.querySelectorAll('.store-estate-strip.in-water').forEach(e => e.classList.add('hidden'));
     panel.querySelector('.store-paintbtn')!.classList.remove('hidden');
     panel.querySelector('.store-rename')!.classList.add('hidden');
+    panel.querySelector('.store-animalbtn')!.classList.add('hidden');
+    panel.querySelector('.store-animals')!.classList.add('hidden');
     panel.querySelector('.store-flagbtn')!.classList.add('hidden');
     panel.querySelector('.store-note')!.classList.add('hidden');
     if (v !== 'plant') override = null;
@@ -438,6 +440,18 @@ export function initStore(onPick: (name: string) => void = () => {}, shop?: Wate
     if (e.extra) {
       const fb = $p('.store-flagbtn'), x = e.extra; fb.textContent = x.label(); fb.classList.remove('hidden');
       fb.onclick = () => { x.run(); fb.textContent = x.label(); };
+    }
+    if (e.animals) {
+      const ab = $p('.store-animalbtn'), ap = $p('.store-animals'), an = e.animals;
+      ab.classList.remove('hidden'); ap.classList.add('hidden');
+      ab.onclick = () => ap.classList.toggle('hidden');
+      ap.querySelectorAll<HTMLElement>('.store-animal-row').forEach(row => {
+        const key = row.dataset.animal!, inp = row.querySelector('input')!;
+        inp.value = an.get(key);
+        const doSave = () => { an.set(key, inp.value); inp.value = an.get(key); };
+        row.querySelector('button')!.onclick = doSave;
+        inp.onkeydown = ev => { if (ev.key === 'Enter') doSave(); };
+      });
     }
     if (e.rename) {
       const box = $p('.store-rename'), inp = box.querySelector<HTMLInputElement>('input')!;
