@@ -269,8 +269,10 @@ export const HOUSE_NAMES = ['أرض فارغة', 'بيت ريفي', 'بيت ري
 
 // ---------- تطوير المزرعة: السوق · بوابة المزرعة · الحائط  ----------
 // المستوى 0 = الوضع الأصلي (مجاني)، وكل مستوى يشتريه اللاعب بالترتيب
-export type EstateKind = 'market' | 'gate' | 'wall';
-export const ESTATE_KINDS: EstateKind[] = ['market', 'gate', 'wall'];
+export type EstateKind = 'market' | 'gate' | 'wall' | 'tankfence' | 'coop' | 'goatpen' | 'cowpen';
+export const ESTATE_KINDS: EstateKind[] = ['market', 'gate', 'wall', 'tankfence', 'coop', 'goatpen', 'cowpen'];
+/** الحظائر: المستوى 0 = غير مبنية، 1 = مبنية (تنوضع وتنتقل بحرية) */
+export const PEN_KINDS: EstateKind[] = ['coop', 'goatpen', 'cowpen'];
 export interface EstateTier { name: string; cost: number; desc: string }
 export const ESTATE: Record<EstateKind, { icon: string; name: string; bg: string; tiers: EstateTier[] }> = {
   market: { icon: '🏪', name: 'تطوير السوق', bg: '#b5651d', tiers: [
@@ -293,6 +295,22 @@ export const ESTATE: Record<EstateKind, { icon: string; name: string; bg: string
     { name: 'سياج بتاج حجري', cost: 100000, desc: 'أعلى قليلاً مع تاج حجري' },
     { name: 'جدار طابوق بأعمدة', cost: 300000, desc: 'جدار طابوق أعلى مع أعمدة كل 15 متر' },
     { name: 'جدار حجر أبيض', cost: 700000, desc: 'حجر أبيض وأعمدة بكرات ذهبية' }
+  ] },
+  tankfence: { icon: '🪵', name: 'سياج الخزان', bg: '#7a5a34', tiers: [
+    { name: 'بدون سياج', cost: 0, desc: 'الخزان مكشوف' },
+    { name: 'سياج خشب حول الخزان', cost: 40000, desc: 'سياج خشبي قريب يلف الخزان كله' }
+  ] },
+  coop: { icon: '🐔', name: 'حظيرة الدجاج', bg: '#b8862b', tiers: [
+    { name: 'غير مبنية', cost: 0, desc: '' },
+    { name: 'حظيرة دجاج', cost: 60000, desc: 'سياج وبيت خشب صغير — بعد الشراء تختار مكانها وتقدر تنقلها من ☰ نقل' }
+  ] },
+  goatpen: { icon: '🐐', name: 'حظيرة الماعز', bg: '#8a6d4a', tiers: [
+    { name: 'غير مبنية', cost: 0, desc: '' },
+    { name: 'حظيرة ماعز', cost: 120000, desc: 'سياج وسقيفة وعلف — بعد الشراء تختار مكانها وتقدر تنقلها من ☰ نقل' }
+  ] },
+  cowpen: { icon: '🐄', name: 'حظيرة البقر', bg: '#6f5a3e', tiers: [
+    { name: 'غير مبنية', cost: 0, desc: '' },
+    { name: 'حظيرة بقر', cost: 250000, desc: 'سياج كبير وسقيفة ومعلف — بعد الشراء تختار مكانها وتقدر تنقلها من ☰ نقل' }
   ] },
 };
 export const MARKET_BONUS = [0, 0.1, 0.2, 0.35, 0.5];   // زيادة سعر البيع حسب مستوى السوق

@@ -22,8 +22,8 @@ export type SaveData = {
   weather?: { mode: string; cur: string; snow: number };   // الطقس وتراكم الثلج
   time?: number;           // 0..1 من اليوم
   day?: number;
-  estate?: { market?: number; gate?: number; wall?: number };   // مستويات تطوير المزرعة
-  estateMax?: { market?: number; gate?: number; wall?: number };   // أعلى مستوى مشتراه (للرجوع لمستوى أقل)
+  estate?: Record<string, number>;   // مستويات تطوير المزرعة
+  estateMax?: Record<string, number>;   // أعلى مستوى مشتراه (للرجوع لمستوى أقل)
   poles?: { x: number; z: number; r: number; c: number }[];   // أعمدة الإنارة المشتراة (الموقع · الاتجاه · اللون)
   flag?: string;           // العلم المختار: c:IQ دولة · a:اسم علم خاص · u:custom صورة اللاعب
   marketV?: number;        // نسخة مكان السوق (لإعادته للحائط مرة وحدة)
@@ -31,7 +31,7 @@ export type SaveData = {
   gems?: number;           // جواهر المزرعة
   lastDaily?: string;      // آخر يوم (حقيقي) استلم فيه مكافأة الدخول
   boostEnds?: number;      // وقت انتهاء بونص البيع (ms)
-  places?: Partial<Record<'house' | 'well' | 'market', [number, number]>>; // أماكن البيت والبئر والسوق
+  places?: Record<string, [number, number]>; // أماكن البيت والبئر والسوق
 };
 
 const KEY = 'iraqi-farm-life-save-v1'; // نفس المفتاح القديم حتى لا يضيع تقدم اللاعب

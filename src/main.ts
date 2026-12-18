@@ -14,7 +14,7 @@ import { Pavers, PAVERS, PAVER_BY_ID, PAVER_REFUND, paverThumb, PAVER_LIMIT, typ
 import { Atmosphere, QUALITY_NAMES, QUALITY_ORDER, getQuality, setQuality } from './systems/weather';
 import {
   CROPS, CROP_ORDER, CROP_BY_NAME, REFUND_RATE, type CropType, START_MONEY, TANK_TIERS, PUMP_TIERS,
-  PUMP_COST_PER_LITRE, DAY_SECONDS, HOUSE_NAMES, HOUSE_COSTS, HOUSE_HOURS, DRIP_COST, DRIP_TANK_FACTOR, ESTATE, ESTATE_KINDS, MARKET_BONUS, type EstateKind,
+  PUMP_COST_PER_LITRE, DAY_SECONDS, HOUSE_NAMES, HOUSE_COSTS, HOUSE_HOURS, DRIP_COST, DRIP_TANK_FACTOR, ESTATE, ESTATE_KINDS, PEN_KINDS, MARKET_BONUS, type EstateKind,
   PLANT_FREE_LIMIT, PLANT_GEM_COST, PALM_GEM_COST, CITRUS_GEM_COST, TREE_GEM_COST, limitGroupOf,
   START_GEMS, DAILY_GEMS, BOOST_BONUS, BOOST_MINUTES, BOOST_COST, FILL_TANK_COST, WATER_ALL_COST, GEM_PACKS, GEM_TOPUPS
 } from './config';
@@ -278,10 +278,11 @@ const estateShop = (kind: EstateKind) => ({
     if (lv === cur) return { ...base, status: 'current' } as ShopRow;
     if (lv <= max) return { ...base, status: 'owned', btn: 'تفعيل' } as ShopRow;   // مملوك: تقدر ترجع له أو تبدّل بأي وقت
     return { ...base, status: lv === max + 1 ? 'available' : 'locked' } as ShopRow;
-  }),
+  }).filter((_r, lv) => !(PEN_KINDS.includes(kind) && lv === 0)),   // الحظيرة: ما نعرض «غير مبنية»
   buy(id: string) {
     const lv = Number(id.split(':')[1]), t = ESTATE[kind].tiers[lv];
     if (!t) return;
+    if (PEN_KINDS.includes(kind) && lv === 0) return;
     if (lv <= state.estateMax[kind]) {   // مستوى مملوك: تبديل بدون دفع
       if (lv === state.estate[kind]) return;
       state.estate[kind] = lv; applyEstate(kind); save(false); updateHud();
@@ -289,7 +290,13 @@ const estateShop = (kind: EstateKind) => ({
     }
     if (lv !== state.estateMax[kind] + 1) return message('اشترِ المستويات بالترتيب.');
     if (state.money < t.cost) return message(`${t.name} سعره ${fmt(t.cost)} د.ع، رصيدك ما يكفي.`);
+    if (PEN_KINDS.includes(kind) && (mv || pm)) return message('أنت تنقل شيئاً الآن: ثبّته أو ألغِ أول.');
     state.money -= t.cost; state.estate[kind] = lv; state.estateMax[kind] = lv; applyEstate(kind); save(false); updateHud();
+    if (PEN_KINDS.includes(kind)) {   // الحظيرة تنوضع فوراً: اللاعب يختار مكانها (إلغاء = استرجاع الفلوس)
+      $('#store').classList.add('hidden'); $('#side').classList.add('hidden');
+      beginMove(kind as PlaceKind, t.cost);
+      return;
+    }
     message(kind === 'gate' && lv === FLAG_UNLOCK_GATE_LEVEL ? `تم شراء ${t.name} ✅ — انفتحت خاصية العلم 🚩 من القائمة ☰` : `تم شراء ${t.name} ✅`);
   }
 });
@@ -739,6 +746,10 @@ const actions: Record<string, () => void> = {
     if (mv || pm) return message('أنت تنقل شيئاً الآن: ثبّته أو ألغِ.');
     if (player.sleeping) return message('قم من النوم أولاً.');
     $('#side').classList.add('hidden'); $('#seedBar').classList.add('hidden');
+    document.querySelectorAll<HTMLButtonElement>('[data-move]').forEach(b => {   // الحظائر تظهر بالقائمة بس إذا مشتراة
+      const k = b.dataset.move as EstateKind;
+      if (PEN_KINDS.includes(k)) b.style.display = state.estate[k] >= 1 ? '' : 'none';
+    });
     $('#moveMenu').classList.toggle('hidden');
     message('اختر المبنى الذي تريد نقله.');
   },
@@ -820,9 +831,9 @@ $('#plantMenu').querySelectorAll<HTMLButtonElement>('[data-pm]').forEach(b => b.
 }));
 
 // ---------- نقل البيت / البئر / السوق ----------
-const MOVE_NAMES: Record<PlaceKind, string> = { house: 'البيت', well: 'البئر والخزان', market: 'السوق' };
-const MOVE_DIST: Record<PlaceKind, number> = { house: 10, well: 7, market: 6 };
-let mv: { kind: PlaceKind; orig: [number, number]; x: number; z: number; ok: boolean } | null = null;
+const MOVE_NAMES: Record<PlaceKind, string> = { house: 'البيت', well: 'البئر والخزان', market: 'السوق', coop: 'حظيرة الدجاج', goatpen: 'حظيرة الماعز', cowpen: 'حظيرة البقر' };
+const MOVE_DIST: Record<PlaceKind, number> = { house: 10, well: 7, market: 6, coop: 6, goatpen: 7, cowpen: 8 };
+let mv: { kind: PlaceKind; orig: [number, number]; x: number; z: number; ok: boolean; refund?: number } | null = null;
 // ---------- نقل نبتة (نخلة أو أي شتلة) ----------
 let pm: { crop: Crop; ox: number; oz: number; ok: boolean } | null = null;
 function startPlantMove(target?: Crop) {
@@ -842,15 +853,20 @@ function updatePlantMove() {
   const D = 2.8;
   pm.ok = farm.moveCrop(pm.crop, player.position.x - Math.sin(cameraAngle) * D, player.position.z - Math.cos(cameraAngle) * D);
 }
-document.querySelectorAll<HTMLButtonElement>('[data-move]').forEach(b => b.addEventListener('click', () => {
-  if (b.dataset.move === 'plant') return startPlantMove();
-  const kind = b.dataset.move as PlaceKind;
+// refund: إذا كانت حظيرة جديدة لسا ما تثبتت، الإلغاء يرجّع الفلوس ويشيلها
+function beginMove(kind: PlaceKind, refund?: number) {
   const p = world.getPlaces()[kind];
-  mv = { kind, orig: [p[0], p[1]], x: NaN, z: NaN, ok: true };
+  mv = { kind, orig: [p[0], p[1]], x: NaN, z: NaN, ok: true, refund };
   world.startMove(kind);
   if (state.pumpOn && kind === 'well') { state.pumpOn = false; world.setPumpOn(false); }
   $('#moveMenu').classList.add('hidden'); $('#moveBar').classList.remove('hidden');
-  message(`انقل ${MOVE_NAMES[kind]}: امشِ ودوّر الكاميرا، المربع الأخضر = مكان صالح، الأحمر = غير صالح.`);
+  message(refund
+    ? `اختر مكان ${MOVE_NAMES[kind]}: امشِ ودوّر الكاميرا، الأخضر = صالح، الأحمر = غير صالح، وبعدين اضغط تثبيت. (الإلغاء يرجّع فلوسك)`
+    : `انقل ${MOVE_NAMES[kind]}: امشِ ودوّر الكاميرا، المربع الأخضر = مكان صالح، الأحمر = غير صالح.`);
+}
+document.querySelectorAll<HTMLButtonElement>('[data-move]').forEach(b => b.addEventListener('click', () => {
+  if (b.dataset.move === 'plant') return startPlantMove();
+  beginMove(b.dataset.move as PlaceKind);
 }));
 $('#moveMenuCancel').addEventListener('click', () => { $('#moveMenu').classList.add('hidden'); message('تم إلغاء النقل.', 2000); });
 function endMove() { world.endMove(); mv = null; $('#moveBar').classList.add('hidden'); }
@@ -868,7 +884,13 @@ $('#moveCancel').addEventListener('click', () => {
   if (pm) { endPlantMove(true); return message('تم إلغاء نقل النبتة.'); }
   if (!mv) return;
   world.setPosition(mv.kind, mv.orig[0], mv.orig[1]);
-  endMove(); message('تم إلغاء النقل.');
+  const fresh = mv, k = fresh.kind as EstateKind;
+  endMove();
+  if (fresh.refund) {   // حظيرة جديدة ما تثبتت: نشيلها ونرجّع الفلوس
+    state.money += fresh.refund; state.estate[k] = 0; state.estateMax[k] = 0; applyEstate(k); save(false); updateHud();
+    return message('تم إلغاء الشراء ورجعت لك فلوسك.');
+  }
+  message('تم إلغاء النقل.');
 });
 // المبنى يتبع نظر الكاميرا أمام اللاعب (مع تقريب للشبكة)
 function updateMove() {

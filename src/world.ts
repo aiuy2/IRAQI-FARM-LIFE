@@ -3,8 +3,13 @@ import { HOUSE_COSTS, TV_ALBUMS } from './config';
 import { createTraffic } from './systems/traffic';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
-export type PlaceKind = 'house' | 'well' | 'market';
-export const PLACE_KINDS: PlaceKind[] = ['house', 'well', 'market'];
+export type PlaceKind = 'house' | 'well' | 'market' | 'coop' | 'goatpen' | 'cowpen';
+export const PLACE_KINDS: PlaceKind[] = ['house', 'well', 'market', 'coop', 'goatpen', 'cowpen'];
+export type PenKind = 'coop' | 'goatpen' | 'cowpen';
+export const PEN_KINDS: PenKind[] = ['coop', 'goatpen', 'cowpen'];
+const isPen = (k: PlaceKind): k is PenKind => k === 'coop' || k === 'goatpen' || k === 'cowpen';
+// أبعاد الحظائر (عرض × عمق) بالمتر
+const PEN_DIM: Record<PenKind, { w: number; d: number }> = { coop: { w: 8, d: 6 }, goatpen: { w: 10, d: 8 }, cowpen: { w: 12, d: 9 } };
 // العائق مربوط بمرساة (موقع البيت/البئر/السوق) حتى يتحرك معها عند النقل
 type Rect = { kind: PlaceKind; cx: number; cz: number; hw: number; hd: number; active?: () => boolean; h?: number };
 
@@ -12,7 +17,10 @@ type Rect = { kind: PlaceKind; cx: number; cz: number; hw: number; hd: number; a
 const EXT: Record<PlaceKind, { minX: number; maxX: number; minZ: number; maxZ: number }> = {
   house:  { minX: -7.7, maxX: 12.2, minZ: -3.05, maxZ: 9.2 },   // يشمل الغرفة الإضافية والحوش
   well:   { minX: -1.6, maxX: 8.7,  minZ: -3.3,  maxZ: 3.3 },   // البئر + المضخة + الخزان
-  market: { minX: -2.8, maxX: 2.8,  minZ: -1.4,  maxZ: 1.4 }
+  market: { minX: -2.8, maxX: 2.8,  minZ: -1.4,  maxZ: 1.4 },
+  coop:    { minX: -4,  maxX: 4,  minZ: -3,   maxZ: 3 },
+  goatpen: { minX: -5,  maxX: 5,  minZ: -4,   maxZ: 4 },
+  cowpen:  { minX: -6,  maxX: 6,  minZ: -4.5, maxZ: 4.5 }
 };
 const FIELD_LIMIT = 44.9;
 
@@ -29,6 +37,14 @@ function box(w: number, h: number, d: number, color: number, x: number, y: numbe
 function cyl(rt: number, rb: number, h: number, color: number, x: number, y: number, z: number, seg = 16) {
   const mesh = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, seg), material(color));
   mesh.position.set(x, y, z); return mesh;
+}
+
+/** صف سياج خشبي: أعمدة كل ~1.3م + عارضتين */
+function fenceRun(g: THREE.Group, x0: number, z0: number, x1: number, z1: number, h = 1.1, postC = 0x5b3d22, railC = 0x7a5a34) {
+  const L = Math.hypot(x1 - x0, z1 - z0); if (L < 0.05) return;
+  const n = Math.max(1, Math.ceil(L / 1.3)), ang = Math.atan2(z1 - z0, x1 - x0);
+  for (let i = 0; i <= n; i++) { const t = i / n; g.add(box(0.13, h, 0.13, postC, x0 + (x1 - x0) * t, h / 2, z0 + (z1 - z0) * t)); }
+  for (const y of [h * 0.42, h * 0.82]) { const rail = box(L, 0.07, 0.06, railC, (x0 + x1) / 2, y, (z0 + z1) / 2); rail.rotation.y = -ang; g.add(rail); }
 }
 
 export const WELL_POS = new THREE.Vector3(-21, 0, -40);
@@ -135,7 +151,10 @@ function produceKit() {
 export function createWorld(scene: THREE.Scene) {
   const obstacles: Rect[] = [];
   let moving: PlaceKind | null = null;   // المبنى الذي يُنقل الآن (عوائقه معطّلة)
-  const anchors: Record<PlaceKind, THREE.Vector3> = { house: HOUSE_POS, well: WELL_POS, market: MARKET_POS };
+  const anchors: Record<PlaceKind, THREE.Vector3> = { house: HOUSE_POS, well: WELL_POS, market: MARKET_POS,
+    coop: new THREE.Vector3(14, 0, -38), goatpen: new THREE.Vector3(27, 0, -38), cowpen: new THREE.Vector3(38, 0, -37) };
+  const penLv: Record<PenKind, number> = { coop: 0, goatpen: 0, cowpen: 0 };   // 0 = غير مبنية، 1 = مبنية
+  const placed = (k: PlaceKind) => !isPen(k) || penLv[k] >= 1;
   // h = ارتفاع العائق (تستعمله الكاميرا حتى تعرف تمرّ من فوق الجدران القصيرة)
   // الإحداثيات نسبة لمرساة المبنى
   const block = (kind: PlaceKind, dx: number, dz: number, hw: number, hd: number, active?: () => boolean, h = 3.4) =>
@@ -273,7 +292,7 @@ export function createWorld(scene: THREE.Scene) {
   const onPaver = (x: number, z: number) => paverCells.size > 0 &&
     [[-0.3, -0.3], [0.3, -0.3], [-0.3, 0.3], [0.3, 0.3], [0, 0]].some(([a, b]) => paverCells.has(cellKey(x + a, z + b)));
   function refreshGrass() {
-    const boxes = PLACE_KINDS.filter(k => k !== 'house' || houseLevel >= 1).map(k => {
+    const boxes = PLACE_KINDS.filter(k => k === 'house' ? houseLevel >= 1 : placed(k)).map(k => {
       const a = anchors[k], e = k === 'house'
         ? { minX: -4.4, maxX: houseLevel >= 3 ? 12.2 : houseLevel >= 2 ? 9.4 : 4.4, minZ: -3.4, maxZ: houseLevel >= 3 ? 9.2 : 3.6 }
         : EXT[k];
@@ -1064,6 +1083,15 @@ export function createWorld(scene: THREE.Scene) {
   };
   drawTankLabel(0, 10000, false);
   const fillMat = new THREE.MeshStandardMaterial({ color: 0x4cc3ff, emissive: 0x0a3a5a, roughness: 0.6 });
+  // سياج الخزان: مربع خشبي قريب جداً من الخزان (يتبدل حجمه مع مستوى الخزان)
+  let fenceLv = 0;
+  const fenceG = new THREE.Group(); wellG.add(fenceG);
+  const buildFence = (cx: number, r: number) => {
+    for (const c of [...fenceG.children]) { fenceG.remove(c); (c as THREE.Mesh).geometry?.dispose(); }
+    fenceG.visible = fenceLv >= 1; fenceG.position.set(cx, 0, 0);
+    const S = r + 0.3;
+    fenceRun(fenceG, -S, -S, S, -S); fenceRun(fenceG, S, -S, S, S); fenceRun(fenceG, S, S, -S, S); fenceRun(fenceG, -S, S, -S, -S);
+  };
   const buildTank = (lv: number) => {
     for (const c of [...tankG.children]) { if (c === tankLabel) continue; tankG.remove(c); (c as THREE.Mesh).geometry?.dispose(); }
     const bodyC = tankColor ?? 0x254d72, trimC = darken(bodyC, 0.72);
@@ -1106,7 +1134,8 @@ export function createWorld(scene: THREE.Scene) {
     tankLabel.scale.set(lw, lw * 176 / 512, 1);
     tankLabel.position.set(0, h + 0.9 + lw * 0.2, 0); tankG.add(tankLabel);
     // العائق (تتغير أبعاده مع الحجم)
-    tankObstacle.cx = cx; tankObstacle.hw = tankObstacle.hd = r + 0.2; tankObstacle.h = h + 0.4;
+    buildFence(cx, r);
+    tankObstacle.cx = cx; tankObstacle.hw = tankObstacle.hd = r + (fenceLv >= 1 ? 0.45 : 0.2); tankObstacle.h = h + 0.4;
   };
   buildTank(0);
 
@@ -1690,8 +1719,56 @@ export function createWorld(scene: THREE.Scene) {
   const inside = (x: number, z: number) => houseLevel >= 1 && moving !== 'house' &&
     Math.abs(x - HOUSE_POS.x) < 4 && Math.abs(z - HOUSE_POS.z) < 3;
 
+  // ---------- الحظائر: دجاج · ماعز · بقر (تنشرى من المتجر، وتنوضع وتنتقل بحرية) ----------
+  const penGroups = {} as Record<PenKind, THREE.Group>;
+  for (const k of PEN_KINDS) {
+    const g = new THREE.Group(); g.position.copy(anchors[k]); g.visible = false; scene.add(g); penGroups[k] = g;
+    const { w, d } = PEN_DIM[k], hx = w / 2, hz = d / 2, gap = 2.4;
+    const on = () => penLv[k] >= 1;
+    const dirt = new THREE.Mesh(new THREE.PlaneGeometry(w, d), material(k === 'coop' ? 0xa08560 : k === 'goatpen' ? 0x9a7f5a : 0x8f7550));
+    dirt.rotation.x = -Math.PI / 2; dirt.position.y = 0.03; dirt.receiveShadow = true; g.add(dirt);
+    // السياج: ثلاث جهات كاملة + الواجهة (z+) بفتحة باب بالنص
+    fenceRun(g, -hx, -hz, hx, -hz); fenceRun(g, -hx, -hz, -hx, hz); fenceRun(g, hx, -hz, hx, hz);
+    fenceRun(g, -hx, hz, -gap / 2, hz); fenceRun(g, gap / 2, hz, hx, hz);
+    for (const sx of [-1, 1]) g.add(box(0.2, 1.6, 0.2, 0x4a3020, sx * gap / 2, 0.8, hz));   // عمودا الباب أعلى
+    g.add(box(gap + 0.2, 0.12, 0.12, 0x4a3020, 0, 1.6, hz));
+    const sw = (hx - gap / 2) / 2, sc = (hx + gap / 2) / 2;
+    block(k, 0, -hz, hx, 0.1, on, 1.2); block(k, -hx, 0, 0.1, hz, on, 1.2); block(k, hx, 0, 0.1, hz, on, 1.2);
+    block(k, -sc, hz, sw, 0.1, on, 1.2); block(k, sc, hz, sw, 0.1, on, 1.2);
+    const hay = (x: number, z: number, r = 0) => { const b = box(0.9, 0.5, 0.55, 0xd8bd6b, x, 0.28, z); b.rotation.y = r; g.add(b); };
+    if (k === 'coop') {
+      // بيت الدجاج: صندوق خشب بسقف جملون وباب صغير
+      const bx = -hx + 2.1, bz = -hz + 1.5;
+      g.add(box(2.6, 1.5, 1.8, 0xb38b5a, bx, 0.75, bz));
+      for (const sgn of [-1, 1]) { const r = box(1.7, 0.1, 2.1, 0x8a3b2a, bx + sgn * 0.68, 1.78, bz); r.rotation.z = -sgn * 0.5; g.add(r); }
+      g.add(box(0.5, 0.7, 0.05, 0x3b2616, bx, 0.45, bz + 0.92));
+      g.add(box(0.9, 0.08, 0.9, 0xb38b5a, bx, 0.04 + 0.04, bz + 1.5));   // درجة الدخول
+      g.add(box(0.7, 0.25, 0.25, 0x6f5a3e, hx - 1.6, 0.15, -hz + 1.2));   // معلف
+      hay(hx - 1.2, hz - 1.5, 0.4);
+      block(k, bx, bz, 1.4, 1.0, on, 2.0);
+    } else if (k === 'goatpen') {
+      // سقيفة مفتوحة بأربعة أعمدة + علف
+      const bx = -hx + 2.6, bz = -hz + 1.7;
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) g.add(box(0.16, 2.0, 0.16, 0x5b3d22, bx + sx * 2.0, 1.0, bz + sz * 1.2));
+      const rf = box(4.6, 0.12, 3.0, 0x8a6d4a, bx, 2.08, bz); rf.rotation.x = 0.1; g.add(rf);
+      hay(bx - 0.6, bz - 0.5); hay(bx - 0.6, bz - 0.5 + 0.0 - 0.01); g.children[g.children.length - 1].position.y = 0.78;
+      g.add(box(2.0, 0.3, 0.5, 0x6f5a3e, hx - 2.4, 0.2, -hz + 1.2));
+      block(k, bx, bz, 2.1, 1.3, on, 2.1);
+    } else {
+      // سقيفة بقر كبيرة + معلف طويل + علف
+      const bx = -hx + 3.2, bz = -hz + 1.9;
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) g.add(box(0.2, 2.5, 0.2, 0x5b3d22, bx + sx * 2.7, 1.25, bz + sz * 1.5));
+      const rf = box(6.0, 0.14, 3.7, 0x7a5a34, bx, 2.58, bz); rf.rotation.x = 0.1; g.add(rf);
+      g.add(box(3.2, 0.5, 0.7, 0x6f5a3e, bx, 0.3, bz + 0.4));       // المعلف
+      g.add(box(3.0, 0.1, 0.5, 0x2f7fa8, bx, 0.56, bz + 0.4));      // ماي المعلف
+      hay(hx - 1.4, -hz + 1.2); hay(hx - 1.4, -hz + 1.2); g.children[g.children.length - 1].position.y = 0.78;
+      block(k, bx, bz, 3.0, 1.8, on, 2.6);
+    }
+  }
+  const setPen = (k: PenKind, lv: number) => { penLv[k] = lv >= 1 ? 1 : 0; penGroups[k].visible = penLv[k] >= 1; refreshGrass(); };
+
   // ---------- نقل المباني ----------
-  const groups: Record<PlaceKind, THREE.Group> = { house, well: wellG, market };
+  const groups: Record<PlaceKind, THREE.Group> = { house, well: wellG, market, coop: penGroups.coop, goatpen: penGroups.goatpen, cowpen: penGroups.cowpen };
   const footprint = new THREE.Mesh(new THREE.PlaneGeometry(1, 1),
     new THREE.MeshBasicMaterial({ color: 0x33ff66, transparent: true, opacity: 0.35, depthWrite: false }));
   footprint.rotation.x = -Math.PI / 2; footprint.position.y = 0.06; footprint.visible = false; scene.add(footprint);
@@ -1755,9 +1832,12 @@ export function createWorld(scene: THREE.Scene) {
     setHouseLevel,
     houseGroup: house,
     /** تطوير السوق (0..4) / البوابة / الحائط (0..3) */
-    setEstate(kind: 'market' | 'gate' | 'wall', lv: number) {
-      const v = Math.max(0, Math.min(kind === 'market' ? 4 : kind === 'gate' ? 5 : 3, Math.floor(lv) || 0));
-      if (kind === 'market') setMarket(v); else if (kind === 'gate') setGate(v); else setWall(v);
+    setEstate(kind: string, lv: number) {
+      const n = Math.floor(lv) || 0;
+      if (kind === 'tankfence') { fenceLv = n >= 1 ? 1 : 0; buildTank(tankLevel); return; }
+      if (kind === 'coop' || kind === 'goatpen' || kind === 'cowpen') { setPen(kind, n); return; }
+      const v = Math.max(0, Math.min(kind === 'market' ? 4 : kind === 'gate' ? 5 : 3, n));
+      if (kind === 'market') setMarket(v); else if (kind === 'gate') setGate(v); else if (kind === 'wall') setWall(v);
     },
     /** اسم السوق على اللوحة */
     get marketName() { return marketName; },
@@ -1819,7 +1899,7 @@ export function createWorld(scene: THREE.Scene) {
       const r = { x0: x + e.minX, x1: x + e.maxX, z0: z + e.minZ, z1: z + e.maxZ };
       if (kind === 'market') return marketSpotFree(x, z);
       for (const k of PLACE_KINDS) {
-        if (k === kind) continue;
+        if (k === kind || !placed(k)) continue;
         const a = anchors[k], o = EXT[k];
         if (r.x0 < a.x + o.maxX + m && r.x1 > a.x + o.minX - m && r.z0 < a.z + o.maxZ + m && r.z1 > a.z + o.minZ - m) return false;
       }
@@ -1832,9 +1912,10 @@ export function createWorld(scene: THREE.Scene) {
       (footprint.material as THREE.MeshBasicMaterial).color.set(ok ? 0x33ff66 : 0xff3333);
     },
     getPlaces(): Record<PlaceKind, [number, number]> {
-      return { house: [HOUSE_POS.x, HOUSE_POS.z], well: [WELL_POS.x, WELL_POS.z], market: [MARKET_POS.x, MARKET_POS.z] };
+      return { house: [HOUSE_POS.x, HOUSE_POS.z], well: [WELL_POS.x, WELL_POS.z], market: [MARKET_POS.x, MARKET_POS.z],
+        coop: [anchors.coop.x, anchors.coop.z], goatpen: [anchors.goatpen.x, anchors.goatpen.z], cowpen: [anchors.cowpen.x, anchors.cowpen.z] };
     },
-    setPlaces(p: Partial<Record<PlaceKind, [number, number]>> | undefined) {
+    setPlaces(p: Partial<Record<string, [number, number]>> | undefined) {
       if (!p) return;
       for (const k of PLACE_KINDS) {
         const v = p[k];
