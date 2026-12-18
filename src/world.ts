@@ -1949,7 +1949,7 @@ export function createWorld(scene: THREE.Scene) {
       const ov = (a: Rc, b: Rc, m: number) => a.x0 < b.x1 + m && a.x1 > b.x0 - m && a.z0 < b.z1 + m && a.z1 > b.z0 - m;
       const inField = (r: Rc) => r.x0 >= -LIM - 1e-6 && r.x1 <= LIM + 1e-6 && r.z0 >= -LIM - 1e-6 && r.z1 <= LIM + 1e-6;
       // المباني الثابتة (بيت / بئر وخزان / سوق) + الممر الترابي الرئيسي: ما تتحرك، والحظيرة تنزاح عنها
-      const fixed: Rc[] = [{ x0: -2.8, x1: 2.8, z0: -LIM, z1: LIM }];
+      const fixed: Rc[] = [];   // الممر الترابي مو عائق: الحظائر تبقى بصفها وتتزحزح جنباً بس
       for (const f of PLACE_KINDS) {
         if (isPen(f) || !placed(f) || (f === 'house' && houseLevel < 1)) continue;
         const a = anchors[f], o = EXT[f];
@@ -1958,6 +1958,46 @@ export function createWorld(scene: THREE.Scene) {
       // حل مشترك لكل الحظائر: نختار أقل مجموع حركة. المرحلة 1 = زحزحة جنبية بس (نفس الصف)، المرحلة 2 = يسمح بالأمام باتجاه المزرعة
       const R = 90;
       const trySolve = (useCrops: boolean): Record<PenKind, [number, number]> | null => {
+        // الأول: زحزحة جنبية بس. الحظائر تبقى بصفها (نفس z) والجارات تنزاح يمين أو يسار بسلسلة (الجار يدفع جاره)
+        const lateral = (): Record<PenKind, [number, number]> | null => {
+          const ks = [...built].sort((a, b) => start[a][0] - start[b][0]);
+          const gi = ks.indexOf(kind);
+          const p = {} as Record<PenKind, number>, lo = {} as Record<PenKind, number>, hi = {} as Record<PenKind, number>;
+          for (const k of ks) {
+            p[k] = start[k][0];
+            let l = -LIM - ext[k].minX, h = LIM - ext[k].maxX;
+            const r = rc(k, start[k][0], start[k][1]), cx = start[k][0] + (ext[k].minX + ext[k].maxX) / 2;
+            for (const f of fixed) if (r.z0 < f.z1 + M_FIX && r.z1 > f.z0 - M_FIX) {
+              if ((f.x0 + f.x1) / 2 <= cx) l = Math.max(l, f.x1 + M_FIX - ext[k].minX); else h = Math.min(h, f.x0 - M_FIX - ext[k].maxX);
+            }
+            if (l > h + 1e-9) return null;
+            lo[k] = l; hi[k] = h; p[k] = Math.min(Math.max(p[k], l), h);
+          }
+          const zOv = (a: PenKind, b: PenKind) => { const ra = rc(a, 0, start[a][1]), rb = rc(b, 0, start[b][1]); return ra.z0 < rb.z1 + M_PEN && ra.z1 > rb.z0 - M_PEN; };
+          const dd = (a: PenKind, b: PenKind) => ext[a].maxX - ext[b].minX + (a === kind || b === kind ? M_PEN : M_STAY);   // أقل مسافة بين مراكز a (يسار) و b (يمين)
+          const n = ks.length;
+          // 1) الحظيرة الكبيرة تدفع جيرانها: اللي على يمينها لليمين، واللي على يسارها لليسار
+          for (let i = gi + 1; i < n; i++) for (let j = 0; j < i; j++) if (zOv(ks[j], ks[i])) p[ks[i]] = Math.max(p[ks[i]], p[ks[j]] + dd(ks[j], ks[i]));
+          for (let i = gi - 1; i >= 0; i--) for (let j = n - 1; j > i; j--) if (zOv(ks[i], ks[j])) p[ks[i]] = Math.min(p[ks[i]], p[ks[j]] - dd(ks[i], ks[j]));
+          // 2) إذا انسدّت الجهة (حائط أو مبنى) ترجع الدفعة بالاتجاه المعاكس: السلسلة كلها تنزاح للجهة الثانية
+          for (let rep = 0; rep < 3; rep++) {
+            for (let i = n - 1; i >= 0; i--) { p[ks[i]] = Math.min(p[ks[i]], hi[ks[i]]); for (let j = i + 1; j < n; j++) if (zOv(ks[i], ks[j])) p[ks[i]] = Math.min(p[ks[i]], p[ks[j]] - dd(ks[i], ks[j])); }
+            for (let i = 0; i < n; i++) { p[ks[i]] = Math.max(p[ks[i]], lo[ks[i]]); for (let j = 0; j < i; j++) if (zOv(ks[j], ks[i])) p[ks[i]] = Math.max(p[ks[i]], p[ks[j]] + dd(ks[j], ks[i])); }
+          }
+          for (let i = 0; i < n; i++) {
+            if (p[ks[i]] < lo[ks[i]] - 1e-6 || p[ks[i]] > hi[ks[i]] + 1e-6) return null;
+            for (let j = i + 1; j < n; j++) if (zOv(ks[i], ks[j]) && p[ks[j]] - p[ks[i]] < dd(ks[i], ks[j]) - 1e-6) return null;
+          }
+          const out = {} as Record<PenKind, [number, number]>;
+          for (const k of ks) {
+            out[k] = [p[k], start[k][1]];
+            const moved = Math.abs(p[k] - start[k][0]) > 1e-6;
+            if ((moved || k === kind) && useCrops) { const r = rc(k, p[k], start[k][1]); if (cropsIn(r.x0 - 0.3, r.x1 + 0.3, r.z0 - 0.3, r.z1 + 0.3)) return null; }
+          }
+          return out;
+        };
+        const lat = lateral();
+        if (lat) return lat;
         const okFix = (k: PenKind, x: number, z: number, m: number, crops: boolean) => {
           const r = rc(k, x, z);
           if (!inField(r)) return false;
@@ -1974,7 +2014,9 @@ export function createWorld(scene: THREE.Scene) {
           const out: C[] = [];
           if (okFix(k, start[k][0], start[k][1], 0, false)) out.push({ x: start[k][0], z: start[k][1], c: 0, stay: true });
           const all: C[] = [];
-          for (let dx = -R; dx <= R; dx++) for (let dz = stage === 1 ? 0 : -R; dz <= (stage === 1 ? 0 : R); dz++) {
+          const stepX = stage === 1 ? 0.25 : 1;   // الجنبي بخطوة دقيقة حتى تنرص الحظائر ببعض بدون ما تضيع مساحة
+          for (let ix = -R / stepX; ix <= R / stepX; ix++) for (let dz = stage === 1 ? 0 : -R; dz <= (stage === 1 ? 0 : R); dz++) {
+            const dx = ix * stepX;
             if (!dx && !dz) continue;
             all.push({ x: start[k][0] + dx, z: start[k][1] + dz, c: costOf(k, dx, dz) + 1, stay: false });
           }
@@ -1982,10 +2024,10 @@ export function createWorld(scene: THREE.Scene) {
           for (const c of all) { if (okFix(k, c.x, c.z, M_FIX, true)) { out.push(c); if (out.length >= cap) break; } }
           return out;
         };
-        const gc = (stage: 1 | 2) => cands(kind, stage, 6).filter(c => c.stay ? okFix(kind, c.x, c.z, 0, true) : true);
+        const gc = (stage: 1 | 2) => cands(kind, stage, 12).filter(c => c.stay ? okFix(kind, c.x, c.z, 0, true) : true);
         const others = built.filter(k => k !== kind);
         for (const stage of [1, 2] as const) {
-          const lists = others.map(k => cands(k, stage, stage === 1 ? 200 : 260));
+          const lists = others.map(k => cands(k, stage, stage === 1 ? 500 : 260));
           let best: Record<PenKind, [number, number]> | null = null, bestC = Infinity;
           for (const g of gc(stage)) {
             const gCost = g.c * 2;
