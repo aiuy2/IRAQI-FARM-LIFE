@@ -23,6 +23,9 @@ const EXT: Record<PlaceKind, { minX: number; maxX: number; minZ: number; maxZ: n
   cowpen:  { minX: -6,  maxX: 6,  minZ: -4.5, maxZ: 4.5 }
 };
 const FIELD_LIMIT = 44.9;
+/** مقاس الحظيرة الفعلي الحالي (لإخفاء العشب تحتها بس) — بينما EXT للحظيرة = مساحة المستوى الأخير المحجوزة */
+const PEN_ACT: Partial<Record<PlaceKind, { minX: number; maxX: number; minZ: number; maxZ: number }>> = {};
+const PEN_SCALE_PER_LV = 0.14;
 
 const matCache = new Map<number, THREE.MeshStandardMaterial>();
 function material(color: number) {
@@ -295,7 +298,7 @@ export function createWorld(scene: THREE.Scene) {
     const boxes = PLACE_KINDS.filter(k => k === 'house' ? houseLevel >= 1 : placed(k)).map(k => {
       const a = anchors[k], e = k === 'house'
         ? { minX: -4.4, maxX: houseLevel >= 3 ? 12.2 : houseLevel >= 2 ? 9.4 : 4.4, minZ: -3.4, maxZ: houseLevel >= 3 ? 9.2 : 3.6 }
-        : EXT[k];
+        : (PEN_ACT[k] ?? EXT[k]);
       return [a.x + e.minX - 0.4, a.x + e.maxX + 0.4, a.z + e.minZ - 0.4, a.z + e.maxZ + 0.4];
     });
     const arr = grass.instanceMatrix.array as Float32Array;
@@ -1736,11 +1739,14 @@ export function createWorld(scene: THREE.Scene) {
     if (lv < 1) return;
     const rot = penRot[k], inner = new THREE.Group(); inner.rotation.y = rot * Math.PI / 2; g.add(inner);
     const on = () => penLv[k] >= 1;
-    const s = 1 + 0.14 * (lv - 1), base = PEN_DIM[k];
+    const s = 1 + PEN_SCALE_PER_LV * (lv - 1), base = PEN_DIM[k];
     const w = base.w * s, d = base.d * s, hx = w / 2, hz = d / 2, gap = 2.4 + 0.3 * (lv - 1);
     const fh = 1.1 + 0.04 * (lv - 1);
     const odd = rot % 2 === 1;
-    Object.assign(EXT[k], odd ? { minX: -hz, maxX: hz, minZ: -hx, maxZ: hx } : { minX: -hx, maxX: hx, minZ: -hz, maxZ: hz });
+    // المساحة المحجوزة = مقاس المستوى الأخير (7) دائماً: الحظيرة تكبر مكانها بدون ما تتداخل أو تنتقل
+    const sM = 1 + PEN_SCALE_PER_LV * (PEN_MAX - 1), hxM = base.w * sM / 2, hzM = base.d * sM / 2;
+    Object.assign(EXT[k], odd ? { minX: -hzM, maxX: hzM, minZ: -hxM, maxZ: hxM } : { minX: -hxM, maxX: hxM, minZ: -hzM, maxZ: hzM });
+    PEN_ACT[k] = odd ? { minX: -hz, maxX: hz, minZ: -hx, maxZ: hx } : { minX: -hx, maxX: hx, minZ: -hz, maxZ: hz };
     // العوائق تدور مع المجموعة (أرباع دورة): x' = x·cos + z·sin ، z' = -x·sin + z·cos
     const blk = (dx: number, dz: number, bw: number, bd: number, h: number) => {
       const [rx, rz] = rot === 0 ? [dx, dz] : rot === 1 ? [dz, -dx] : rot === 2 ? [-dx, -dz] : [-dz, dx];
@@ -1925,6 +1931,15 @@ export function createWorld(scene: THREE.Scene) {
     setPaverCells(cells: [number, number][]) {
       paverCells = new Set(cells.map(([x, z]) => cellKey(x, z)));
       refreshGrass();
+    },
+    /** هل النقطة داخل المساحة المحجوزة لحظيرة (مستواها الأخير)؟ تمنع الزراعة هناك حتى ما يتعطل تطوير الحظيرة */
+    penReserved(x: number, z: number, r: number) {
+      for (const k of PEN_KINDS) {
+        if (penLv[k] < 1 || moving === k) continue;
+        const a = anchors[k], e = EXT[k];
+        if (x > a.x + e.minX - r && x < a.x + e.maxX + r && z > a.z + e.minZ - r && z < a.z + e.maxZ + r) return true;
+      }
+      return false;
     },
     isBlocked(x: number, z: number, r: number) {
       for (const b of traffic.blocks) if (x > b.x0 - r && x < b.x1 + r && z > b.z0 - r && z < b.z1 + r) return true;

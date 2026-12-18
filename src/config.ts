@@ -273,10 +273,19 @@ export type EstateKind = 'market' | 'gate' | 'wall' | 'tankfence' | 'coop' | 'go
 export const ESTATE_KINDS: EstateKind[] = ['market', 'gate', 'wall', 'tankfence', 'coop', 'goatpen', 'cowpen'];
 /** الحظائر: المستوى 0 = غير مبنية، 1..7 = مبنية ومطوّرة (تنوضع وتنتقل بحرية) */
 export const PEN_KINDS: EstateKind[] = ['coop', 'goatpen', 'cowpen'];
-export interface EstateTier { name: string; cost: number; desc: string }
-/** الحظائر: 7 مستويات (1 = شراء + اختيار المكان). كل تطوير يكبّر السياج والسقيفة ويعيد ترتيب العلف والماي. الأسعار مؤقتة وتنعدل من PEN_COST_MULT */
+export interface EstateTier { name: string; cost: number; desc: string; gems?: number }   // gems > 0 = السعر بالجواهر 💎 (والـcost يكون 0)
+/** الحظائر: 7 مستويات (1 = شراء + اختيار المكان).
+ *  المستوى 1 و 2 = بالعملات (د.ع) ، من المستوى 3 وفوق = بالجواهر 💎.
+ *  المساحة اللي تنحجز للحظيرة وقت الشراء هي مساحة المستوى الأخير (7) حتى تكبر مكانها بدون ما تتحرك. */
 export const PEN_MAX_LEVEL = 7;
-export const PEN_COST_MULT = [1, 0.8, 1.2, 1.8, 2.7, 4, 6];   // × سعر المستوى الأول
+export const PEN_COIN_LEVELS = 2;                         // أول كم مستوى بالعملات
+export const PEN_COIN_MULT = [1, 0.8];                    // × سعر المستوى الأول (للمستويين 1 و 2)
+/** سعر المستويات 3..7 بالجواهر 💎 لكل حظيرة (تصعد مع كل مستوى) — عدّلها من هنا */
+export const PEN_GEM_PRICES: Record<'coop' | 'goatpen' | 'cowpen', number[]> = {
+  coop:    [100, 150, 220, 320, 450],
+  goatpen: [200, 300, 440, 640, 900],
+  cowpen:  [350, 525, 770, 1120, 1575]
+};
 const PEN_LV_NAMES = ['أساسية', 'موسّعة', 'بمشرب ماي', 'بسقيفة عريضة', 'بسقف صفيح', 'بمخزن علف', 'ملكية كبرى'];
 const PEN_LV_DESC = [
   'سياج وسقيفة صغيرة وعلف — بعد الشراء تختار مكانها وتقدر تنقلها من ☰ نقل',
@@ -287,9 +296,14 @@ const PEN_LV_DESC = [
   'سقيفة ثانية لخزن العلف وتقسيم الحظيرة لمناطق',
   'أكبر حجم: سياج أبيض وبوابة عريضة بفوانيس ولوحة، وترتيب كامل'
 ];
-function penTiers(animal: string, base: number): EstateTier[] {
+function penTiers(kind: 'coop' | 'goatpen' | 'cowpen', animal: string, base: number): EstateTier[] {
   return [{ name: 'غير مبنية', cost: 0, desc: '' },
-    ...PEN_LV_NAMES.map((n, i) => ({ name: `حظيرة ${animal} ${n}`, cost: Math.round(base * PEN_COST_MULT[i] / 1000) * 1000, desc: PEN_LV_DESC[i] }))];
+    ...PEN_LV_NAMES.map((n, i) => {
+      const name = `حظيرة ${animal} ${n}`, desc = PEN_LV_DESC[i];
+      return i < PEN_COIN_LEVELS
+        ? { name, cost: Math.round(base * PEN_COIN_MULT[i] / 1000) * 1000, desc }
+        : { name, cost: 0, gems: PEN_GEM_PRICES[kind][i - PEN_COIN_LEVELS], desc };
+    })];
 }
 export const ESTATE: Record<EstateKind, { icon: string; name: string; bg: string; tiers: EstateTier[] }> = {
   market: { icon: '🏪', name: 'تطوير السوق', bg: '#b5651d', tiers: [
@@ -317,9 +331,9 @@ export const ESTATE: Record<EstateKind, { icon: string; name: string; bg: string
     { name: 'بدون سياج', cost: 0, desc: 'الخزان مكشوف' },
     { name: 'سياج خشب حول الخزان', cost: 40000, desc: 'سياج خشبي قريب يلف الخزان كله' }
   ] },
-  coop: { icon: '🐔', name: 'حظيرة الدجاج', bg: '#b8862b', tiers: penTiers('دجاج', 60000) },
-  goatpen: { icon: '🐐', name: 'حظيرة الماعز', bg: '#8a6d4a', tiers: penTiers('ماعز', 120000) },
-  cowpen: { icon: '🐄', name: 'حظيرة البقر', bg: '#6f5a3e', tiers: penTiers('بقر', 250000) },
+  coop: { icon: '🐔', name: 'حظيرة الدجاج', bg: '#b8862b', tiers: penTiers('coop', 'دجاج', 60000) },
+  goatpen: { icon: '🐐', name: 'حظيرة الماعز', bg: '#8a6d4a', tiers: penTiers('goatpen', 'ماعز', 120000) },
+  cowpen: { icon: '🐄', name: 'حظيرة البقر', bg: '#6f5a3e', tiers: penTiers('cowpen', 'بقر', 250000) },
 };
 export const MARKET_BONUS = [0, 0.1, 0.2, 0.35, 0.5];   // زيادة سعر البيع حسب مستوى السوق
 

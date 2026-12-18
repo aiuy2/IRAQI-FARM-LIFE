@@ -161,6 +161,7 @@ export interface ShopRow {
   id: string; name: string; emoji: string; bg: string; desc: string; price: number;
   status: 'current' | 'owned' | 'available' | 'locked';
   label?: string;
+  gem?: boolean;   // السعر بالجواهر 💎
   showPrice?: boolean;   // اعرض السعر حتى لو الصف فيه زر (منتج يتكرر شراؤه)
   btn?: string;   // زر فعّال حتى لو مملوك (مثل تشغيل/إيقاف التنقيط)
 }
@@ -264,7 +265,7 @@ export function initStore(onPick: (name: string) => void = () => {}, shop?: Wate
       const n = document.createElement('b'); n.textContent = r.name;
       const d = document.createElement('small'); d.textContent = r.desc;
       const pr = document.createElement('small'); pr.className = 'store-price';
-      pr.innerHTML = r.price ? `${fmt(r.price)}${CUR}` : 'مجاني';
+      pr.innerHTML = r.price ? `${fmt(r.price)}${r.gem ? GEM : CUR}` : 'مجاني';
       if (r.btn && !r.showPrice) tx.append(n, d); else tx.append(n, d, pr);   // صف التشغيل/الإيقاف ما يحتاج سعر
       const btn = document.createElement('button');
       btn.className = 'store-buy';
