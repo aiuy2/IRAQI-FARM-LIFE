@@ -294,12 +294,23 @@ const estateShop = (kind: EstateKind) => ({
     if (gemCost > 0 ? state.gems < gemCost : state.money < t.cost)
       return message(gemCost > 0 ? `${t.name} سعره ${fmt(gemCost)} جوهرة 💎، وعندك ${fmt(state.gems)}.` : `${t.name} سعره ${fmt(t.cost)} د.ع، رصيدك ما يكفي.`);
     if (PEN_KINDS.includes(kind) && (mv || pm)) return message('أنت تنقل شيئاً الآن: ثبّته أو ألغِ أول.');
-    if (PEN_KINDS.includes(kind) && !world.penRowFits(kind as 'coop' | 'goatpen' | 'cowpen', lv, (a, b2, c2, d) => farm.anyIn(a, b2, c2, d)))
-      return message('في محاصيل بمكان الحظيرة (الصف الخلفي يمين الممر). انقلها أو احذفها وبعدين جرب.');
+    let growMoves: ReturnType<typeof world.planPenGrow> = [];
+    if (PEN_KINDS.includes(kind) && lv >= 2) {   // تطوير حظيرة: تكبر مكانها، والحظائر القريبة تتزحزح لحدها تلقائياً
+      growMoves = world.planPenGrow(kind as 'coop' | 'goatpen' | 'cowpen', lv, (a, b2, c2, d) => farm.anyIn(a, b2, c2, d));
+      if (!growMoves) return message('ما كفى المكان لتكبير الحظيرة: في محاصيل أو مبنى قريب منها أو وصلت حدود المزرعة. انقل المحاصيل أو انقل الحظيرة (☰ نقل) وجرب.');
+    }
     if (gemCost > 0) state.gems -= gemCost; else state.money -= t.cost;
-    state.estate[kind] = lv; state.estateMax[kind] = lv; applyEstate(kind); save(false); updateHud();
+    state.estate[kind] = lv; state.estateMax[kind] = lv; applyEstate(kind);
+    if (growMoves && growMoves.length) world.applyPenMoves(growMoves);
+    save(false); updateHud();
     if (PEN_KINDS.includes(kind)) {
-      return message(lv === 1 ? `تم بناء ${t.name} ✅ — انبنت بالصف الخلفي وتكبر مكانها مع كل تطوير.` : `تم تطوير الحظيرة: ${t.name} ✅`);
+      const pk = kind as PlaceKind;
+      if (lv === 1) {   // حظيرة جديدة: اللاعب يختار مكانها (إلغاء = استرجاع الفلوس)
+        $('#store').classList.add('hidden'); $('#side').classList.add('hidden');
+        beginMove(pk, t.cost, undefined, 0);
+        return;
+      }
+      return message(growMoves && growMoves.length ? `تم تطوير الحظيرة: ${t.name} ✅ — وتزحزحت الحظائر القريبة تلقائياً.` : `تم تطوير الحظيرة: ${t.name} ✅`);
     }
     message(kind === 'gate' && lv === FLAG_UNLOCK_GATE_LEVEL ? `تم شراء ${t.name} ✅ — انفتحت خاصية العلم 🚩 من القائمة ☰` : `تم شراء ${t.name} ✅`);
   }
@@ -768,7 +779,7 @@ const actions: Record<string, () => void> = {
     $('#side').classList.add('hidden'); $('#seedBar').classList.add('hidden');
     document.querySelectorAll<HTMLButtonElement>('[data-move]').forEach(b => {   // الحظائر تظهر بالقائمة بس إذا مشتراة
       const k = b.dataset.move as EstateKind;
-      if (PEN_KINDS.includes(k)) b.style.display = 'none';   // الحظائر مرتبة تلقائياً بالصف، ما تنتقل يدوي
+      if (PEN_KINDS.includes(k)) b.style.display = state.estate[k] >= 1 ? '' : 'none';
     });
     $('#moveMenu').classList.toggle('hidden');
     message('اختر المبنى الذي تريد نقله.');

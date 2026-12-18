@@ -284,7 +284,7 @@ export class FarmSystems {
         x = clampL(x); z = clampL(z);
       }
     }
-    if (this.world.isBlocked(x, z, 0.8) || this.world.penReserved(x, z, 0.5)) return 'blocked';
+    if (this.world.isBlocked(x, z, 0.8)) return 'blocked';
     if (this.paved(x, z)) return 'paved';
     const tooClose = this.crops.some(c => {
       return Math.hypot(c.x - x, c.z - z) < spacing(c.type, type);
@@ -328,7 +328,7 @@ export class FarmSystems {
   }
   canPlaceCrop(c: Crop) {
     if (Math.abs(c.x) > LIMIT + 0.01 || Math.abs(c.z) > LIMIT + 0.01) return false;
-    if (this.world.isBlocked(c.x, c.z, 0.8) || this.world.penReserved(c.x, c.z, 0.5)) return false;
+    if (this.world.isBlocked(c.x, c.z, 0.8)) return false;
     if (this.paved(c.x, c.z)) return false;
     return !this.crops.some(o => o !== c && Math.hypot(o.x - c.x, o.z - c.z) < spacing(o.type, c.type));
   }
