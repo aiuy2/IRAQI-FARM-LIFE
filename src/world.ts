@@ -1931,22 +1931,34 @@ export function createWorld(scene: THREE.Scene) {
       paverCells = new Set(cells.map(([x, z]) => cellKey(x, z)));
       refreshGrass();
     },
-    /** تخطيط تكبير حظيرة مكانها: الحظائر القريبة اللي تتداخل تتزحزح لحدها. يرجع قائمة الحركات أو null إذا ما كفى المكان (محاصيل / مبنى / حدود المزرعة) */
-    planPenGrow(kind: PenKind, lv: number, cropsIn: (x0: number, x1: number, z0: number, z1: number) => boolean) {
+    /** تخطيط تكبير حظيرة مكانها: الحظائر القريبة اللي تتداخل تتزحزح لحدها، وإذا طلعت برّه حدود المزرعة تنزاح للداخل.
+     *  يرجع { moves } أو { fail } (سبب الفشل: crops محاصيل / building مبنى / crowded زحمة) */
+    planPenGrow(kind: PenKind, lv: number, cropsIn: (x0: number, x1: number, z0: number, z1: number) => boolean):
+      { moves: [PenKind, number, number][]; fail?: undefined } | { fail: 'crops' | 'building' | 'crowded'; moves?: undefined } {
       type E = { minX: number; maxX: number; minZ: number; maxZ: number };
-      const M = 0.6;
+      const M = 0.6, LIM = FIELD_LIMIT;
       const sc = 1 + PEN_SCALE_PER_LV * (lv - 1), hx = PEN_DIM[kind].w * sc / 2, hz = PEN_DIM[kind].d * sc / 2;
       const grown: E = penRot[kind] % 2 === 1 ? { minX: -hz, maxX: hz, minZ: -hx, maxZ: hx } : { minX: -hx, maxX: hx, minZ: -hz, maxZ: hz };
       const pos: Partial<Record<PenKind, [number, number]>> = {}, ext: Partial<Record<PenKind, E>> = {}, start: Partial<Record<PenKind, [number, number]>> = {};
       for (const k of PEN_KINDS) if (penLv[k] >= 1) { pos[k] = [anchors[k].x, anchors[k].z]; start[k] = [anchors[k].x, anchors[k].z]; ext[k] = k === kind ? grown : { ...EXT[k] }; }
       const R = (k: PenKind) => ({ x0: pos[k]![0] + ext[k]!.minX, x1: pos[k]![0] + ext[k]!.maxX, z0: pos[k]![1] + ext[k]!.minZ, z1: pos[k]![1] + ext[k]!.maxZ });
       const built = PEN_KINDS.filter(k => pos[k]);
-      for (let it = 0; it < 30; it++) {
+      const clampIn = () => {   // أي حظيرة طلعت برّه حدود المزرعة تنزاح للداخل
+        let ch = false;
+        for (const k of built) {
+          const e = ext[k]!;
+          const nx = Math.min(Math.max(pos[k]![0], -LIM - e.minX), LIM - e.maxX), nz = Math.min(Math.max(pos[k]![1], -LIM - e.minZ), LIM - e.maxZ);
+          if (Math.abs(nx - pos[k]![0]) > 1e-6 || Math.abs(nz - pos[k]![1]) > 1e-6) { pos[k]![0] = nx; pos[k]![1] = nz; ch = true; }
+        }
+        return ch;
+      };
+      let settled = false;
+      clampIn();
+      for (let it = 0; it < 60 && !settled; it++) {
         let changed = false;
         for (const a of built) for (const b of built) {
           if (a === b) continue;
           const mover = b === kind ? a : b, other = mover === a ? b : a;
-          if (mover === kind) continue;
           const ra = R(other), rb = R(mover);
           const ox = Math.min(ra.x1, rb.x1) - Math.max(ra.x0, rb.x0) + M, oz = Math.min(ra.z1, rb.z1) - Math.max(ra.z0, rb.z0) + M;
           if (ox <= 0 || oz <= 0) continue;
@@ -1954,22 +1966,22 @@ export function createWorld(scene: THREE.Scene) {
           else pos[mover]![1] += ((rb.z0 + rb.z1) / 2 >= (ra.z0 + ra.z1) / 2 ? 1 : -1) * oz;
           changed = true;
         }
-        if (!changed) break;
-        if (it === 29) return null;
+        if (clampIn()) changed = true;
+        settled = !changed;
       }
+      if (!settled) return { fail: 'crowded' };
       const moves: [PenKind, number, number][] = [];
       for (const k of built) {
-        const r = R(k), moved = k !== kind && (Math.abs(pos[k]![0] - start[k]![0]) > 1e-6 || Math.abs(pos[k]![1] - start[k]![1]) > 1e-6);
-        if (r.x0 < -FIELD_LIMIT || r.x1 > FIELD_LIMIT || r.z0 < -FIELD_LIMIT || r.z1 > FIELD_LIMIT) return null;
+        const r = R(k), moved = Math.abs(pos[k]![0] - start[k]![0]) > 1e-6 || Math.abs(pos[k]![1] - start[k]![1]) > 1e-6;
         for (const f of PLACE_KINDS) {
           if (isPen(f) || !placed(f) || (f === 'house' && houseLevel < 1)) continue;
           const a = anchors[f], o = EXT[f];
-          if (r.x0 < a.x + o.maxX + M && r.x1 > a.x + o.minX - M && r.z0 < a.z + o.maxZ + M && r.z1 > a.z + o.minZ - M) return null;
+          if (r.x0 < a.x + o.maxX + M && r.x1 > a.x + o.minX - M && r.z0 < a.z + o.maxZ + M && r.z1 > a.z + o.minZ - M) return { fail: 'building' };
         }
-        if ((moved || k === kind) && cropsIn(r.x0 - 0.8, r.x1 + 0.8, r.z0 - 0.8, r.z1 + 0.8)) return null;
+        if ((moved || k === kind) && cropsIn(r.x0 - 0.3, r.x1 + 0.3, r.z0 - 0.3, r.z1 + 0.3)) return { fail: 'crops' };
         if (moved) moves.push([k, pos[k]![0], pos[k]![1]]);
       }
-      return moves;
+      return { moves };
     },
     applyPenMoves(moves: [PenKind, number, number][]) { for (const [k, x, z] of moves) setPosition(k, x, z); },
     isBlocked(x: number, z: number, r: number) {

@@ -294,14 +294,17 @@ const estateShop = (kind: EstateKind) => ({
     if (gemCost > 0 ? state.gems < gemCost : state.money < t.cost)
       return message(gemCost > 0 ? `${t.name} سعره ${fmt(gemCost)} جوهرة 💎، وعندك ${fmt(state.gems)}.` : `${t.name} سعره ${fmt(t.cost)} د.ع، رصيدك ما يكفي.`);
     if (PEN_KINDS.includes(kind) && (mv || pm)) return message('أنت تنقل شيئاً الآن: ثبّته أو ألغِ أول.');
-    let growMoves: ReturnType<typeof world.planPenGrow> = [];
+    let growMoves: [string, number, number][] = [];
     if (PEN_KINDS.includes(kind) && lv >= 2) {   // تطوير حظيرة: تكبر مكانها، والحظائر القريبة تتزحزح لحدها تلقائياً
-      growMoves = world.planPenGrow(kind as 'coop' | 'goatpen' | 'cowpen', lv, (a, b2, c2, d) => farm.anyIn(a, b2, c2, d));
-      if (!growMoves) return message('ما كفى المكان لتكبير الحظيرة: في محاصيل أو مبنى قريب منها أو وصلت حدود المزرعة. انقل المحاصيل أو انقل الحظيرة (☰ نقل) وجرب.');
+      const plan = world.planPenGrow(kind as 'coop' | 'goatpen' | 'cowpen', lv, (a, b2, c2, d) => farm.anyIn(a, b2, c2, d));
+      if (plan.fail) return message(plan.fail === 'crops' ? 'ما كفى المكان لتكبير الحظيرة: في محاصيل (نخيل أو شتلات) قريبة منها. انقل المحاصيل أو انقل الحظيرة (☰ نقل) وجرب.'
+        : plan.fail === 'building' ? 'ما كفى المكان لتكبير الحظيرة: يتداخل مع مبنى قريب (بيت أو بئر). انقل الحظيرة (☰ نقل) وجرب.'
+        : 'ما كفى المكان لتكبير الحظيرة: الحظائر مضغوطة ببعض. انقل وحدة منهن (☰ نقل) وجرب.');
+      growMoves = plan.moves as [string, number, number][];
     }
     if (gemCost > 0) state.gems -= gemCost; else state.money -= t.cost;
     state.estate[kind] = lv; state.estateMax[kind] = lv; applyEstate(kind);
-    if (growMoves && growMoves.length) world.applyPenMoves(growMoves);
+    if (growMoves.length) world.applyPenMoves(growMoves as ['coop' | 'goatpen' | 'cowpen', number, number][]);
     save(false); updateHud();
     if (PEN_KINDS.includes(kind)) {
       const pk = kind as PlaceKind;
@@ -310,7 +313,7 @@ const estateShop = (kind: EstateKind) => ({
         beginMove(pk, t.cost, undefined, 0);
         return;
       }
-      return message(growMoves && growMoves.length ? `تم تطوير الحظيرة: ${t.name} ✅ — وتزحزحت الحظائر القريبة تلقائياً.` : `تم تطوير الحظيرة: ${t.name} ✅`);
+      return message(growMoves.length ? `تم تطوير الحظيرة: ${t.name} ✅ — وتزحزحت الحظائر القريبة تلقائياً.` : `تم تطوير الحظيرة: ${t.name} ✅`);
     }
     message(kind === 'gate' && lv === FLAG_UNLOCK_GATE_LEVEL ? `تم شراء ${t.name} ✅ — انفتحت خاصية العلم 🚩 من القائمة ☰` : `تم شراء ${t.name} ✅`);
   }
