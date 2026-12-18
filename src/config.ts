@@ -271,9 +271,26 @@ export const HOUSE_NAMES = ['أرض فارغة', 'بيت ريفي', 'بيت ري
 // المستوى 0 = الوضع الأصلي (مجاني)، وكل مستوى يشتريه اللاعب بالترتيب
 export type EstateKind = 'market' | 'gate' | 'wall' | 'tankfence' | 'coop' | 'goatpen' | 'cowpen';
 export const ESTATE_KINDS: EstateKind[] = ['market', 'gate', 'wall', 'tankfence', 'coop', 'goatpen', 'cowpen'];
-/** الحظائر: المستوى 0 = غير مبنية، 1 = مبنية (تنوضع وتنتقل بحرية) */
+/** الحظائر: المستوى 0 = غير مبنية، 1..7 = مبنية ومطوّرة (تنوضع وتنتقل بحرية) */
 export const PEN_KINDS: EstateKind[] = ['coop', 'goatpen', 'cowpen'];
 export interface EstateTier { name: string; cost: number; desc: string }
+/** الحظائر: 7 مستويات (1 = شراء + اختيار المكان). كل تطوير يكبّر السياج والسقيفة ويعيد ترتيب العلف والماي. الأسعار مؤقتة وتنعدل من PEN_COST_MULT */
+export const PEN_MAX_LEVEL = 7;
+export const PEN_COST_MULT = [1, 0.8, 1.2, 1.8, 2.7, 4, 6];   // × سعر المستوى الأول
+const PEN_LV_NAMES = ['أساسية', 'موسّعة', 'بمشرب ماي', 'بسقيفة عريضة', 'بسقف صفيح', 'بمخزن علف', 'ملكية كبرى'];
+const PEN_LV_DESC = [
+  'سياج وسقيفة صغيرة وعلف — بعد الشراء تختار مكانها وتقدر تنقلها من ☰ نقل',
+  'سياج أكبر 14% وسقيفة أوسع، وعلف إضافي',
+  'مشرب ماي على الجدار الجانبي ومعالف أكثر بصف مرتب',
+  'سقيفة أعرض بعمود وسط، وسياج خشب غامق أعلى',
+  'سقف صفيح معدني وأرضية مفروشة بالحصى',
+  'سقيفة ثانية لخزن العلف وتقسيم الحظيرة لمناطق',
+  'أكبر حجم: سياج أبيض وبوابة عريضة بفوانيس ولوحة، وترتيب كامل'
+];
+function penTiers(animal: string, base: number): EstateTier[] {
+  return [{ name: 'غير مبنية', cost: 0, desc: '' },
+    ...PEN_LV_NAMES.map((n, i) => ({ name: `حظيرة ${animal} ${n}`, cost: Math.round(base * PEN_COST_MULT[i] / 1000) * 1000, desc: PEN_LV_DESC[i] }))];
+}
 export const ESTATE: Record<EstateKind, { icon: string; name: string; bg: string; tiers: EstateTier[] }> = {
   market: { icon: '🏪', name: 'تطوير السوق', bg: '#b5651d', tiers: [
     { name: 'سوق عادي', cost: 0, desc: 'الخيمة المخططة الأصلية + عامل بيع واحد' },
@@ -300,18 +317,9 @@ export const ESTATE: Record<EstateKind, { icon: string; name: string; bg: string
     { name: 'بدون سياج', cost: 0, desc: 'الخزان مكشوف' },
     { name: 'سياج خشب حول الخزان', cost: 40000, desc: 'سياج خشبي قريب يلف الخزان كله' }
   ] },
-  coop: { icon: '🐔', name: 'حظيرة الدجاج', bg: '#b8862b', tiers: [
-    { name: 'غير مبنية', cost: 0, desc: '' },
-    { name: 'حظيرة دجاج', cost: 60000, desc: 'سياج وبيت خشب صغير — بعد الشراء تختار مكانها وتقدر تنقلها من ☰ نقل' }
-  ] },
-  goatpen: { icon: '🐐', name: 'حظيرة الماعز', bg: '#8a6d4a', tiers: [
-    { name: 'غير مبنية', cost: 0, desc: '' },
-    { name: 'حظيرة ماعز', cost: 120000, desc: 'سياج وسقيفة وعلف — بعد الشراء تختار مكانها وتقدر تنقلها من ☰ نقل' }
-  ] },
-  cowpen: { icon: '🐄', name: 'حظيرة البقر', bg: '#6f5a3e', tiers: [
-    { name: 'غير مبنية', cost: 0, desc: '' },
-    { name: 'حظيرة بقر', cost: 250000, desc: 'سياج كبير وسقيفة ومعلف — بعد الشراء تختار مكانها وتقدر تنقلها من ☰ نقل' }
-  ] },
+  coop: { icon: '🐔', name: 'حظيرة الدجاج', bg: '#b8862b', tiers: penTiers('دجاج', 60000) },
+  goatpen: { icon: '🐐', name: 'حظيرة الماعز', bg: '#8a6d4a', tiers: penTiers('ماعز', 120000) },
+  cowpen: { icon: '🐄', name: 'حظيرة البقر', bg: '#6f5a3e', tiers: penTiers('بقر', 250000) },
 };
 export const MARKET_BONUS = [0, 0.1, 0.2, 0.35, 0.5];   // زيادة سعر البيع حسب مستوى السوق
 

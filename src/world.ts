@@ -153,7 +153,7 @@ export function createWorld(scene: THREE.Scene) {
   let moving: PlaceKind | null = null;   // المبنى الذي يُنقل الآن (عوائقه معطّلة)
   const anchors: Record<PlaceKind, THREE.Vector3> = { house: HOUSE_POS, well: WELL_POS, market: MARKET_POS,
     coop: new THREE.Vector3(14, 0, -38), goatpen: new THREE.Vector3(27, 0, -38), cowpen: new THREE.Vector3(38, 0, -37) };
-  const penLv: Record<PenKind, number> = { coop: 0, goatpen: 0, cowpen: 0 };   // 0 = غير مبنية، 1 = مبنية
+  const penLv: Record<PenKind, number> = { coop: 0, goatpen: 0, cowpen: 0 };   // 0 = غير مبنية، 1..7 = مستوى الحظيرة
   const placed = (k: PlaceKind) => !isPen(k) || penLv[k] >= 1;
   // h = ارتفاع العائق (تستعمله الكاميرا حتى تعرف تمرّ من فوق الجدران القصيرة)
   // الإحداثيات نسبة لمرساة المبنى
@@ -1721,51 +1721,89 @@ export function createWorld(scene: THREE.Scene) {
 
   // ---------- الحظائر: دجاج · ماعز · بقر (تنشرى من المتجر، وتنوضع وتنتقل بحرية) ----------
   const penGroups = {} as Record<PenKind, THREE.Group>;
+  const PEN_MAX = 7;
   for (const k of PEN_KINDS) {
     const g = new THREE.Group(); g.position.copy(anchors[k]); g.visible = false; scene.add(g); penGroups[k] = g;
-    const { w, d } = PEN_DIM[k], hx = w / 2, hz = d / 2, gap = 2.4;
-    const on = () => penLv[k] >= 1;
-    const dirt = new THREE.Mesh(new THREE.PlaneGeometry(w, d), material(k === 'coop' ? 0xa08560 : k === 'goatpen' ? 0x9a7f5a : 0x8f7550));
-    dirt.rotation.x = -Math.PI / 2; dirt.position.y = 0.03; dirt.receiveShadow = true; g.add(dirt);
-    // السياج: ثلاث جهات كاملة + الواجهة (z+) بفتحة باب بالنص
-    fenceRun(g, -hx, -hz, hx, -hz); fenceRun(g, -hx, -hz, -hx, hz); fenceRun(g, hx, -hz, hx, hz);
-    fenceRun(g, -hx, hz, -gap / 2, hz); fenceRun(g, gap / 2, hz, hx, hz);
-    for (const sx of [-1, 1]) g.add(box(0.2, 1.6, 0.2, 0x4a3020, sx * gap / 2, 0.8, hz));   // عمودا الباب أعلى
-    g.add(box(gap + 0.2, 0.12, 0.12, 0x4a3020, 0, 1.6, hz));
-    const sw = (hx - gap / 2) / 2, sc = (hx + gap / 2) / 2;
-    block(k, 0, -hz, hx, 0.1, on, 1.2); block(k, -hx, 0, 0.1, hz, on, 1.2); block(k, hx, 0, 0.1, hz, on, 1.2);
-    block(k, -sc, hz, sw, 0.1, on, 1.2); block(k, sc, hz, sw, 0.1, on, 1.2);
-    const hay = (x: number, z: number, r = 0) => { const b = box(0.9, 0.5, 0.55, 0xd8bd6b, x, 0.28, z); b.rotation.y = r; g.add(b); };
-    if (k === 'coop') {
-      // بيت الدجاج: صندوق خشب بسقف جملون وباب صغير
-      const bx = -hx + 2.1, bz = -hz + 1.5;
-      g.add(box(2.6, 1.5, 1.8, 0xb38b5a, bx, 0.75, bz));
-      for (const sgn of [-1, 1]) { const r = box(1.7, 0.1, 2.1, 0x8a3b2a, bx + sgn * 0.68, 1.78, bz); r.rotation.z = -sgn * 0.5; g.add(r); }
-      g.add(box(0.5, 0.7, 0.05, 0x3b2616, bx, 0.45, bz + 0.92));
-      g.add(box(0.9, 0.08, 0.9, 0xb38b5a, bx, 0.04 + 0.04, bz + 1.5));   // درجة الدخول
-      g.add(box(0.7, 0.25, 0.25, 0x6f5a3e, hx - 1.6, 0.15, -hz + 1.2));   // معلف
-      hay(hx - 1.2, hz - 1.5, 0.4);
-      block(k, bx, bz, 1.4, 1.0, on, 2.0);
-    } else if (k === 'goatpen') {
-      // سقيفة مفتوحة بأربعة أعمدة + علف
-      const bx = -hx + 2.6, bz = -hz + 1.7;
-      for (const sx of [-1, 1]) for (const sz of [-1, 1]) g.add(box(0.16, 2.0, 0.16, 0x5b3d22, bx + sx * 2.0, 1.0, bz + sz * 1.2));
-      const rf = box(4.6, 0.12, 3.0, 0x8a6d4a, bx, 2.08, bz); rf.rotation.x = 0.1; g.add(rf);
-      hay(bx - 0.6, bz - 0.5); hay(bx - 0.6, bz - 0.5 + 0.0 - 0.01); g.children[g.children.length - 1].position.y = 0.78;
-      g.add(box(2.0, 0.3, 0.5, 0x6f5a3e, hx - 2.4, 0.2, -hz + 1.2));
-      block(k, bx, bz, 2.1, 1.3, on, 2.1);
-    } else {
-      // سقيفة بقر كبيرة + معلف طويل + علف
-      const bx = -hx + 3.2, bz = -hz + 1.9;
-      for (const sx of [-1, 1]) for (const sz of [-1, 1]) g.add(box(0.2, 2.5, 0.2, 0x5b3d22, bx + sx * 2.7, 1.25, bz + sz * 1.5));
-      const rf = box(6.0, 0.14, 3.7, 0x7a5a34, bx, 2.58, bz); rf.rotation.x = 0.1; g.add(rf);
-      g.add(box(3.2, 0.5, 0.7, 0x6f5a3e, bx, 0.3, bz + 0.4));       // المعلف
-      g.add(box(3.0, 0.1, 0.5, 0x2f7fa8, bx, 0.56, bz + 0.4));      // ماي المعلف
-      hay(hx - 1.4, -hz + 1.2); hay(hx - 1.4, -hz + 1.2); g.children[g.children.length - 1].position.y = 0.78;
-      block(k, bx, bz, 3.0, 1.8, on, 2.6);
-    }
   }
-  const setPen = (k: PenKind, lv: number) => { penLv[k] = lv >= 1 ? 1 : 0; penGroups[k].visible = penLv[k] >= 1; refreshGrass(); };
+  const PEN_SHED: Record<PenKind, { w: number; d: number }> = { coop: { w: 2.6, d: 1.8 }, goatpen: { w: 4.6, d: 3.0 }, cowpen: { w: 6.0, d: 3.7 } };
+  // يبني الحظيرة من جديد حسب المستوى (1..7): السياج والسقيفة والترتيب يكبرون مع كل تطوير
+  // الباب باتجاه اللاعب: المجموعة الداخلية مقلوبة 180° (الباب كان للخلف)
+  const buildPen = (k: PenKind, lv: number) => {
+    const g = penGroups[k];
+    for (const c of [...g.children]) { g.remove(c); c.traverse(o => (o as THREE.Mesh).geometry?.dispose()); }
+    for (let i = obstacles.length - 1; i >= 0; i--) if (obstacles[i].kind === k) obstacles.splice(i, 1);
+    if (lv < 1) return;
+    const inner = new THREE.Group(); inner.rotation.y = Math.PI; g.add(inner);
+    const on = () => penLv[k] >= 1;
+    const s = 1 + 0.14 * (lv - 1), base = PEN_DIM[k];
+    const w = base.w * s, d = base.d * s, hx = w / 2, hz = d / 2, gap = 2.4 + 0.3 * (lv - 1);
+    const fh = 1.1 + 0.04 * (lv - 1);
+    Object.assign(EXT[k], { minX: -hx, maxX: hx, minZ: -hz, maxZ: hz });
+    // الجهة المقلوبة: العوائق تنعكس مع المجموعة
+    const blk = (dx: number, dz: number, bw: number, bd: number, h: number) => block(k, -dx, -dz, bw, bd, on, h);
+    const postC = lv >= 6 ? 0xe9e2d0 : lv >= 4 ? 0x3e2a18 : 0x5b3d22, railC = lv >= 6 ? 0xf3eee0 : lv >= 4 ? 0x5a4126 : 0x7a5a34;
+    const floorC = lv >= 5 ? 0xb4a78c : k === 'coop' ? 0xa08560 : k === 'goatpen' ? 0x9a7f5a : 0x8f7550;
+    const dirt = new THREE.Mesh(new THREE.PlaneGeometry(w, d), material(floorC));
+    dirt.rotation.x = -Math.PI / 2; dirt.position.y = 0.03; dirt.receiveShadow = true; inner.add(dirt);
+    // السياج: ثلاث جهات كاملة + الواجهة (z+) بفتحة باب بالنص
+    fenceRun(inner, -hx, -hz, hx, -hz, fh, postC, railC); fenceRun(inner, -hx, -hz, -hx, hz, fh, postC, railC); fenceRun(inner, hx, -hz, hx, hz, fh, postC, railC);
+    fenceRun(inner, -hx, hz, -gap / 2, hz, fh, postC, railC); fenceRun(inner, gap / 2, hz, hx, hz, fh, postC, railC);
+    for (const sx of [-1, 1]) {
+      inner.add(box(0.2, 1.6, 0.2, lv >= 6 ? 0xd8d0bb : 0x4a3020, sx * gap / 2, 0.8, hz));   // عمودا الباب
+      if (lv >= 7) { inner.add(box(0.32, 0.32, 0.32, 0xffe9a0, sx * gap / 2, 1.8, hz)); inner.add(box(0.34, 0.06, 0.34, 0x2a2a2a, sx * gap / 2, 1.99, hz)); }
+    }
+    inner.add(box(gap + 0.2, 0.12, 0.12, lv >= 6 ? 0xd8d0bb : 0x4a3020, 0, 1.6, hz));
+    if (lv >= 7) inner.add(box(gap * 0.7, 0.4, 0.08, 0x6a4a28, 0, 1.95, hz));   // لوحة فوق الباب
+    const sw = (hx - gap / 2) / 2, sc = (hx + gap / 2) / 2;
+    blk(0, -hz, hx, 0.1, 1.2); blk(-hx, 0, 0.1, hz, 1.2); blk(hx, 0, 0.1, hz, 1.2);
+    blk(-sc, hz, sw, 0.1, 1.2); blk(sc, hz, sw, 0.1, 1.2);
+    const hay = (x: number, z: number, r = 0, y = 0.28) => { const b = box(0.9, 0.5, 0.55, 0xd8bd6b, x, y, z); b.rotation.y = r; inner.add(b); };
+    const trough = (x: number, z: number, len: number) => { inner.add(box(len, 0.3, 0.5, 0x6f5a3e, x, 0.2, z)); inner.add(box(len - 0.15, 0.06, 0.34, 0xc9a85a, x, 0.37, z)); };
+    // السقيفة تكبر مع المستوى
+    const sh = PEN_SHED[k], f = 1 + 0.12 * (lv - 1), shw = sh.w * f, shd = sh.d * f;
+    const bx = -hx + shw / 2 + 0.5, bz = -hz + shd / 2 + 0.4;
+    const roofC = lv >= 7 ? 0xa0452f : lv >= 5 ? 0x9aa3a8 : k === 'coop' ? 0x8a3b2a : 0x8a6d4a;
+    const shed = (cx: number, cz: number, ww: number, dd: number, hh: number, closed: boolean) => {
+      if (closed) {
+        inner.add(box(ww, hh, dd, 0xb38b5a, cx, hh / 2, cz));
+        for (const sgn of [-1, 1]) { const r = box(ww * 0.66, 0.1, dd + 0.3, roofC, cx + sgn * ww * 0.26, hh + 0.28, cz); r.rotation.z = -sgn * 0.5; inner.add(r); }
+        inner.add(box(0.5, 0.7, 0.05, 0x3b2616, cx, 0.45, cz + dd / 2 + 0.02));
+      } else {
+        const posts = ww > 5.4 ? [-1, 0, 1] : [-1, 1];
+        for (const sx of posts) for (const sz of [-1, 1]) inner.add(box(0.18, hh, 0.18, 0x5b3d22, cx + sx * (ww / 2 - 0.2), hh / 2, cz + sz * (dd / 2 - 0.2)));
+        const rf = box(ww, 0.13, dd, roofC, cx, hh + 0.06, cz); rf.rotation.x = 0.1; inner.add(rf);
+      }
+    };
+    const hh = (k === 'coop' ? 1.5 : k === 'goatpen' ? 2.0 : 2.5) + 0.05 * (lv - 1);
+    shed(bx, bz, shw, shd, hh, k === 'coop');
+    blk(bx, bz, shw / 2 + 0.1, shd / 2 + 0.1, hh + 0.4);
+    if (k !== 'coop') trough(bx, bz + shd / 2 - 0.7, Math.min(shw - 1, 3.2));   // معلف تحت السقيفة
+    hay(bx - shw / 2 + 0.7, bz - shd / 2 + 0.6, 0.2);
+    // مخزن علف ثاني بالزاوية الثانية (المستوى 6+)
+    if (lv >= 6) {
+      const sx2 = hx - 1.8 - 0.3, sz2 = -hz + 1.5;
+      shed(sx2, sz2, 3.2, 2.2, 1.9, false);
+      for (let i = 0; i < 4; i++) hay(sx2 - 0.9 + (i % 2) * 1.2, sz2 - 0.3 + Math.floor(i / 2) * 0.55, 0.1 * i, 0.28 + Math.floor(i / 2) * 0.5);
+      blk(sx2, sz2, 1.7, 1.2, 2.0);
+    }
+    // معالف مرتبة بصف على الجدار الخلفي (تزيد مع المستوى)
+    const free0 = bx + shw / 2 + 1.2, free1 = (lv >= 6 ? hx - 4.4 : hx - 1.0);
+    const nTr = Math.min(1 + Math.floor(lv / 2), Math.max(0, Math.floor((free1 - free0) / 2.2) + 1));
+    for (let i = 0; i < nTr; i++) trough(free0 + i * 2.2, -hz + 0.9, 1.6);
+    // مشرب ماي على الجدار الجانبي (المستوى 3+) ، وبالمستويات الأعلى مشربين
+    if (lv >= 3) for (let i = 0; i < (lv >= 6 ? 2 : 1); i++) {
+      const wz = -hz * 0.1 + i * 2.4;
+      inner.add(box(0.7, 0.32, 1.8, 0x6f5a3e, hx - 0.8, 0.2, wz)); inner.add(box(0.56, 0.06, 1.66, 0x2f7fa8, hx - 0.8, 0.37, wz));
+    }
+    // علف مرتب بصفوف قرب الجدار الجانبي (يزيد بعدد المستوى)
+    for (let i = 0; i < Math.min(lv + 1, 7); i++) hay(-hx + 0.9 + (i % 4) * 1.1, hz - 1.0 - Math.floor(i / 4) * 0.8, 0.05 * i);
+    // ممر مفروش من الباب للداخل (المستوى 5+)
+    if (lv >= 5) { const path = new THREE.Mesh(new THREE.PlaneGeometry(gap * 0.8, hz), material(0x8e8672)); path.rotation.x = -Math.PI / 2; path.position.set(0, 0.04, hz / 2); inner.add(path); }
+  };
+  const setPen = (k: PenKind, lv: number) => {
+    const n = Math.max(0, Math.min(PEN_MAX, Math.floor(lv) || 0));
+    penLv[k] = n; penGroups[k].visible = n >= 1; buildPen(k, n); refreshGrass();
+  };
 
   // ---------- نقل المباني ----------
   const groups: Record<PlaceKind, THREE.Group> = { house, well: wellG, market, coop: penGroups.coop, goatpen: penGroups.goatpen, cowpen: penGroups.cowpen };

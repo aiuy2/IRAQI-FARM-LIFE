@@ -291,11 +291,25 @@ const estateShop = (kind: EstateKind) => ({
     if (lv !== state.estateMax[kind] + 1) return message('اشترِ المستويات بالترتيب.');
     if (state.money < t.cost) return message(`${t.name} سعره ${fmt(t.cost)} د.ع، رصيدك ما يكفي.`);
     if (PEN_KINDS.includes(kind) && (mv || pm)) return message('أنت تنقل شيئاً الآن: ثبّته أو ألغِ أول.');
+    const prevLv = state.estate[kind], prevMax = state.estateMax[kind];
     state.money -= t.cost; state.estate[kind] = lv; state.estateMax[kind] = lv; applyEstate(kind); save(false); updateHud();
-    if (PEN_KINDS.includes(kind)) {   // الحظيرة تنوضع فوراً: اللاعب يختار مكانها (إلغاء = استرجاع الفلوس)
-      $('#store').classList.add('hidden'); $('#side').classList.add('hidden');
-      beginMove(kind as PlaceKind, t.cost);
-      return;
+    if (PEN_KINDS.includes(kind)) {
+      const pk = kind as PlaceKind;
+      if (lv === 1) {   // الحظيرة تنوضع فوراً: اللاعب يختار مكانها (إلغاء = استرجاع الفلوس)
+        $('#store').classList.add('hidden'); $('#side').classList.add('hidden');
+        beginMove(pk, t.cost);
+        return;
+      }
+      // تطوير: الحظيرة صارت أكبر، إذا تداخلت مع شي نخلي اللاعب يختار مكان جديد (إلغاء = ترجع للمستوى السابق)
+      const p = world.getPlaces()[pk], c = world.clampTarget(pk, p[0], p[1]);
+      world.setPosition(pk, c.x, c.z);
+      if (!world.canPlace(pk, c.x, c.z, (a, b2, c2, d) => farm.anyIn(a, b2, c2, d))) {
+        $('#store').classList.add('hidden'); $('#side').classList.add('hidden');
+        beginMove(pk, t.cost, { lv: prevLv, max: prevMax });
+        message('الحظيرة كبرت وتداخلت مع شي: اختر مكان مناسب لها وثبّتها. (الإلغاء يرجّع التطوير وفلوسك)');
+        return;
+      }
+      return message(`تم تطوير الحظيرة: ${t.name} ✅`);
     }
     message(kind === 'gate' && lv === FLAG_UNLOCK_GATE_LEVEL ? `تم شراء ${t.name} ✅ — انفتحت خاصية العلم 🚩 من القائمة ☰` : `تم شراء ${t.name} ✅`);
   }
@@ -833,7 +847,7 @@ $('#plantMenu').querySelectorAll<HTMLButtonElement>('[data-pm]').forEach(b => b.
 // ---------- نقل البيت / البئر / السوق ----------
 const MOVE_NAMES: Record<PlaceKind, string> = { house: 'البيت', well: 'البئر والخزان', market: 'السوق', coop: 'حظيرة الدجاج', goatpen: 'حظيرة الماعز', cowpen: 'حظيرة البقر' };
 const MOVE_DIST: Record<PlaceKind, number> = { house: 10, well: 7, market: 6, coop: 6, goatpen: 7, cowpen: 8 };
-let mv: { kind: PlaceKind; orig: [number, number]; x: number; z: number; ok: boolean; refund?: number } | null = null;
+let mv: { kind: PlaceKind; orig: [number, number]; x: number; z: number; ok: boolean; refund?: number; revert?: { lv: number; max: number } } | null = null;
 // ---------- نقل نبتة (نخلة أو أي شتلة) ----------
 let pm: { crop: Crop; ox: number; oz: number; ok: boolean } | null = null;
 function startPlantMove(target?: Crop) {
@@ -854,9 +868,9 @@ function updatePlantMove() {
   pm.ok = farm.moveCrop(pm.crop, player.position.x - Math.sin(cameraAngle) * D, player.position.z - Math.cos(cameraAngle) * D);
 }
 // refund: إذا كانت حظيرة جديدة لسا ما تثبتت، الإلغاء يرجّع الفلوس ويشيلها
-function beginMove(kind: PlaceKind, refund?: number) {
+function beginMove(kind: PlaceKind, refund?: number, revert?: { lv: number; max: number }) {
   const p = world.getPlaces()[kind];
-  mv = { kind, orig: [p[0], p[1]], x: NaN, z: NaN, ok: true, refund };
+  mv = { kind, orig: [p[0], p[1]], x: NaN, z: NaN, ok: true, refund, revert };
   world.startMove(kind);
   if (state.pumpOn && kind === 'well') { state.pumpOn = false; world.setPumpOn(false); }
   $('#moveMenu').classList.add('hidden'); $('#moveBar').classList.remove('hidden');
@@ -887,8 +901,8 @@ $('#moveCancel').addEventListener('click', () => {
   const fresh = mv, k = fresh.kind as EstateKind;
   endMove();
   if (fresh.refund) {   // حظيرة جديدة ما تثبتت: نشيلها ونرجّع الفلوس
-    state.money += fresh.refund; state.estate[k] = 0; state.estateMax[k] = 0; applyEstate(k); save(false); updateHud();
-    return message('تم إلغاء الشراء ورجعت لك فلوسك.');
+    state.money += fresh.refund; state.estate[k] = fresh.revert?.lv ?? 0; state.estateMax[k] = fresh.revert?.max ?? 0; applyEstate(k); save(false); updateHud();
+    return message(fresh.revert ? 'تم إلغاء التطوير ورجعت لك فلوسك.' : 'تم إلغاء الشراء ورجعت لك فلوسك.');
   }
   message('تم إلغاء النقل.');
 });
