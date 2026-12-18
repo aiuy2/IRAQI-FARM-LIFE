@@ -286,7 +286,17 @@ const estateShop = (kind: EstateKind) => ({
     if (PEN_KINDS.includes(kind) && lv === 0) return;
     if (lv <= state.estateMax[kind]) {   // مستوى مملوك: تبديل بدون دفع
       if (lv === state.estate[kind]) return;
-      state.estate[kind] = lv; applyEstate(kind); save(false); updateHud();
+      let swMoves: [string, number, number][] = [];
+      if (PEN_KINDS.includes(kind) && lv >= 2 && lv > state.estate[kind]) {   // تفعيل مستوى أكبر = تكبير: نفس التخطيط
+        if (mv || pm) return message('أنت تنقل شيئاً الآن: ثبّته أو ألغِ أول.');
+        const plan = world.planPenGrow(kind as 'coop' | 'goatpen' | 'cowpen', lv, (a, b2, c2, d) => farm.anyIn(a, b2, c2, d));
+        if (plan.fail) return message(plan.fail === 'crops' ? 'ما كفى المكان لتكبير الحظيرة: في محاصيل (نخيل أو شتلات) بكل الأماكن القريبة. انقل بعض المحاصيل وجرب.'
+          : 'ما كفى المكان لتكبير الحظيرة بالمزرعة. انقل بعض المحاصيل أو المباني وجرب.');
+        swMoves = plan.moves as [string, number, number][];
+      }
+      state.estate[kind] = lv; applyEstate(kind);
+      if (swMoves.length) world.applyPenMoves(swMoves as ['coop' | 'goatpen' | 'cowpen', number, number][]);
+      save(false); updateHud();
       return message(`تم تفعيل ${t.name} ✅`);
     }
     if (lv !== state.estateMax[kind] + 1) return message('اشترِ المستويات بالترتيب.');
@@ -297,9 +307,8 @@ const estateShop = (kind: EstateKind) => ({
     let growMoves: [string, number, number][] = [];
     if (PEN_KINDS.includes(kind) && lv >= 2) {   // تطوير حظيرة: تكبر مكانها، والحظائر القريبة تتزحزح لحدها تلقائياً
       const plan = world.planPenGrow(kind as 'coop' | 'goatpen' | 'cowpen', lv, (a, b2, c2, d) => farm.anyIn(a, b2, c2, d));
-      if (plan.fail) return message(plan.fail === 'crops' ? 'ما كفى المكان لتكبير الحظيرة: في محاصيل (نخيل أو شتلات) قريبة منها. انقل المحاصيل أو انقل الحظيرة (☰ نقل) وجرب.'
-        : plan.fail === 'building' ? 'ما كفى المكان لتكبير الحظيرة: يتداخل مع مبنى قريب (بيت أو بئر). انقل الحظيرة (☰ نقل) وجرب.'
-        : 'ما كفى المكان لتكبير الحظيرة: الحظائر مضغوطة ببعض. انقل وحدة منهن (☰ نقل) وجرب.');
+      if (plan.fail) return message(plan.fail === 'crops' ? 'ما كفى المكان لتكبير الحظيرة: المحاصيل (نخيل أو شتلات) سادّة كل الأماكن القريبة. انقل بعض المحاصيل وجرب.'
+        : 'ما كفى المكان لتكبير الحظيرة بالمزرعة. انقل بعض المحاصيل أو المباني وجرب.');
       growMoves = plan.moves as [string, number, number][];
     }
     if (gemCost > 0) state.gems -= gemCost; else state.money -= t.cost;

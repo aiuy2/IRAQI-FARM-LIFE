@@ -1931,66 +1931,90 @@ export function createWorld(scene: THREE.Scene) {
       paverCells = new Set(cells.map(([x, z]) => cellKey(x, z)));
       refreshGrass();
     },
-    /** تخطيط تكبير حظيرة مكانها: الحظائر القريبة اللي تتداخل تتزحزح لحدها، وإذا طلعت برّه حدود المزرعة تنزاح للداخل.
-     *  يرجع { moves } أو { fail } (سبب الفشل: crops محاصيل / building مبنى / crowded زحمة) */
+    /** تخطيط تكبير حظيرة مكانها (لكل الحظائر وكل المستويات).
+     *  الحظيرة تكبر مكانها إذا كو مجال. إذا الجهة انسدّت (حائط/حظيرة جارة/مبنى/محاصيل) تنزاح الحظيرة المتأثرة
+     *  لأقرب مكان فاضي: جنباً يميناً أو يساراً، أو للأمام باتجاه المزرعة، وتتجنب المحاصيل والمباني والممر.
+     *  يرجع { moves } أو { fail } (crops محاصيل / building مبنى / crowded زحمة) */
     planPenGrow(kind: PenKind, lv: number, cropsIn: (x0: number, x1: number, z0: number, z1: number) => boolean):
       { moves: [PenKind, number, number][]; fail?: undefined } | { fail: 'crops' | 'building' | 'crowded'; moves?: undefined } {
       type E = { minX: number; maxX: number; minZ: number; maxZ: number };
-      const M = 0.6, LIM = FIELD_LIMIT;
+      type Rc = { x0: number; x1: number; z0: number; z1: number };
+      const M_PEN = 0.6, M_FIX = 0.3, M_STAY = 0.15, LIM = FIELD_LIMIT;
       const sc = 1 + PEN_SCALE_PER_LV * (lv - 1), hx = PEN_DIM[kind].w * sc / 2, hz = PEN_DIM[kind].d * sc / 2;
       const grown: E = penRot[kind] % 2 === 1 ? { minX: -hz, maxX: hz, minZ: -hx, maxZ: hx } : { minX: -hx, maxX: hx, minZ: -hz, maxZ: hz };
-      const pos: Partial<Record<PenKind, [number, number]>> = {}, ext: Partial<Record<PenKind, E>> = {}, start: Partial<Record<PenKind, [number, number]>> = {};
-      for (const k of PEN_KINDS) if (penLv[k] >= 1) { pos[k] = [anchors[k].x, anchors[k].z]; start[k] = [anchors[k].x, anchors[k].z]; ext[k] = k === kind ? grown : { ...EXT[k] }; }
-      const R = (k: PenKind) => ({ x0: pos[k]![0] + ext[k]!.minX, x1: pos[k]![0] + ext[k]!.maxX, z0: pos[k]![1] + ext[k]!.minZ, z1: pos[k]![1] + ext[k]!.maxZ });
-      const built = PEN_KINDS.filter(k => pos[k]);
-      const clampIn = () => {   // أي حظيرة طلعت برّه حدود المزرعة تنزاح للداخل
-        let ch = false;
-        for (const k of built) {
-          const e = ext[k]!;
-          const nx = Math.min(Math.max(pos[k]![0], -LIM - e.minX), LIM - e.maxX), nz = Math.min(Math.max(pos[k]![1], -LIM - e.minZ), LIM - e.maxZ);
-          if (Math.abs(nx - pos[k]![0]) > 1e-6 || Math.abs(nz - pos[k]![1]) > 1e-6) { pos[k]![0] = nx; pos[k]![1] = nz; ch = true; }
-        }
-        return ch;
-      };
-      // المباني الثابتة (بيت / بئر وخزان / سوق): ما تتحرك، والحظيرة تنزاح عنها
-      const fixed: { x0: number; x1: number; z0: number; z1: number }[] = [];
+      const built = PEN_KINDS.filter(k => penLv[k] >= 1 || k === kind);
+      const ext = {} as Record<PenKind, E>, start = {} as Record<PenKind, [number, number]>;
+      for (const k of built) { start[k] = [anchors[k].x, anchors[k].z]; ext[k] = k === kind ? grown : { ...EXT[k] }; }
+      const rc = (k: PenKind, x: number, z: number): Rc => ({ x0: x + ext[k].minX, x1: x + ext[k].maxX, z0: z + ext[k].minZ, z1: z + ext[k].maxZ });
+      const ov = (a: Rc, b: Rc, m: number) => a.x0 < b.x1 + m && a.x1 > b.x0 - m && a.z0 < b.z1 + m && a.z1 > b.z0 - m;
+      const inField = (r: Rc) => r.x0 >= -LIM - 1e-6 && r.x1 <= LIM + 1e-6 && r.z0 >= -LIM - 1e-6 && r.z1 <= LIM + 1e-6;
+      // المباني الثابتة (بيت / بئر وخزان / سوق) + الممر الترابي الرئيسي: ما تتحرك، والحظيرة تنزاح عنها
+      const fixed: Rc[] = [{ x0: -2.8, x1: 2.8, z0: -LIM, z1: LIM }];
       for (const f of PLACE_KINDS) {
         if (isPen(f) || !placed(f) || (f === 'house' && houseLevel < 1)) continue;
         const a = anchors[f], o = EXT[f];
         fixed.push({ x0: a.x + o.minX, x1: a.x + o.maxX, z0: a.z + o.minZ, z1: a.z + o.maxZ });
       }
-      let settled = false;
-      clampIn();
-      for (let it = 0; it < 60 && !settled; it++) {
-        let changed = false;
-        for (const a of built) for (const b of built) {
-          if (a === b) continue;
-          const mover = b === kind ? a : b, other = mover === a ? b : a;
-          const ra = R(other), rb = R(mover);
-          const ox = Math.min(ra.x1, rb.x1) - Math.max(ra.x0, rb.x0) + M, oz = Math.min(ra.z1, rb.z1) - Math.max(ra.z0, rb.z0) + M;
-          if (ox <= 0 || oz <= 0) continue;
-          if (ox <= oz) pos[mover]![0] += ((rb.x0 + rb.x1) / 2 >= (ra.x0 + ra.x1) / 2 ? 1 : -1) * ox;
-          else pos[mover]![1] += ((rb.z0 + rb.z1) / 2 >= (ra.z0 + ra.z1) / 2 ? 1 : -1) * oz;
-          changed = true;
+      // إزاحات مرتبة حسب الكلفة: الجنب (يمين/يسار) أرخص، وبعدها للأمام باتجاه المزرعة، والرجوع للخلف الأغلى
+      const R = 90, offs: [number, number, number][] = [];
+      for (let dx = -R; dx <= R; dx++) for (let dz = -R; dz <= R; dz++) offs.push([dx, dz, 0]);
+      const sortFor = (k: PenKind) => {
+        const fwd = start[k][1] > 0 ? -1 : 1;   // اتجاه المزرعة (الوسط)
+        for (const o of offs) { const f = o[1] * fwd; o[2] = Math.abs(o[0]) + (f >= 0 ? 1.4 * f : 3 * -f); }
+        return [...offs].sort((a, b) => a[2] - b[2]);
+      };
+      const sorted = {} as Record<PenKind, [number, number, number][]>;
+      for (const k of built) sorted[k] = sortFor(k);
+      const trySolve = (useCrops: boolean): Record<PenKind, [number, number]> | null => {
+        // مكان صالح للحظيرة k: داخل المزرعة، بعيد عن المباني، بعيد عن باقي الحظائر، وخالي من المحاصيل
+        const okAt = (k: PenKind, x: number, z: number, pos: Record<PenKind, [number, number]>, checkPens: boolean) => {
+          const r = rc(k, x, z);
+          if (!inField(r)) return false;
+          for (const f of fixed) if (ov(r, f, M_FIX)) return false;
+          if (checkPens) for (const q of built) if (q !== k && ov(r, rc(q, pos[q][0], pos[q][1]), M_PEN)) return false;
+          if (useCrops && cropsIn(r.x0 - 0.3, r.x1 + 0.3, r.z0 - 0.3, r.z1 + 0.3)) return false;
+          return true;
+        };
+        const find = (k: PenKind, pos: Record<PenKind, [number, number]>, checkPens: boolean, max: number) => {
+          const out: [number, number][] = [];
+          for (const [dx, dz] of sorted[k]) {
+            const x = start[k][0] + dx, z = start[k][1] + dz;
+            if (okAt(k, x, z, pos, checkPens)) { out.push([x, z]); if (out.length >= max) break; }
+          }
+          return out;
+        };
+        const stays = (k: PenKind, pos: Record<PenKind, [number, number]>) => {
+          const r = rc(k, pos[k][0], pos[k][1]);
+          if (!inField(r)) return false;
+          for (const f of fixed) if (ov(r, f, 0)) return false;
+          for (const q of built) if (q !== k && ov(r, rc(q, pos[q][0], pos[q][1]), M_STAY)) return false;
+          return true;
+        };
+        const others = built.filter(k => k !== kind);
+        const orders: PenKind[][] = others.length < 2 ? [others]
+          : others.length === 2 ? [others, [others[1], others[0]]]
+          : [[others[0], others[1]], [others[1], others[0]]];
+        // الحظيرة اللي تكبر: تظل مكانها إذا ممكن، وإلا أقرب مكان صالح (مع أول كم خيار)
+        const gCands = find(kind, null as never, false, 8);
+        for (const g of gCands) for (const order of orders) {
+          const pos = {} as Record<PenKind, [number, number]>;
+          for (const k of built) pos[k] = [...start[k]] as [number, number];
+          pos[kind] = g;
+          let ok = true;
+          for (const p of order) {
+            if (stays(p, pos)) continue;
+            const c = find(p, pos, true, 1)[0];
+            if (!c) { ok = false; break; }
+            pos[p] = c;
+          }
+          if (ok) return pos;
         }
-        for (const p of built) for (const f of fixed) {
-          const r = R(p);
-          const ox = Math.min(r.x1, f.x1) - Math.max(r.x0, f.x0) + M, oz = Math.min(r.z1, f.z1) - Math.max(r.z0, f.z0) + M;
-          if (ox <= 0 || oz <= 0) continue;
-          if (ox <= oz) pos[p]![0] += ((r.x0 + r.x1) / 2 >= (f.x0 + f.x1) / 2 ? 1 : -1) * ox;
-          else pos[p]![1] += ((r.z0 + r.z1) / 2 >= (f.z0 + f.z1) / 2 ? 1 : -1) * oz;
-          changed = true;
-        }
-        if (clampIn()) changed = true;
-        settled = !changed;
-      }
-      if (!settled) return { fail: 'crowded' };
+        return null;
+      };
+      const sol = trySolve(true);
+      if (!sol) return { fail: trySolve(false) ? 'crops' : 'crowded' };
       const moves: [PenKind, number, number][] = [];
-      for (const k of built) {
-        const r = R(k), moved = Math.abs(pos[k]![0] - start[k]![0]) > 1e-6 || Math.abs(pos[k]![1] - start[k]![1]) > 1e-6;
-        if ((moved || k === kind) && cropsIn(r.x0 - 0.3, r.x1 + 0.3, r.z0 - 0.3, r.z1 + 0.3)) return { fail: 'crops' };
-        if (moved) moves.push([k, pos[k]![0], pos[k]![1]]);
-      }
+      for (const k of built) if (Math.abs(sol[k][0] - start[k][0]) > 1e-6 || Math.abs(sol[k][1] - start[k][1]) > 1e-6) moves.push([k, sol[k][0], sol[k][1]]);
       return { moves };
     },
     applyPenMoves(moves: [PenKind, number, number][]) { for (const [k, x, z] of moves) setPosition(k, x, z); },
