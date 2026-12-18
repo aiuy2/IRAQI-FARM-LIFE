@@ -1952,6 +1952,13 @@ export function createWorld(scene: THREE.Scene) {
         }
         return ch;
       };
+      // المباني الثابتة (بيت / بئر وخزان / سوق): ما تتحرك، والحظيرة تنزاح عنها
+      const fixed: { x0: number; x1: number; z0: number; z1: number }[] = [];
+      for (const f of PLACE_KINDS) {
+        if (isPen(f) || !placed(f) || (f === 'house' && houseLevel < 1)) continue;
+        const a = anchors[f], o = EXT[f];
+        fixed.push({ x0: a.x + o.minX, x1: a.x + o.maxX, z0: a.z + o.minZ, z1: a.z + o.maxZ });
+      }
       let settled = false;
       clampIn();
       for (let it = 0; it < 60 && !settled; it++) {
@@ -1966,6 +1973,14 @@ export function createWorld(scene: THREE.Scene) {
           else pos[mover]![1] += ((rb.z0 + rb.z1) / 2 >= (ra.z0 + ra.z1) / 2 ? 1 : -1) * oz;
           changed = true;
         }
+        for (const p of built) for (const f of fixed) {
+          const r = R(p);
+          const ox = Math.min(r.x1, f.x1) - Math.max(r.x0, f.x0) + M, oz = Math.min(r.z1, f.z1) - Math.max(r.z0, f.z0) + M;
+          if (ox <= 0 || oz <= 0) continue;
+          if (ox <= oz) pos[p]![0] += ((r.x0 + r.x1) / 2 >= (f.x0 + f.x1) / 2 ? 1 : -1) * ox;
+          else pos[p]![1] += ((r.z0 + r.z1) / 2 >= (f.z0 + f.z1) / 2 ? 1 : -1) * oz;
+          changed = true;
+        }
         if (clampIn()) changed = true;
         settled = !changed;
       }
@@ -1973,11 +1988,6 @@ export function createWorld(scene: THREE.Scene) {
       const moves: [PenKind, number, number][] = [];
       for (const k of built) {
         const r = R(k), moved = Math.abs(pos[k]![0] - start[k]![0]) > 1e-6 || Math.abs(pos[k]![1] - start[k]![1]) > 1e-6;
-        for (const f of PLACE_KINDS) {
-          if (isPen(f) || !placed(f) || (f === 'house' && houseLevel < 1)) continue;
-          const a = anchors[f], o = EXT[f];
-          if (r.x0 < a.x + o.maxX + M && r.x1 > a.x + o.minX - M && r.z0 < a.z + o.maxZ + M && r.z1 > a.z + o.minZ - M) return { fail: 'building' };
-        }
         if ((moved || k === kind) && cropsIn(r.x0 - 0.3, r.x1 + 0.3, r.z0 - 0.3, r.z1 + 0.3)) return { fail: 'crops' };
         if (moved) moves.push([k, pos[k]![0], pos[k]![1]]);
       }
