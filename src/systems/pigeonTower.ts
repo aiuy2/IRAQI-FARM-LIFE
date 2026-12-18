@@ -1,4 +1,4 @@
-// برج الحمام: 8 مستويات = 8 طوابق (كل طابق له محطاط للحمام)، وفوقه المطيار (سطح الإقلاع والهبوط) والحمام يطير ويحط عليه
+// بيت الحمام: بيت بسطح مستوي (مطيار) والحمام يطير ويحط عليه — 8 مستويات تطوير
 import * as THREE from 'three';
 
 // ---------- أدوات صغيرة ----------
@@ -80,14 +80,14 @@ const rand = (a: number, b: number) => a + Math.random() * (b - a);
 const smooth = (u: number) => u * u * (3 - 2 * u);
 
 export class PigeonTower {
-  /** يتحرك مع مكان البرج: المرساة تتحدد من world */
+  /** يتحرك مع مكان البيت: المرساة تتحدد من world */
   private body = new THREE.Group();
   private birdsG = new THREE.Group();
   private birds: Bird[] = [];
   private flags: THREE.Object3D[] = [];
   private clock = 0;
   level = 0;
-  /** ارتفاع البرج الحالي مع المطيار (للتصادم والكاميرا) */
+  /** ارتفاع البيت الحالي مع الكشك (للتصادم والكاميرا) */
   height = 0;
   /** نصف قطر القاعدة (للتصادم) */
   radius = 0;
@@ -105,160 +105,161 @@ export class PigeonTower {
   }
 
   // ---------- البناء ----------
-  /** كل مستوى = طابق جديد فوق اللي قبله. الطابق الأرضي أعلى شوي (فيه الباب)، وكل طابق أضيق بشوي،
-   *  ويطلع من كل طابق رف عريض (محطاط) يلف البرج كله والحمام يحط عليه. وفوق آخر طابق المطيار. */
+  /** بيت حمام عراقي: بيت بسطح مستوي (السطح مطيار الحمام) وسلم من برّا يوصل للسطح.
+   *  1 = بيت طين بطابق وكشك خشب، 2 = صبغ وسلم، 3 = طابق ثاني وكشك مقفول، 4 = أبيض بحزام فيروزي،
+   *  5 = فوانيس، 6 = قبة وأعلام ونافورة، 7 = حزام ذهبي، 8 = ملكي بقبة ذهبية وحمامة ذهبية. */
   private build(lv: number): Slot[] {
     const u = this.body, slots: Slot[] = [];
-    const R0 = 1.75, FH0 = 1.2, FH = .7, SHR = .09, LED = .34;   // نصف قطر الأرضي · ارتفاع الأرضي · ارتفاع الطابق · التضييق · عرض الرف
-    const top = lv - 1;
-    const rF = (i: number) => R0 - SHR * i;
-    const yF = (i: number) => i === 0 ? 0 : FH0 + (i - 1) * FH;
-    const hF = (i: number) => i === 0 ? FH0 : FH;
-    const H = yF(top) + hF(top), rTop = rF(top);
-    const WALLS = [0xb89a6e, 0xe6d9bb, 0xc2764a, 0xf3eee2];
-    const wallOf = (i: number) => i === 0 ? WALLS[0] : WALLS[1 + (i - 1) % 3];
-    const trimOf = (i: number) => i >= 7 ? GOLD : i >= 3 ? TURQ : (i === 0 ? 0x8b765e : 0x9c8157);   // طوابق الجواهر (4 وفوق) بزخرفة فيروزي/ذهب
+    const S = 1.9, PH = .55, TH = .14;                       // نصف عرض البيت · ارتفاع وسمك سياج السطح
+    const floors = lv >= 3 ? 2 : 1;
+    const H = floors === 2 ? 3.5 : 1.9, fl = H + .2;          // ارتفاع الجدران · مستوى أرضية السطح
+    const wall = lv === 1 ? 0xb89a6e : lv >= 4 ? 0xf3eee2 : 0xe6d9bb;
+    const trim = lv >= 7 ? GOLD : lv >= 4 ? TURQ : 0x9c8157;
     const deckC = lv >= 8 ? 0x6b4a2b : lv >= 4 ? 0x7a5a34 : 0x8a6a3a;
     const roof = lv >= 4 ? 0xa0452f : lv >= 3 ? 0x8a3b2a : WOOD;
-    this.radius = R0 + LED + .05;
+    const px = S + .08;
+    this.radius = S + .9; this.deckY = fl; this.deckR = S + .4;
+    const slot = (x: number, y: number, z: number, yaw: number) => slots.push({ p: new THREE.Vector3(x, y, z), yaw });
 
-    // أرضية + قاعدة حجر
-    const gr = R0 + 1.0;
-    cyl(u, gr, gr + .05, .04, lv >= 4 ? STONE : 0xa89270, 0, .02, 0, 40);
-    if (lv >= 6) ring(u, gr, .07, lv >= 8 ? GOLD : 0xb9b09a, .06);
-    if (lv >= 2) cyl(u, R0 + .1, R0 + .13, .2, lv >= 5 ? 0xbdb59f : 0x8b765e, 0, .1, 0, 28);
+    // أرضية الحوش
+    if (lv >= 8) box(u, 6.3, .03, 6.3, GOLD, 0, .01, 0);
+    box(u, 6.1, .04, 6.1, lv >= 4 ? STONE : 0xa89270, 0, .02, 0);
 
-    // الطوابق
-    const holes: THREE.Matrix4[] = [], perches: THREE.Matrix4[] = [], frames: THREE.Matrix4[] = [], tiles: THREE.Matrix4[] = [], tiles2: THREE.Matrix4[] = [];
-    for (let i = 0; i < lv; i++) {
-      const r = rF(i), y0 = yF(i), h = hF(i), yt = y0 + h, wall = wallOf(i), trim = trimOf(i);
-      cyl(u, r, r + .02, h, wall, 0, y0 + h / 2, 0, 28);
-      if (i >= 3) cyl(u, r + .03, r + .03, .14, trim, 0, yt - .1, 0, 28);   // حزام فيروزي/ذهبي
-      if (i >= 5) {   // فسيفساء صغيرة فوق الحزام
-        const n = Math.round(Math.PI * 2 * r / .3), yy = yt - .1, rr = r + .06;
-        for (let k = 0; k < n; k++) { const a = k / n * Math.PI * 2; (k % 2 ? tiles : tiles2).push(M4(Math.sin(a) * rr, yy, Math.cos(a) * rr, a)); }
-      }
-      // فتحات الأعشاش + رف خشب تحت كل فتحة
-      const hy = i === 0 ? .86 : y0 + .37, n = Math.max(6, Math.round(Math.PI * 2 * r / .8)), off = (i % 2) * .5;
-      for (let k = 0; k < n; k++) {
-        const a = (k + off) / n * Math.PI * 2, front = Math.abs(Math.atan2(Math.sin(a), Math.cos(a)));
-        if (i === 0 && front < .7) continue;   // ما نحط فتحات قدام الباب
-        holes.push(M4(Math.sin(a) * (r + .02), hy, Math.cos(a) * (r + .02), a));
-        perches.push(M4(Math.sin(a) * (r + .1), hy - .17, Math.cos(a) * (r + .1), a));
-        if (i >= 2) frames.push(M4(Math.sin(a) * r, hy + .01, Math.cos(a) * r, a));
-        if (k % 3 === 0 && i < top) slots.push({ p: new THREE.Vector3(Math.sin(a) * (r + .1), hy - .145, Math.cos(a) * (r + .1)), yaw: a + rand(-.4, .4) });
-      }
-      // المحطاط: الرف العريض اللي يلف الطابق من فوق (آخر طابق عليه المطيار بدل الرف)
-      if (i < top) {
-        const lr = r + LED;
-        cyl(u, lr, lr, .08, i >= 3 ? 0xdcd2b8 : 0xa08560, 0, yt - .04, 0, 32);
-        cyl(u, lr - .08, lr - .08, .1, i >= 3 ? trim : DWOOD, 0, yt - .13, 0, 32);
-        if (i >= 1) ring(u, lr, .025, i >= 3 ? trim : WOOD, yt + .01, .6);
-        const m = 12, sr = r + .2;
-        for (let k = 0; k < m; k++) {
-          const a = (k + .5 + (i % 2) * .5) / m * Math.PI * 2;
-          slots.push({ p: new THREE.Vector3(Math.sin(a) * sr, yt, Math.cos(a) * sr), yaw: a + rand(-.7, .7) });
-        }
+    // البيت
+    if (lv >= 2) box(u, 2 * S + .1, .25, 2 * S + .1, 0x8b765e, 0, .125, 0);
+    box(u, 2 * S, H, 2 * S, wall, 0, H / 2, 0);
+    if (floors === 2) box(u, 2 * S + .12, .1, 2 * S + .12, trim, 0, 1.9, 0);
+    if (lv >= 4) box(u, 2 * S + .36, .07, 2 * S + .36, trim, 0, H - .035, 0);
+    box(u, 2 * S + .3, .2, 2 * S + .3, deckC, 0, H + .1, 0);   // سقف البيت = أرضية السطح
+
+    // سياج السطح (جدار قصير) — الجهة الشرقية مفتوحة عند نهاية السلم
+    const piece = (w: number, d: number, x: number, z: number) => {
+      box(u, w, PH, d, wall, x, fl + PH / 2, z);
+      if (lv >= 4) box(u, w + .03, .05, d + .06, trim, x, fl + PH + .025, z);
+    };
+    piece(2 * S + .3, TH, 0, px); piece(2 * S + .3, TH, 0, -px); piece(TH, 2 * S + .3, -px, 0);
+    piece(TH, 2 * S - .95, px, .625);
+    const pTop = fl + PH + (lv >= 4 ? .05 : 0);
+    for (let k = 0; k < 5; k++) { const x = -1.5 + k * .75; slot(x, pTop, px, rand(-1, 1)); slot(x, pTop, -px, Math.PI + rand(-1, 1)); }
+    for (let k = 0; k < 5; k++) slot(-px, pTop, -1.5 + k * .75, -Math.PI / 2 + rand(-1, 1));
+    for (const z of [-.2, .5, 1.2]) slot(px, pTop, z, Math.PI / 2 + rand(-1, 1));
+
+    // وجهات البيت (الباب جهة +z): الأمام والخلف والغرب
+    const faces = [{ a: 0, nx: 0, nz: 1 }, { a: Math.PI, nx: 0, nz: -1 }, { a: -Math.PI / 2, nx: -1, nz: 0 }];
+    const at = (f: typeof faces[number], off: number, t: number, y: number) =>
+      new THREE.Vector3(f.nx * (S + off) + Math.cos(f.a) * t, y, f.nz * (S + off) - Math.sin(f.a) * t);
+
+    // شبابيك
+    const win = (f: typeof faces[number], t: number, y: number) => {
+      const fr = box(u, .62, .62, .07, lv >= 4 ? trim : WOOD, 0, 0, 0), p1 = at(f, .02, t, y); fr.position.copy(p1); fr.rotation.y = f.a;
+      const gl = box(u, .46, .46, .07, 0x2b3a46, 0, 0, 0, lv >= 5 ? 0x14202b : 0), p2 = at(f, .04, t, y); gl.position.copy(p2); gl.rotation.y = f.a;
+      const sl = box(u, .72, .06, .16, lv >= 4 ? MARBLE : 0x8b765e, 0, 0, 0), p3 = at(f, .08, t, y - .34); sl.position.copy(p3); sl.rotation.y = f.a;
+    };
+    if (lv >= 2) {
+      for (const t of [-1.15, 1.15]) win(faces[0], t, 1.0);
+      for (const t of [-.7, .7]) { win(faces[2], t, 1.0); win(faces[1], t, 1.0); }
+      if (floors === 2) {
+        for (const t of [-1.1, 0, 1.1]) win(faces[0], t, 2.6);
+        for (const t of [-.7, .7]) { win(faces[2], t, 2.6); win(faces[1], t, 2.6); }
       }
     }
+
+    // فتحات أعشاش الحمام تحت السطح + رف خشب تحت كل فتحة
+    const holes: THREE.Matrix4[] = [], perches: THREE.Matrix4[] = [], frames: THREE.Matrix4[] = [];
+    const hy = H - .4, ts = lv >= 2 ? [-1.4, -.7, 0, .7, 1.4] : [-.7, 0, .7];
+    for (const f of faces) ts.forEach((t, k) => {
+      const h = at(f, .02, t, hy), pr = at(f, .1, t, hy - .17), fm = at(f, 0, t, hy + .01);
+      holes.push(M4(h.x, h.y, h.z, f.a)); perches.push(M4(pr.x, pr.y, pr.z, f.a));
+      if (lv >= 2) frames.push(M4(fm.x, fm.y, fm.z, f.a));
+      if (k % 2 === 0) slot(pr.x, hy - .145, pr.z, f.a + rand(-.4, .4));
+    });
     instanced(u, new THREE.BoxGeometry(.2, .26, .1), lv >= 6 ? 0x1d1410 : DARK, holes);
     instanced(u, new THREE.BoxGeometry(.3, .05, .2), lv >= 4 ? 0xdcd2b8 : WOOD, perches);
     instanced(u, new THREE.BoxGeometry(.31, .37, .06), lv >= 8 ? GOLD : TURQ, frames);
-    instanced(u, new THREE.BoxGeometry(.14, .12, .04), 0xf3eee2, tiles);
-    instanced(u, new THREE.BoxGeometry(.14, .12, .04), GOLD, tiles2);
 
-    // الباب (جهة +z)
-    const dz = R0 + .02;
-    box(u, .84, 1.0, .14, lv >= 8 ? GOLD : DWOOD, 0, .5, dz);
+    // الباب
+    const dz = S + .03;
+    box(u, .84, 1.25, .12, lv >= 8 ? GOLD : DWOOD, 0, .625, dz);
     if (lv >= 3) {
-      box(u, .2, .08, .06, GOLD, .22, .5, dz + .09);   // مقبض
-      box(u, 1.1, .12, .2, trimOf(0), 0, 1.06, dz); box(u, .12, 1.1, .18, trimOf(0), -.52, .55, dz); box(u, .12, 1.1, .18, trimOf(0), .52, .55, dz);
+      box(u, .2, .08, .06, GOLD, .22, .62, dz + .08);
+      box(u, 1.1, .1, .16, trim, 0, 1.3, dz); box(u, .1, 1.3, .16, trim, -.52, .65, dz); box(u, .1, 1.3, .16, trim, .52, .65, dz);
     }
-    if (lv >= 2) box(u, 1.5, .12, .6, lv >= 5 ? 0xbdb59f : 0x8b765e, 0, .06, dz + .4);
-    if (lv >= 8) {   // سجادة ملكية
-      box(u, .8, .03, 1.2, 0xa01822, 0, .06, dz + 1.15);
-      box(u, .88, .015, 1.26, GOLD, 0, .05, dz + 1.15);
-    }
-    // معلف + حوض ماي + نافورة
-    if (lv >= 2) {
-      box(u, .9, .18, .32, WOOD, 2.35, .09, .97); box(u, .8, .03, .24, 0xe0c36a, 2.35, .19, .97);
-      cyl(u, .34, .3, .1, 0x8a9096, -2.35, .06, .97); cyl(u, .3, .3, .02, 0x3fb4e6, -2.35, .115, .97);
-    }
-    if (lv >= 6) {
-      const fx = 1.05, fz = -2.54;
-      cyl(u, .5, .56, .3, 0xd8d3c4, fx, .15, fz, 20); cyl(u, .42, .42, .04, 0x3fb4e6, fx, .31, fz, 20);
-      cyl(u, .07, .1, .8, 0xd8d3c4, fx, .7, fz, 10); cyl(u, .3, .08, .09, 0xd8d3c4, fx, 1.12, fz, 14); cyl(u, .25, .25, .02, 0x3fb4e6, fx, 1.17, fz, 14);
-    }
+    if (lv >= 2) box(u, 1.5, .12, .6, lv >= 5 ? 0xbdb59f : 0x8b765e, 0, .06, S + .35);
+    if (lv >= 8) { box(u, .8, .03, .9, 0xa01822, 0, .06, S + .78); box(u, .88, .015, .98, GOLD, 0, .05, S + .78); }
 
-    // ---------- المطيار: منصة الإقلاع والهبوط فوق آخر طابق ----------
-    const dY = H, Rd = rTop + .6, fl = dY + .18;
-    this.deckY = fl; this.deckR = Rd;
-    cyl(u, Rd, Rd, .18, deckC, 0, dY + .09, 0, 32);
-    cyl(u, Rd + .04, Rd + .04, .06, lv >= 8 ? GOLD : DWOOD, 0, dY - .02, 0, 32);
-    for (let i = 0; i < 10; i++) {   // كوابيل تحت المنصة
-      const a = i / 10 * Math.PI * 2, rr = rTop + .32; const c = box(u, .16, .34, .3, lv >= 4 ? trimOf(top) : DWOOD, Math.sin(a) * rr, dY - .2, Math.cos(a) * rr); c.rotation.y = a;
+    // السلم الخارجي (جهة الشرق) يوصل للسطح
+    const stairC = lv >= 4 ? 0xdcd2b8 : 0x9c8157, n = Math.round(fl / .3), z0 = S - .1, z1 = -S + 1.1, run = (z0 - z1) / n;
+    for (let j = 0; j < n; j++) {
+      const top = (j + 1) * fl / n, zc = z0 - run * (j + .5);
+      box(u, .8, top, run, stairC, S + .5, top / 2, zc);
+      if (lv >= 2) box(u, .1, .35, run, wall, S + .85, top + .175, zc);
+      if (j % 3 === 2 && j < n - 1) slot(S + .5, top, zc, Math.PI / 2 + rand(-1, 1));
     }
-    const np = lv === 1 ? 8 : 10 + lv, railTop = fl + .75;
-    for (let i = 0; i < np; i++) {
-      const a = i / np * Math.PI * 2, x = Math.sin(a) * (Rd - .07), z = Math.cos(a) * (Rd - .07);
-      box(u, .06, .75, .06, lv >= 8 ? GOLD : lv >= 4 ? DWOOD : WOOD, x, fl + .375, z);
-      if (lv >= 5) ball(u, .06, lv >= 8 ? GOLD : MARBLE, x, railTop + .05, z);
-    }
-    ring(u, Rd - .07, .03, lv >= 8 ? GOLD : WOOD, railTop, lv >= 8 ? .45 : .85);
-    if (lv >= 2) ring(u, Rd - .07, .02, lv >= 8 ? GOLD : WOOD, fl + .4, lv >= 8 ? .45 : .85);
-    if (lv >= 4) ring(u, Rd - .07, .015, 0x9aa3a8, fl + .58);   // سلك
-    box(u, Rd * 1.5, .05, .06, WOOD, 0, fl + .45, -Rd * .5);   // عارضة وقوف
-    for (const x of [-Rd * .75, Rd * .75]) box(u, .06, .45, .06, WOOD, x, fl + .225, -Rd * .5);
+    box(u, .8, fl, 1.1, stairC, S + .5, fl / 2, -S + .55);
+    slot(S + .5, fl, -S + .55, rand(0, 6.28));
 
-    // كشك الحمام (مفتوح من المستوى 2، ومقفول من 3، وبقبة من 6)
-    const kw = Math.min(1.3, .9 + lv * .05), kh = .65 + lv * .015;
+    // كشك الحمام على السطح (مفتوح بالمستوى 1-2، مقفول من 3، وبقبة من 6)
+    const cx = -.75, cz = -.85, kw = Math.min(1.3, .9 + lv * .05), kh = .65 + lv * .015;
     let roofTop = fl + .2;
     if (lv >= 3) {
-      box(u, kw, kh, kw, lv >= 4 ? 0xf3eee2 : wallOf(top), 0, fl + kh / 2, 0);
-      box(u, .32, .3, .08, DARK, 0, fl + kh * .55, kw / 2 + .02);
-      box(u, .5, .05, .2, WOOD, 0, fl + kh * .55 - .2, kw / 2 + .1);
+      box(u, kw, kh, kw, lv >= 4 ? 0xf3eee2 : 0xd8c9a4, cx, fl + kh / 2, cz);
+      box(u, .32, .3, .08, DARK, cx, fl + kh * .55, cz + kw / 2 + .02);
+      box(u, .5, .05, .2, WOOD, cx, fl + kh * .55 - .2, cz + kw / 2 + .1);
+      slot(cx, fl + kh * .55 - .175, cz + kw / 2 + .1, 0);
       if (lv >= 6) {
-        dome(u, kw * .62, lv >= 8 ? GOLD : TURQ, 0, fl + kh, 0); box(u, .04, .4, .04, GOLD, 0, fl + kh + kw * .62 + .18, 0); roofTop = fl + kh + kw * .62 + .35;
+        dome(u, kw * .62, lv >= 8 ? GOLD : TURQ, cx, fl + kh, cz); box(u, .04, .4, .04, GOLD, cx, fl + kh + kw * .62 + .18, cz); roofTop = fl + kh + kw * .62 + .35;
       } else {
-        for (const s of [-1, 1]) { const rf = box(u, kw * .66, .07, kw + .3, roof, s * kw * .23, fl + kh + .2, 0); rf.rotation.z = -s * .6; }
-        roofTop = fl + kh + .5;
+        for (const s of [-1, 1]) { const rf = box(u, kw * .66, .07, kw + .3, roof, cx + s * kw * .23, fl + kh + .2, cz); rf.rotation.z = -s * .6; }
+        roofTop = fl + kh + .5; slot(cx, roofTop - .12, cz, 0);
       }
-    } else if (lv === 2) {
-      for (const x of [-.4, .4]) for (const z of [-.4, .4]) box(u, .06, .8, .06, WOOD, x, fl + .4, z);
-      for (const s of [-1, 1]) { const rf = box(u, .62, .05, 1.0, WOOD, s * .26, fl + .88, 0); rf.rotation.z = -s * .55; }
+    } else {
+      for (const x of [-.4, .4]) for (const z of [-.4, .4]) box(u, .06, .8, .06, WOOD, cx + x, fl + .4, cz + z);
+      for (const s of [-1, 1]) { const rf = box(u, .62, .05, 1.0, WOOD, cx + s * .26, fl + .88, cz); rf.rotation.z = -s * .55; }
       roofTop = fl + 1.15;
     }
-    if (lv >= 8) {   // حمامة ذهبية بالقمة
-      const gp = new THREE.Group(); gp.position.set(0, roofTop + .15, 0); u.add(gp);
+    if (lv >= 8) {   // حمامة ذهبية فوق القبة
+      const gp = new THREE.Group(); gp.position.set(cx, roofTop + .15, cz); u.add(gp);
       const gb = ball(gp, .13, GOLD, 0, 0, 0); gb.scale.set(1, .85, 1.5); ball(gp, .07, GOLD, 0, .1, .2);
       box(gp, .08, .02, .2, GOLD, 0, 0, -.27);
       for (const s of [-1, 1]) { const w = box(gp, .26, .02, .18, GOLD, s * .15, .07, 0); w.rotation.z = s * .5; }
       roofTop += .4;
     }
-    // فوانيس وأعلام
-    if (lv >= 5) for (let i = 0; i < 4; i++) {
-      const a = i * Math.PI / 2 + Math.PI / 4, x = Math.sin(a) * (Rd - .07), z = Math.cos(a) * (Rd - .07);
-      cyl(u, .012, .012, .22, 0x24262a, x, railTop + .22, z, 5); box(u, .14, .2, .14, 0xffc864, x, railTop + .02, z, 0xffa530);
+
+    // عارضة وقوف + معلف + حوض ماي على السطح
+    box(u, 1.7, .05, .06, WOOD, .65, fl + .45, .5);
+    for (const x of [-.15, 1.45]) box(u, .06, .45, .06, WOOD, x, fl + .225, .5);
+    for (let i = 0; i < 4; i++) slot(-.1 + i * .5, fl + .475, .5, Math.PI / 2 * (i % 2 ? 1 : -1));
+    if (lv >= 2) {
+      box(u, .8, .18, .3, WOOD, .8, fl + .09, -1.15); box(u, .7, .03, .22, 0xe0c36a, .8, fl + .19, -1.15);
+      cyl(u, .3, .26, .1, 0x8a9096, 1.3, fl + .25 - .2, -.15); cyl(u, .26, .26, .02, 0x3fb4e6, 1.3, fl + .105 + .05, -.15);
     }
-    if (lv >= 6) for (let i = 0; i < 3; i++) {
-      const a = i * Math.PI * 2 / 3 + .5, x = Math.sin(a) * (Rd - .07), z = Math.cos(a) * (Rd - .07);
-      cyl(u, .015, .015, 1.3, 0x24262a, x, railTop + .65, z, 5);
-      const piv = new THREE.Group(); piv.position.set(x, railTop + 1.15, z); u.add(piv);
+    for (const [x, z] of [[-1.4, .6], [-1.4, 1.3], [-.6, 1.2], [0, 1.4], [.8, 1.4], [1.4, 1.2], [1.3, .1], [.1, -.5], [.5, -1.55]]) slot(x, fl, z, rand(0, 6.28));
+
+    // فوانيس بالزوايا (من 5) وأعلام (من 6)
+    if (lv >= 5) {
+      for (const [x, z] of [[-px, -px], [-px, px], [px, px]]) {
+        cyl(u, .012, .012, .5, 0x24262a, x, pTop + .25, z, 5); box(u, .14, .2, .14, 0xffc864, x, pTop + .6, z, 0xffa530);
+      }
+      ball(u, .07, lv >= 8 ? GOLD : MARBLE, px, pTop + .06, -px);
+    }
+    if (lv >= 6) [[0, px], [-px, 0], [0, -px]].forEach(([x, z], i) => {
+      cyl(u, .015, .015, 1.3, 0x24262a, x, pTop + .65, z, 5);
+      const piv = new THREE.Group(); piv.position.set(x, pTop + 1.15, z); u.add(piv);
       box(piv, .55, .3, .02, lv >= 8 ? (i % 2 ? GOLD : 0xa01822) : (i % 2 ? TURQ : 0xf3eee2), .28, 0, 0);
       this.flags.push(piv);
-    }
-    this.height = roofTop + .3;
+    });
 
-    // ---------- أماكن وقوف الحمام على المطيار ----------
-    const rail = Math.min(np, 12);
-    for (let i = 0; i < rail; i++) {
-      const a = (i + .5) / rail * Math.PI * 2;
-      slots.push({ p: new THREE.Vector3(Math.sin(a) * (Rd - .07), railTop + .035, Math.cos(a) * (Rd - .07)), yaw: a + (i % 2 ? Math.PI / 2 : -Math.PI / 2) });
+    // معلف وحوض ماي بالحوش (من 2) + نافورة (من 6)
+    if (lv >= 2) {
+      box(u, .9, .18, .32, WOOD, 1.4, .09, 2.5); box(u, .8, .03, .24, 0xe0c36a, 1.4, .19, 2.5);
+      cyl(u, .34, .3, .1, 0x8a9096, -1.4, .06, 2.5); cyl(u, .3, .3, .02, 0x3fb4e6, -1.4, .115, 2.5);
     }
-    const fr = Rd * .74;
-    for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2 + .3; slots.push({ p: new THREE.Vector3(Math.sin(a) * fr, fl, Math.cos(a) * fr), yaw: a + rand(-1, 1) }); }
-    if (lv >= 3 && lv < 8) slots.push({ p: new THREE.Vector3(0, roofTop - .12, 0), yaw: 0 });
-    for (let i = 0; i < 4; i++) slots.push({ p: new THREE.Vector3(-Rd * .75 + i * Rd * .5, fl + .475, -Rd * .5), yaw: Math.PI / 2 * (i % 2 ? 1 : -1) });
+    if (lv >= 6) {
+      const fx = -2.3, fz = -2.3;
+      cyl(u, .5, .56, .3, 0xd8d3c4, fx, .15, fz, 20); cyl(u, .42, .42, .04, 0x3fb4e6, fx, .31, fz, 20);
+      cyl(u, .07, .1, .8, 0xd8d3c4, fx, .7, fz, 10); cyl(u, .3, .08, .09, 0xd8d3c4, fx, 1.12, fz, 14); cyl(u, .25, .25, .02, 0x3fb4e6, fx, 1.17, fz, 14);
+    }
+    this.height = Math.max(roofTop, lv >= 6 ? pTop + 1.4 : 0) + .3;
     for (const s of slots) s.p.y += .09;
     return slots;
   }

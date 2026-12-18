@@ -326,12 +326,12 @@ const estateShop = (kind: EstateKind) => ({
       return message(growMoves.length ? `تم تطوير الحظيرة: ${t.name} ✅ — وتزحزحت الحظائر القريبة تلقائياً.` : `تم تطوير الحظيرة: ${t.name} ✅`);
     }
     if (kind === 'pigeon') {
-      if (lv === 1) {   // برج جديد: اللاعب يختار مكانه (إلغاء = استرجاع الفلوس)
+      if (lv === 1) {   // بيت جديد: اللاعب يختار مكانه (إلغاء = استرجاع الفلوس)
         $('#store').classList.add('hidden'); $('#side').classList.add('hidden');
         beginMove('pigeon', t.cost, undefined, 0);
         return;
       }
-      return message(`تم تطوير برج الحمام: ${t.name} ✅ — والحمام صار أكثر 🕊️`);
+      return message(`تم تطوير بيت الحمام: ${t.name} ✅ — والحمام صار أكثر 🕊️`);
     }
     message(kind === 'gate' && lv === FLAG_UNLOCK_GATE_LEVEL ? `تم شراء ${t.name} ✅ — انفتحت خاصية العلم 🚩 من القائمة ☰` : `تم شراء ${t.name} ✅`);
   }
@@ -883,7 +883,7 @@ $('#plantMenu').querySelectorAll<HTMLButtonElement>('[data-pm]').forEach(b => b.
 }));
 
 // ---------- نقل البيت / البئر / السوق ----------
-const MOVE_NAMES: Record<PlaceKind, string> = { house: 'البيت', well: 'البئر والخزان', market: 'السوق', coop: 'حظيرة الدجاج', goatpen: 'حظيرة الماعز', cowpen: 'حظيرة البقر', pigeon: 'برج الحمام' };
+const MOVE_NAMES: Record<PlaceKind, string> = { house: 'البيت', well: 'البئر والخزان', market: 'السوق', coop: 'حظيرة الدجاج', goatpen: 'حظيرة الماعز', cowpen: 'حظيرة البقر', pigeon: 'بيت الحمام' };
 const MOVE_DIST: Record<PlaceKind, number> = { house: 10, well: 7, market: 6, coop: 6, goatpen: 7, cowpen: 8, pigeon: 7 };
 let mv: { kind: PlaceKind; orig: [number, number]; x: number; z: number; ok: boolean; refund?: number; refundGems?: number; revert?: { lv: number; max: number } } | null = null;
 // ---------- نقل نبتة (نخلة أو أي شتلة) ----------
