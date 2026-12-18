@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import './style.css';
-import { createWorld, PUMP_POS, MARKET_POS, HOUSE_POS, type PlaceKind } from './world';
+import { createWorld, PUMP_POS, WELL_POS, TANK_POS, MARKET_POS, HOUSE_POS, type PlaceKind } from './world';
 import { createPlayer } from './player';
 import { loadGame, saveGame, visiting, type SaveData } from './systems/save';
 import { FarmSystems, type Crop } from './systems/farm';
@@ -127,6 +127,7 @@ const applyEstate = (k: EstateKind) => {
   if (k === 'gate') { flagPole.setFlag(state.flag); flagPole.setUnlocked(state.estateMax.gate >= FLAG_UNLOCK_GATE_LEVEL); }
 };
 ESTATE_KINDS.forEach(applyEstate);
+world.relayoutPens();   // أبعاد الحظائر الموحّدة بعد ما تنبني كلها
 atm.scan();
 
 // ---------- واجهة ----------
@@ -653,7 +654,7 @@ const dist = (v: THREE.Vector3) => Math.hypot(v.x - player.position.x, v.z - pla
 // ---------- الإجراءات ----------
 function togglePump() {
   if (state.pumpOn) { state.pumpOn = false; world.setPumpOn(false); return message('تم إيقاف المضخة ⏹', 2200); }
-  if (dist(PUMP_POS) > 7) return message('اقترب من المضخة الكهربائية قرب البئر.');
+  if (Math.min(dist(PUMP_POS), dist(WELL_POS), dist(TANK_POS)) > 9) return message('اقترب من المضخة الكهربائية قرب البئر.');   // يكفي تكون قرب المضخة أو البئر أو الخزان
   if (state.tank >= tankCap()) return message('الخزان ممتلئ.');
   if (state.money < 1) return message('لا يوجد رصيد لفاتورة الكهرباء.');
   state.pumpOn = true; world.setPumpOn(true);

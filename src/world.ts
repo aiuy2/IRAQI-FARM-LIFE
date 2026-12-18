@@ -1730,6 +1730,23 @@ export function createWorld(scene: THREE.Scene) {
   for (const k of PEN_KINDS) {
     const g = new THREE.Group(); g.position.copy(anchors[k]); g.visible = false; scene.add(g); penGroups[k] = g;
   }
+  // عرض موحّد لكل الحظائر وبكل المستويات (حتى تبقى حافات الصف مستقيمة)، والتكبير بالطول بس
+  const PEN_ACROSS = 12;
+  let penCol = true;   // true = الحظائر وحدة ورا وحدة (تمتد بالـ z)، false = بجنب بعض (تمتد بالـ x)
+  const penLineCol = () => {
+    const ks = PEN_KINDS.filter(q => penLv[q] >= 1);
+    if (ks.length >= 2) {
+      const sp = (f: (q: PenKind) => number) => { const v = ks.map(f); return Math.max(...v) - Math.min(...v); };
+      const sx = sp(q => anchors[q].x), sz = sp(q => anchors[q].z);
+      if (Math.abs(sx - sz) > 1e-6) penCol = sz > sx;
+    }
+    return penCol;
+  };
+  /** أبعاد الحظيرة المحلية (w = عرض الواجهة، d = العمق) حسب اتجاه الصف والدوران */
+  const penLocal = (k: PenKind, lv: number, rot: number) => {
+    const col = penLineCol(), s = 1 + PEN_SCALE_PER_LV * (lv - 1), L = (col ? PEN_DIM[k].d : PEN_DIM[k].w) * s, odd = rot % 2 === 1;
+    return (col ? !odd : odd) ? { w: PEN_ACROSS, d: L } : { w: L, d: PEN_ACROSS };
+  };
   const PEN_SHED: Record<PenKind, { w: number; d: number }> = { coop: { w: 2.6, d: 1.8 }, goatpen: { w: 4.6, d: 3.0 }, cowpen: { w: 6.0, d: 3.7 } };
   // يبني الحظيرة من جديد حسب المستوى (1..7): السياج والسقيفة والترتيب يكبرون مع كل تطوير
   // الباب باتجاه اللاعب: المجموعة الداخلية مقلوبة 180° (الباب كان للخلف)
@@ -1740,8 +1757,7 @@ export function createWorld(scene: THREE.Scene) {
     if (lv < 1) return;
     const rot = penRot[k], inner = new THREE.Group(); inner.rotation.y = rot * Math.PI / 2; g.add(inner);
     const on = () => penLv[k] >= 1;
-    const s = 1 + PEN_SCALE_PER_LV * (lv - 1), base = PEN_DIM[k];
-    const w = base.w * s, d = base.d * s, hx = w / 2, hz = d / 2, gap = 2.4 + 0.3 * (lv - 1);
+    const { w, d } = penLocal(k, lv, rot), hx = w / 2, hz = d / 2, gap = 2.4 + 0.3 * (lv - 1);
     const fh = 1.1 + 0.04 * (lv - 1);
     const odd = rot % 2 === 1;
     const ext = odd ? { minX: -hz, maxX: hz, minZ: -hx, maxZ: hx } : { minX: -hx, maxX: hx, minZ: -hz, maxZ: hz };
@@ -1770,7 +1786,7 @@ export function createWorld(scene: THREE.Scene) {
     const hay = (x: number, z: number, r = 0, y = 0.28) => { const b = box(0.9, 0.5, 0.55, 0xd8bd6b, x, y, z); b.rotation.y = r; inner.add(b); };
     const trough = (x: number, z: number, len: number) => { inner.add(box(len, 0.3, 0.5, 0x6f5a3e, x, 0.2, z)); inner.add(box(len - 0.15, 0.06, 0.34, 0xc9a85a, x, 0.37, z)); };
     // السقيفة تكبر مع المستوى
-    const sh = PEN_SHED[k], f = 1 + 0.12 * (lv - 1), shw = sh.w * f, shd = sh.d * f;
+    const sh = PEN_SHED[k], f = 1 + 0.12 * (lv - 1), shw = Math.max(2, Math.min(sh.w * f, w - 3.5)), shd = Math.max(1.5, Math.min(sh.d * f, d - 1.8));
     const bx = -hx + shw / 2 + 0.5, bz = -hz + shd / 2 + 0.4;
     const roofC = lv >= 7 ? 0xa0452f : lv >= 5 ? 0x9aa3a8 : k === 'coop' ? 0x8a3b2a : 0x8a6d4a;
     const shed = (cx: number, cz: number, ww: number, dd: number, hh: number, closed: boolean) => {
@@ -1941,8 +1957,8 @@ export function createWorld(scene: THREE.Scene) {
       type E = { minX: number; maxX: number; minZ: number; maxZ: number };
       type Rc = { x0: number; x1: number; z0: number; z1: number };
       const M_PEN = 0.6, M_FIX = 0.3, M_STAY = 0.15, LIM = FIELD_LIMIT;
-      const sc = 1 + PEN_SCALE_PER_LV * (lv - 1), hx = PEN_DIM[kind].w * sc / 2, hz = PEN_DIM[kind].d * sc / 2;
-      const grown: E = penRot[kind] % 2 === 1 ? { minX: -hz, maxX: hz, minZ: -hx, maxZ: hx } : { minX: -hx, maxX: hx, minZ: -hz, maxZ: hz };
+      const dm = penLocal(kind, lv, penRot[kind]), hx = dm.w / 2, hz = dm.d / 2;
+      const grown: E = penRot[kind] % 2 === 1 ? { minX: -hz, maxX: hz, minZ: -hx, maxZ: hx } : { minX: -hx, maxX: hx, minZ: -hz, maxZ: hz };   // (hx,hz) محلية: تدور مع الحظيرة
       const built = PEN_KINDS.filter(k => penLv[k] >= 1 || k === kind);
       const ext = {} as Record<PenKind, E>, start = {} as Record<PenKind, [number, number]>, zOf = {} as Record<PenKind, number>;
       const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), Math.max(lo, hi));
@@ -1975,6 +1991,7 @@ export function createWorld(scene: THREE.Scene) {
         if (isPen(f) || !placed(f) || (f === 'house' && houseLevel < 1)) continue;
         const a = anchors[f], o = EXT[f];
         const fr = { x0: a.x + o.minX, x1: a.x + o.maxX, z0: a.z + o.minZ, z1: a.z + o.maxZ };
+        if (f === 'well') { fr.x0 -= 4; fr.x1 += 4; fr.z0 -= 4; fr.z1 += 4; }   // حرم البئر/المضخة/الخزان: ممر للاعب
         fixed.push(sw ? { x0: fr.z0, x1: fr.z1, z0: fr.x0, z1: fr.x1 } : fr);
       }
       // صف الحظيرة: كل الحظائر اللي تتقاطع معها بالعمق (مباشرة أو بالسلسلة)
@@ -2074,7 +2091,9 @@ export function createWorld(scene: THREE.Scene) {
       for (const k of built) if (Math.abs(sol[k][0] - start[k][0]) > 1e-6 || Math.abs(sol[k][1] - start[k][1]) > 1e-6) moves.push(sw ? [k, sol[k][1], sol[k][0]] : [k, sol[k][0], sol[k][1]]);
       return { moves };
     },
-    applyPenMoves(moves: [PenKind, number, number][]) { for (const [k, x, z] of moves) setPosition(k, x, z); },
+    applyPenMoves(moves: [PenKind, number, number][]) { for (const [k, x, z] of moves) setPosition(k, x, z); this.relayoutPens(); },
+    /** يعيد بناء كل الحظائر بالأبعاد الموحّدة (بعد التحميل أو التزحزح) */
+    relayoutPens() { for (const k of PEN_KINDS) if (penLv[k] >= 1) buildPen(k, penLv[k]); refreshGrass(); },
     isBlocked(x: number, z: number, r: number) {
       for (const b of traffic.blocks) if (x > b.x0 - r && x < b.x1 + r && z > b.z0 - r && z < b.z1 + r) return true;
       for (const o of obstacles) {
