@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><defs>
+<radialGradient id="bg" cx="50%" cy="40%" r="75%"><stop offset="0" stop-color="#e8b9a6"/><stop offset="1" stop-color="#7a2a1a"/></radialGradient>
+<radialGradient id="shadow" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#000" stop-opacity=".45"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient>
+<radialGradient id="body" cx="36%" cy="30%" r="80%"><stop offset="0" stop-color="#f06a3a"/><stop offset="0.4" stop-color="#c0301f"/><stop offset="1" stop-color="#4a0c0a"/></radialGradient>
+<linearGradient id="leaf" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7fc24a"/><stop offset="1" stop-color="#2f6f2a"/></linearGradient>
+<linearGradient id="leaf2" x1="1" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9ad65a"/><stop offset="1" stop-color="#3b8a32"/></linearGradient>
+</defs>
+<rect width="128" height="128" fill="url(#bg)"/>
+<ellipse cx="64" cy="108" rx="34" ry="7" fill="url(#shadow)"/>
+<path d="M64 36 C40 30 20 50 22 74 C24 98 44 110 64 110 C84 110 104 98 106 74 C108 50 88 30 64 36Z" fill="url(#body)"/>
+<path d="M44 22 L54 36 L64 26 L74 36 L84 22 L80 42 L64 46 L48 42Z" fill="#8a2a14"/>
+<path d="M50 24 L56 38 M64 20 L64 38 M78 24 L72 38" stroke="#c0452a" stroke-width="2" opacity=".8"/>
+<path d="M30 78 C30 56 42 44 60 42" stroke="#ffb090" stroke-width="5" fill="none" opacity=".3" stroke-linecap="round"/>
+<ellipse cx="44" cy="58" rx="9" ry="6" fill="#fff" opacity=".4" transform="rotate(-35 44 58)"/>
+<path d="M90 90 C100 80 102 66 98 56" stroke="#3a0808" stroke-width="3" fill="none" opacity=".25"/>
+<path d="M70 30 C86 14 108 18 110 32 C98 40 80 40 70 30Z" fill="url(#leaf2)"/></svg>
