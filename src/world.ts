@@ -1946,9 +1946,24 @@ export function createWorld(scene: THREE.Scene) {
       const built = PEN_KINDS.filter(k => penLv[k] >= 1 || k === kind);
       const ext = {} as Record<PenKind, E>, start = {} as Record<PenKind, [number, number]>, zOf = {} as Record<PenKind, number>;
       const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), Math.max(lo, hi));
+      // اتجاه الصف: جنبي (الحظائر بجنب بعض يمين/يسار) أو عمودي (وحدة ورا وحدة من الحائط باتجاه المزرعة).
+      // نشتغل بإحداثيات مجرّدة (x = على طول الصف، z = عرض الصف) وبالنهاية نرجّعها للإحداثيات الحقيقية
+      const extR = {} as Record<PenKind, E>, startR = {} as Record<PenKind, [number, number]>;
+      for (const k of built) { startR[k] = [anchors[k].x, anchors[k].z]; extR[k] = k === kind ? grown : { ...EXT[k] }; }
+      let nx = 0, nz = 0;
+      for (const k of built) if (k !== kind) {
+        const dx0 = startR[k][0] + extR[k].minX, dx1 = startR[k][0] + extR[k].maxX, dz0 = startR[k][1] + extR[k].minZ, dz1 = startR[k][1] + extR[k].maxZ;
+        if (dx0 < startR[kind][0] + grown.maxX + 0.6 && dx1 > startR[kind][0] + grown.minX - 0.6) nx++;
+        if (dz0 < startR[kind][1] + grown.maxZ + 0.6 && dz1 > startR[kind][1] + grown.minZ - 0.6) nz++;
+      }
+      const spread = (i: 0 | 1) => { const v = built.map(k => startR[k][i]); return Math.max(...v) - Math.min(...v); };
+      const sw = nx !== nz ? nx > nz : spread(1) > spread(0);   // sw = الصف عمودي (يمتد بالـ z)
+      const cropsA = (a: number, b: number, c: number, d: number) => sw ? cropsIn(c, d, a, b) : cropsIn(a, b, c, d);
       for (const k of built) {
-        start[k] = [anchors[k].x, anchors[k].z]; ext[k] = k === kind ? grown : { ...EXT[k] };
-        zOf[k] = clamp(anchors[k].z, -LIM - ext[k].minZ, LIM - ext[k].maxZ);   // إذا كبرت لحد الحائط تنحشر لداخل المزرعة (نفس الصف تقريباً)
+        const e = extR[k];
+        ext[k] = sw ? { minX: e.minZ, maxX: e.maxZ, minZ: e.minX, maxZ: e.maxX } : e;
+        start[k] = sw ? [startR[k][1], startR[k][0]] : [startR[k][0], startR[k][1]];
+        zOf[k] = clamp(start[k][1], -LIM - ext[k].minZ, LIM - ext[k].maxZ);   // إذا كبرت لحد الحائط تنحشر لداخل المزرعة (نفس الصف تقريباً)
       }
       const fwd = start[kind][1] > 0 ? -1 : 1;   // اتجاه المزرعة (الوسط) = اتجاه الصف الثاني
       const rc = (k: PenKind, x: number, z: number): Rc => ({ x0: x + ext[k].minX, x1: x + ext[k].maxX, z0: z + ext[k].minZ, z1: z + ext[k].maxZ });
@@ -1959,7 +1974,8 @@ export function createWorld(scene: THREE.Scene) {
       for (const f of PLACE_KINDS) {
         if (isPen(f) || !placed(f) || (f === 'house' && houseLevel < 1)) continue;
         const a = anchors[f], o = EXT[f];
-        fixed.push({ x0: a.x + o.minX, x1: a.x + o.maxX, z0: a.z + o.minZ, z1: a.z + o.maxZ });
+        const fr = { x0: a.x + o.minX, x1: a.x + o.maxX, z0: a.z + o.minZ, z1: a.z + o.maxZ };
+        fixed.push(sw ? { x0: fr.z0, x1: fr.z1, z0: fr.x0, z1: fr.x1 } : fr);
       }
       // صف الحظيرة: كل الحظائر اللي تتقاطع معها بالعمق (مباشرة أو بالسلسلة)
       const zr = (k: PenKind) => [zOf[k] + ext[k].minZ, zOf[k] + ext[k].maxZ];
@@ -1970,7 +1986,7 @@ export function createWorld(scene: THREE.Scene) {
       }
       const outside = built.filter(k => !rowSet.includes(k));
       const trySolve = (useCrops: boolean): Record<PenKind, [number, number]> | null => {
-        const crop = (r: Rc) => useCrops && cropsIn(r.x0 - 0.3, r.x1 + 0.3, r.z0 - 0.3, r.z1 + 0.3);
+        const crop = (r: Rc) => useCrops && cropsA(r.x0 - 0.3, r.x1 + 0.3, r.z0 - 0.3, r.z1 + 0.3);
         // زحزحة جنبية لمجموعة حظائر بنفس الصف: ترجع x الجديدة لكل وحدة أو null إذا ما كو مجال
         const solveRow = (ks0: PenKind[]): Record<PenKind, number> | null => {
           const ks = [...ks0].sort((x, y) => start[x][0] - start[y][0]);
@@ -2055,7 +2071,7 @@ export function createWorld(scene: THREE.Scene) {
       const sol = trySolve(true);
       if (!sol) return { fail: trySolve(false) ? 'crops' : 'crowded' };
       const moves: [PenKind, number, number][] = [];
-      for (const k of built) if (Math.abs(sol[k][0] - start[k][0]) > 1e-6 || Math.abs(sol[k][1] - start[k][1]) > 1e-6) moves.push([k, sol[k][0], sol[k][1]]);
+      for (const k of built) if (Math.abs(sol[k][0] - start[k][0]) > 1e-6 || Math.abs(sol[k][1] - start[k][1]) > 1e-6) moves.push(sw ? [k, sol[k][1], sol[k][0]] : [k, sol[k][0], sol[k][1]]);
       return { moves };
     },
     applyPenMoves(moves: [PenKind, number, number][]) { for (const [k, x, z] of moves) setPosition(k, x, z); },
