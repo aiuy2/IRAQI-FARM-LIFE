@@ -25,7 +25,9 @@ const EXT: Record<PlaceKind, { minX: number; maxX: number; minZ: number; maxZ: n
 const FIELD_LIMIT = 44.9;
 /** مقاس الحظيرة الفعلي الحالي (لإخفاء العشب تحتها بس) — بينما EXT للحظيرة = مساحة المستوى الأخير المحجوزة */
 const PEN_ACT: Partial<Record<PlaceKind, { minX: number; maxX: number; minZ: number; maxZ: number }>> = {};
-const PEN_SCALE_PER_LV = 0.10;
+/** صف الحظائر: يبدأ يمين الممر الرئيسي وملصوق بالحائط الخلفي. العرض يكبر قليلاً والعمق أكثر حتى يكفي الصف كله بالمستوى 7 */
+const PEN_W_SCALE = 0.05, PEN_D_SCALE = 0.12;
+const PEN_ROW_X0 = 3.8, PEN_ROW_Z0 = -44.9, PEN_ROW_GAP = 1;
 
 const matCache = new Map<number, THREE.MeshStandardMaterial>();
 function material(color: number) {
@@ -1725,7 +1727,7 @@ export function createWorld(scene: THREE.Scene) {
   // ---------- الحظائر: دجاج · ماعز · بقر (تنشرى من المتجر، وتنوضع وتنتقل بحرية) ----------
   const penGroups = {} as Record<PenKind, THREE.Group>;
   const PEN_MAX = 7;
-  const penRot: Record<PenKind, number> = { coop: 2, goatpen: 2, cowpen: 2 };   // أرباع دورة: 0 الباب +z، 1 +x، 2 -z، 3 -x
+  const penRot: Record<PenKind, number> = { coop: 0, goatpen: 0, cowpen: 0 };   // أرباع دورة: 0 الباب +z، 1 +x، 2 -z، 3 -x
   for (const k of PEN_KINDS) {
     const g = new THREE.Group(); g.position.copy(anchors[k]); g.visible = false; scene.add(g); penGroups[k] = g;
   }
@@ -1739,14 +1741,12 @@ export function createWorld(scene: THREE.Scene) {
     if (lv < 1) return;
     const rot = penRot[k], inner = new THREE.Group(); inner.rotation.y = rot * Math.PI / 2; g.add(inner);
     const on = () => penLv[k] >= 1;
-    const s = 1 + PEN_SCALE_PER_LV * (lv - 1), base = PEN_DIM[k];
-    const w = base.w * s, d = base.d * s, hx = w / 2, hz = d / 2, gap = 2.4 + 0.3 * (lv - 1);
+    const base = PEN_DIM[k];
+    const w = base.w * (1 + PEN_W_SCALE * (lv - 1)), d = base.d * (1 + PEN_D_SCALE * (lv - 1)), hx = w / 2, hz = d / 2, gap = 2.4 + 0.3 * (lv - 1);
     const fh = 1.1 + 0.04 * (lv - 1);
     const odd = rot % 2 === 1;
-    // المساحة المحجوزة = مقاس المستوى الأخير (7) دائماً: الحظيرة تكبر مكانها بدون ما تتداخل أو تنتقل
-    const sM = 1 + PEN_SCALE_PER_LV * (PEN_MAX - 1), hxM = base.w * sM / 2, hzM = base.d * sM / 2;
-    Object.assign(EXT[k], odd ? { minX: -hzM, maxX: hzM, minZ: -hxM, maxZ: hxM } : { minX: -hxM, maxX: hxM, minZ: -hzM, maxZ: hzM });
-    PEN_ACT[k] = odd ? { minX: -hz, maxX: hz, minZ: -hx, maxZ: hx } : { minX: -hx, maxX: hx, minZ: -hz, maxZ: hz };
+    const ext = odd ? { minX: -hz, maxX: hz, minZ: -hx, maxZ: hx } : { minX: -hx, maxX: hx, minZ: -hz, maxZ: hz };
+    Object.assign(EXT[k], ext); PEN_ACT[k] = ext;
     // العوائق تدور مع المجموعة (أرباع دورة): x' = x·cos + z·sin ، z' = -x·sin + z·cos
     const blk = (dx: number, dz: number, bw: number, bd: number, h: number) => {
       const [rx, rz] = rot === 0 ? [dx, dz] : rot === 1 ? [dz, -dx] : rot === 2 ? [-dx, -dz] : [-dz, dx];
@@ -1811,16 +1811,26 @@ export function createWorld(scene: THREE.Scene) {
     // ممر مفروش من الباب للداخل (المستوى 5+)
     if (lv >= 5) { const path = new THREE.Mesh(new THREE.PlaneGeometry(gap * 0.8, hz), material(0x8e8672)); path.rotation.x = -Math.PI / 2; path.position.set(0, 0.04, hz / 2); inner.add(path); }
   };
-  /** اتجاه باب الحظيرة (0..3): يتغير أثناء النقل حتى يواجه اللاعب */
-  const setPenRot = (k: PenKind, q: number) => {
-    const n = ((Math.round(q) % 4) + 4) % 4;
-    if (n === penRot[k]) return;
-    penRot[k] = n;
-    if (penLv[k] >= 1) { buildPen(k, penLv[k]); refreshGrass(); }
+  // ---------- ترتيب الحظائر بصف تلقائي (دجاج ← ماعز ← بقر) ----------
+  const ROW_ORDER: PenKind[] = ['coop', 'goatpen', 'cowpen'];
+  const penSize = (k: PenKind, lv: number) => ({ w: PEN_DIM[k].w * (1 + PEN_W_SCALE * (lv - 1)), d: PEN_DIM[k].d * (1 + PEN_D_SCALE * (lv - 1)) });
+  const rowLayout = (lv: Record<PenKind, number>) => {
+    const out: { k: PenKind; x: number; z: number; w: number; d: number }[] = [];
+    let x = PEN_ROW_X0;
+    for (const k of ROW_ORDER) {
+      if (lv[k] < 1) continue;
+      const { w, d } = penSize(k, lv[k]);
+      out.push({ k, x: x + w / 2, z: PEN_ROW_Z0 + d / 2, w, d });
+      x += w + PEN_ROW_GAP;
+    }
+    return out;
   };
+  const layoutRow = () => { for (const r of rowLayout(penLv)) { anchors[r.k].set(r.x, 0, r.z); penGroups[r.k].position.copy(anchors[r.k]); } };
+  /** اتجاه باب الحظيرة (0..3): يتغير أثناء النقل حتى يواجه اللاعب */
+  const setPenRot = (_k: PenKind, _q: number) => { /* الباب دايماً للأمام: الحظائر بصف ثابت */ };
   const setPen = (k: PenKind, lv: number) => {
     const n = Math.max(0, Math.min(PEN_MAX, Math.floor(lv) || 0));
-    penLv[k] = n; penGroups[k].visible = n >= 1; buildPen(k, n); refreshGrass();
+    penLv[k] = n; penGroups[k].visible = n >= 1; buildPen(k, n); layoutRow(); refreshGrass();
   };
 
   // ---------- نقل المباني ----------
@@ -1932,14 +1942,14 @@ export function createWorld(scene: THREE.Scene) {
       paverCells = new Set(cells.map(([x, z]) => cellKey(x, z)));
       refreshGrass();
     },
-    /** هل النقطة داخل المساحة المحجوزة لحظيرة (مستواها الأخير)؟ تمنع الزراعة هناك حتى ما يتعطل تطوير الحظيرة */
+    /** مساحة الصف عند أقصى مستوى للحظائر المبنية: تمنع الزراعة فيها حتى ما يتعطل التطوير */
     penReserved(x: number, z: number, r: number) {
-      for (const k of PEN_KINDS) {
-        if (penLv[k] < 1 || moving === k) continue;
-        const a = anchors[k], e = EXT[k];
-        if (x > a.x + e.minX - r && x < a.x + e.maxX + r && z > a.z + e.minZ - r && z < a.z + e.maxZ + r) return true;
-      }
-      return false;
+      const lv = { coop: penLv.coop >= 1 ? PEN_MAX : 0, goatpen: penLv.goatpen >= 1 ? PEN_MAX : 0, cowpen: penLv.cowpen >= 1 ? PEN_MAX : 0 };
+      return rowLayout(lv).some(q => x > q.x - q.w / 2 - r && x < q.x + q.w / 2 + r && z > q.z - q.d / 2 - r && z < q.z + q.d / 2 + r);
+    },
+    /** هل الصف الجديد (بعد شراء/تطوير حظيرة) خالي من المحاصيل؟ */
+    penRowFits(kind: PenKind, lv: number, cropsIn: (x0: number, x1: number, z0: number, z1: number) => boolean) {
+      return rowLayout({ ...penLv, [kind]: lv }).every(q => !cropsIn(q.x - q.w / 2 - 0.8, q.x + q.w / 2 + 0.8, q.z - q.d / 2 - 0.8, q.z + q.d / 2 + 0.8));
     },
     isBlocked(x: number, z: number, r: number) {
       for (const b of traffic.blocks) if (x > b.x0 - r && x < b.x1 + r && z > b.z0 - r && z < b.z1 + r) return true;
@@ -1957,7 +1967,7 @@ export function createWorld(scene: THREE.Scene) {
     clampTarget,
     setPenRot,
     getPenRots(): Record<string, number> { return { ...penRot }; },
-    setPenRots(r: Record<string, number> | undefined) { if (r) for (const k of PEN_KINDS) if (Number.isFinite(r[k])) { penRot[k] = ((Math.round(r[k]) % 4) + 4) % 4; if (penLv[k] >= 1) buildPen(k, penLv[k]); } },
+    setPenRots(_r: Record<string, number> | undefined) { /* ما بعد نحتاجها: الحظائر بصف ثابت */ },
     callTruck: (onLoaded: () => void) => traffic.call(onLoaded),
     get truckBusy() { return traffic.busy; },
     setPosition,
@@ -1986,6 +1996,7 @@ export function createWorld(scene: THREE.Scene) {
     setPlaces(p: Partial<Record<string, [number, number]>> | undefined) {
       if (!p) return;
       for (const k of PLACE_KINDS) {
+        if (isPen(k)) continue;   // الحظائر تنرتب تلقائياً بالصف
         const v = p[k];
         if (k === 'market' && v && (v[1] < 46 || (v[0] === 9.5 && v[1] === 55))) continue;   // حفظ قديم: السوق كان داخل المزرعة، نستعمل المكان الجديد برّه الحائط
         if (v && Number.isFinite(v[0]) && Number.isFinite(v[1])) { const c = clampTarget(k, v[0], v[1]); setPosition(k, c.x, c.z); }
