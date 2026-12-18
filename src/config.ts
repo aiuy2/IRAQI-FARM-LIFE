@@ -337,6 +337,13 @@ export const ESTATE: Record<EstateKind, { icon: string; name: string; bg: string
   goatpen: { icon: '🐐', name: 'حظيرة الماعز', bg: '#8a6d4a', tiers: penTiers('goatpen', 'ماعز', 120000) },
   cowpen: { icon: '🐄', name: 'حظيرة البقر', bg: '#6f5a3e', tiers: penTiers('cowpen', 'بقر', 250000) },
 };
+// ---------- شراء الحيوانات: كل حيوان يروح مباشرة لحظيرته ----------
+export type AnimalType = 'chicken' | 'goat' | 'cow';
+export const ANIMAL_TYPES: { id: AnimalType; pen: 'coop' | 'goatpen' | 'cowpen'; emoji: string; name: string; price: number; capBase: number; capPerLv: number }[] = [
+  { id: 'chicken', pen: 'coop', emoji: '🐔', name: 'دجاجة', price: 5000, capBase: 6, capPerLv: 3 },
+  { id: 'goat', pen: 'goatpen', emoji: '🐐', name: 'عنزة (ماعز)', price: 15000, capBase: 4, capPerLv: 2 },
+  { id: 'cow', pen: 'cowpen', emoji: '🐄', name: 'بقرة', price: 40000, capBase: 3, capPerLv: 2 }
+];
 export const MARKET_BONUS = [0, 0.1, 0.2, 0.35, 0.5];   // زيادة سعر البيع حسب مستوى السوق
 
 

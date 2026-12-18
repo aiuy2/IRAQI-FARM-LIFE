@@ -188,7 +188,8 @@ const TANK_COLORS: [string, number][] = [
 ];
 export function initStore(onPick: (name: string) => void = () => {}, shop?: WaterShop, getSelected: () => string = () => '', houses?: Pick<WaterShop, 'money' | 'rows' | 'buy'>, pavers?: PaverShop,
   estate?: Record<string, { icon: string; name: string; shop: Pick<WaterShop, 'money' | 'rows' | 'buy'>; rename?: { get(): string; set(n: string): void }; animals?: { get(a: string): string; set(a: string, n: string): void }; extra?: { label(): string; run(): void }; note?: () => string }>,
-  gems?: GemShop, plantPrice?: (name: string) => { coins: number; gems: number }) {
+  gems?: GemShop, plantPrice?: (name: string) => { coins: number; gems: number },
+  animalShop?: Pick<WaterShop, 'money' | 'rows' | 'buy'> & { names: { get(a: string): string; set(a: string, n: string): void } }) {
   priceHook = plantPrice ?? null;
   const panel = document.querySelector<HTMLElement>('#store')!;
   const $p = (s: string) => panel.querySelector<HTMLElement>(s)!;
@@ -431,6 +432,32 @@ export function initStore(onPick: (name: string) => void = () => {}, shop?: Wate
 
   $p('[data-store="plant"]').addEventListener('click', () => { show('plant'); renderPlant(); });
   // ---------- تطوير البيت والمزرعة: أيقونات (السوق · الباب · الحائط · الإضاءة · الأرصفة · المضخة والماي) ----------
+  const wireAnimalNames = (an: { get(a: string): string; set(a: string, n: string): void }) => {
+    const ab = $p('.store-animalbtn'), ap = $p('.store-animals');
+    ab.classList.remove('hidden'); ap.classList.add('hidden');
+    ab.onclick = () => ap.classList.toggle('hidden');
+    ap.querySelectorAll<HTMLElement>('.store-animal-row').forEach(row => {
+      const key = row.dataset.animal!, inp = row.querySelector('input')!;
+      inp.value = an.get(key);
+      const doSave = () => { an.set(key, inp.value); inp.value = an.get(key); };
+      row.querySelector('button')!.onclick = doSave;
+      inp.onkeydown = ev => { if (ev.key === 'Enter') doSave(); };
+    });
+  };
+  // ---------- شراء الحيوانات: زر واحد بدل أزرار الحظائر الثلاثة ----------
+  const openAnimals = () => {
+    if (!animalShop) return;
+    const as = animalShop;
+    const src = { money: as.money, rows: as.rows, buy: (id: string) => {
+      if (id.startsWith('pen:')) { setTimeout(() => openEstate(id.slice(4)), 0); return; }   // فتح تطوير الحظيرة
+      as.buy(id);
+    } };
+    show('water'); fromHouse = true;
+    title.textContent = '🐾 شراء الحيوانات';
+    $p('.store-paintbtn').classList.add('hidden'); renderWater(src);
+    const nt = $p('.store-note'); nt.textContent = 'اشتر الحيوان وينزل مباشرة لحظيرته. أول مرة تبني الحظيرة، وبعدها تشتري الحيوانات.'; nt.classList.remove('hidden');
+    wireAnimalNames(as.names);
+  };
   const openEstate = (kind: string) => {
     const e = estate?.[kind]; if (!e) return;
     show('water'); estateKind = kind; fromHouse = true;
@@ -441,18 +468,7 @@ export function initStore(onPick: (name: string) => void = () => {}, shop?: Wate
       const fb = $p('.store-flagbtn'), x = e.extra; fb.textContent = x.label(); fb.classList.remove('hidden');
       fb.onclick = () => { x.run(); fb.textContent = x.label(); };
     }
-    if (e.animals) {
-      const ab = $p('.store-animalbtn'), ap = $p('.store-animals'), an = e.animals;
-      ab.classList.remove('hidden'); ap.classList.add('hidden');
-      ab.onclick = () => ap.classList.toggle('hidden');
-      ap.querySelectorAll<HTMLElement>('.store-animal-row').forEach(row => {
-        const key = row.dataset.animal!, inp = row.querySelector('input')!;
-        inp.value = an.get(key);
-        const doSave = () => { an.set(key, inp.value); inp.value = an.get(key); };
-        row.querySelector('button')!.onclick = doSave;
-        inp.onkeydown = ev => { if (ev.key === 'Enter') doSave(); };
-      });
-    }
+    if (e.animals) wireAnimalNames(e.animals);
     if (e.rename) {
       const box = $p('.store-rename'), inp = box.querySelector<HTMLInputElement>('input')!;
       inp.value = e.rename.get(); box.classList.remove('hidden');
@@ -477,7 +493,9 @@ export function initStore(onPick: (name: string) => void = () => {}, shop?: Wate
       b.addEventListener('click', onClick);
       strip.appendChild(b);
     };
-    for (const [kind, e] of Object.entries(estate ?? {})) add(e.icon, e.name.replace('تطوير ', ''), () => openEstate(kind));
+    const PENS = ['coop', 'goatpen', 'cowpen'];   // الحظائر انلغت من الأزرار: صارت كلها داخل «شراء الحيوانات»
+    for (const [kind, e] of Object.entries(estate ?? {})) if (!(animalShop && PENS.includes(kind))) add(e.icon, e.name.replace('تطوير ', ''), () => openEstate(kind));
+    if (animalShop) add('🐾', 'شراء الحيوانات', openAnimals);
     add('🧱', 'الأرصفة', () => openHouseSub('pavers'));
     add('🚰', 'المضخة والماي', () => openHouseSub('water'));
     return strip;

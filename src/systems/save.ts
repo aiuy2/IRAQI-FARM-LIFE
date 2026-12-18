@@ -29,6 +29,7 @@ export type SaveData = {
   marketV?: number;        // نسخة مكان السوق (لإعادته للحائط مرة وحدة)
   marketName?: string;     // اسم السوق على اللوحة
   animalNames?: Record<string, string>;   // أسماء الحيوانات: chicken · goat · cow
+  animals?: Record<string, number>;   // عدد الحيوانات بالحظائر: chicken · goat · cow
   gems?: number;           // جواهر المزرعة
   lastDaily?: string;      // آخر يوم (حقيقي) استلم فيه مكافأة الدخول
   boostEnds?: number;      // وقت انتهاء بونص البيع (ms)

@@ -1838,6 +1838,78 @@ export function createWorld(scene: THREE.Scene) {
     penLv[k] = n; penGroups[k].visible = n >= 1; buildPen(k, n); refreshGrass();
   };
 
+  // ---------- الحيوانات داخل الحظائر (تتمشى بحرية داخل السياج) ----------
+  type AnimalKind = 'chicken' | 'goat' | 'cow';
+  const ANIMAL_PEN: Record<AnimalKind, PenKind> = { chicken: 'coop', goat: 'goatpen', cow: 'cowpen' };
+  type Critter = { g: THREE.Group; tx: number; tz: number; wait: number; speed: number; ph: number };
+  const animalRoot = {} as Record<PenKind, THREE.Group>;
+  const critters: Record<PenKind, Critter[]> = { coop: [], goatpen: [], cowpen: [] };
+  for (const k of PEN_KINDS) { const r = new THREE.Group(); r.visible = false; scene.add(r); animalRoot[k] = r; }
+  const makeAnimal = (a: AnimalKind) => {
+    const g = new THREE.Group();
+    if (a === 'chicken') {
+      g.add(box(0.34, 0.3, 0.5, 0xf4f1e8, 0, 0.38, 0)); g.add(box(0.2, 0.22, 0.2, 0xf7f4ec, 0, 0.62, 0.24));
+      g.add(box(0.06, 0.07, 0.14, 0xf0a020, 0, 0.6, 0.4)); g.add(box(0.05, 0.1, 0.14, 0xd32f2f, 0, 0.76, 0.24));
+      g.add(box(0.1, 0.22, 0.22, 0xe8e3d6, 0, 0.5, -0.3));
+      g.add(box(0.05, 0.22, 0.05, 0xf0a020, -0.08, 0.11, 0)); g.add(box(0.05, 0.22, 0.05, 0xf0a020, 0.08, 0.11, 0));
+    } else if (a === 'goat') {
+      g.add(box(0.5, 0.5, 1.0, 0x9a7650, 0, 0.75, 0)); g.add(box(0.3, 0.32, 0.38, 0xa88460, 0, 1.05, 0.62));
+      g.add(box(0.08, 0.3, 0.08, 0x3b2a1a, -0.1, 1.35, 0.6)); g.add(box(0.08, 0.3, 0.08, 0x3b2a1a, 0.1, 1.35, 0.6));
+      g.add(box(0.1, 0.18, 0.1, 0xe8dcc4, 0, 0.88, 0.82)); g.add(box(0.1, 0.1, 0.16, 0x7b5a3a, 0, 0.9, -0.55));
+      for (const [lx, lz] of [[-0.18, 0.36], [0.18, 0.36], [-0.18, -0.36], [0.18, -0.36]]) g.add(box(0.1, 0.5, 0.1, 0x6e5238, lx, 0.25, lz));
+    } else {
+      g.add(box(0.85, 0.85, 1.7, 0xf2efe8, 0, 1.0, 0)); g.add(box(0.5, 0.5, 0.5, 0xf5f2ec, 0, 1.3, 1.05));
+      g.add(box(0.88, 0.5, 0.5, 0x222222, 0, 1.12, 0.2)); g.add(box(0.88, 0.4, 0.4, 0x222222, 0, 1.1, -0.55));
+      g.add(box(0.32, 0.22, 0.12, 0xf0b8b0, 0, 1.2, 1.34));
+      g.add(box(0.08, 0.2, 0.08, 0xe8dcc4, -0.2, 1.62, 1.0)); g.add(box(0.08, 0.2, 0.08, 0xe8dcc4, 0.2, 1.62, 1.0));
+      g.add(box(0.1, 0.5, 0.1, 0x222222, 0, 0.85, -0.95));
+      for (const [lx, lz] of [[-0.28, 0.6], [0.28, 0.6], [-0.28, -0.6], [0.28, -0.6]]) g.add(box(0.16, 0.6, 0.16, 0xe6e2da, lx, 0.3, lz));
+    }
+    return g;
+  };
+  const critterBox = (k: PenKind) => {
+    const e = EXT[k], m = 1.3;
+    return { x0: e.minX + m, x1: e.maxX - m, z0: e.minZ + m, z1: e.maxZ - m };
+  };
+  const addAnimal = (a: AnimalKind) => {
+    const k = ANIMAL_PEN[a], b = critterBox(k), g = makeAnimal(a);
+    const x = b.x0 + Math.random() * Math.max(0.1, b.x1 - b.x0), z = b.z0 + Math.random() * Math.max(0.1, b.z1 - b.z0);
+    g.position.set(x, 0, z); g.rotation.y = Math.random() * Math.PI * 2;
+    animalRoot[k].add(g);
+    critters[k].push({ g, tx: x, tz: z, wait: Math.random() * 3, speed: a === 'chicken' ? 0.9 : a === 'goat' ? 0.7 : 0.5, ph: Math.random() * 6 });
+  };
+  const setAnimals = (counts: Record<string, number> | undefined) => {
+    for (const a of Object.keys(ANIMAL_PEN) as AnimalKind[]) {
+      const k = ANIMAL_PEN[a], want = Math.max(0, Math.min(60, Math.floor(counts?.[a] ?? 0)));
+      while (critters[k].length > want) { const c = critters[k].pop()!; animalRoot[k].remove(c.g); }
+      while (critters[k].length < want) addAnimal(a);
+    }
+  };
+  const tickAnimals = (dt: number) => {
+    for (const k of PEN_KINDS) {
+      const root = animalRoot[k], on = penLv[k] >= 1;
+      root.visible = on; if (!on) continue;
+      root.position.copy(anchors[k]);
+      const b = critterBox(k);
+      for (const c of critters[k]) {
+        const p = c.g.position;
+        p.x = Math.max(b.x0, Math.min(b.x1, p.x)); p.z = Math.max(b.z0, Math.min(b.z1, p.z));
+        if (c.wait > 0) { c.wait -= dt; c.g.position.y = 0; continue; }
+        const dx = c.tx - p.x, dz = c.tz - p.z, d = Math.hypot(dx, dz);
+        if (d < 0.15) {
+          c.wait = 1.5 + Math.random() * 4;
+          c.tx = b.x0 + Math.random() * Math.max(0.1, b.x1 - b.x0); c.tz = b.z0 + Math.random() * Math.max(0.1, b.z1 - b.z0);
+          continue;
+        }
+        const st = Math.min(d, c.speed * dt);
+        p.x += dx / d * st; p.z += dz / d * st;
+        const want = Math.atan2(dx, dz); let da = want - c.g.rotation.y; da = Math.atan2(Math.sin(da), Math.cos(da));
+        c.g.rotation.y += da * Math.min(1, dt * 6);
+        c.ph += dt * c.speed * 9; p.y = Math.abs(Math.sin(c.ph)) * 0.05;
+      }
+    }
+  };
+
   // ---------- نقل المباني ----------
   const groups: Record<PlaceKind, THREE.Group> = { house, well: wellG, market, coop: penGroups.coop, goatpen: penGroups.goatpen, cowpen: penGroups.cowpen };
   const footprint = new THREE.Mesh(new THREE.PlaneGeometry(1, 1),
@@ -1879,6 +1951,7 @@ export function createWorld(scene: THREE.Scene) {
       leaves[0].rotation.y = -gateOpen * 1.7; leaves[1].rotation.y = gateOpen * 1.7;
       traffic.update(dt);
       tickWorkers(dt, x, z);
+      tickAnimals(dt);
       // الباب أوتوماتيكي: ينفتح عند الاقتراب منه، وينقفل لمن يدخل البيت أو يبتعد
       const dd = Math.hypot(x - HOUSE_POS.x, z - (HOUSE_POS.z + 3));
       doorOpen = houseLevel >= 1 && !sleeping && dd < 2.8 && z > HOUSE_POS.z + 1.4;
@@ -2109,6 +2182,7 @@ export function createWorld(scene: THREE.Scene) {
     endMove() { moving = null; footprint.visible = false; },
     clampTarget,
     setPenRot,
+    addAnimal, setAnimals,
     getPenRots(): Record<string, number> { return { ...penRot }; },
     setPenRots(r: Record<string, number> | undefined) { if (r) for (const k of PEN_KINDS) if (Number.isFinite(r[k])) { penRot[k] = ((Math.round(r[k]) % 4) + 4) % 4; if (penLv[k] >= 1) buildPen(k, penLv[k]); } },
     callTruck: (onLoaded: () => void) => traffic.call(onLoaded),

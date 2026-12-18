@@ -14,7 +14,7 @@ import { Pavers, PAVERS, PAVER_BY_ID, PAVER_REFUND, paverThumb, PAVER_LIMIT, typ
 import { Atmosphere, QUALITY_NAMES, QUALITY_ORDER, getQuality, setQuality } from './systems/weather';
 import {
   CROPS, CROP_ORDER, CROP_BY_NAME, REFUND_RATE, type CropType, START_MONEY, TANK_TIERS, PUMP_TIERS,
-  PUMP_COST_PER_LITRE, DAY_SECONDS, HOUSE_NAMES, HOUSE_COSTS, HOUSE_HOURS, DRIP_COST, DRIP_TANK_FACTOR, ESTATE, ESTATE_KINDS, PEN_KINDS, PEN_DELETE_REFUND, MARKET_BONUS, type EstateKind,
+  PUMP_COST_PER_LITRE, DAY_SECONDS, HOUSE_NAMES, HOUSE_COSTS, HOUSE_HOURS, DRIP_COST, DRIP_TANK_FACTOR, ESTATE, ESTATE_KINDS, PEN_KINDS, PEN_DELETE_REFUND, ANIMAL_TYPES, MARKET_BONUS, type EstateKind,
   PLANT_FREE_LIMIT, PLANT_GEM_COST, PALM_GEM_COST, CITRUS_GEM_COST, TREE_GEM_COST, limitGroupOf,
   START_GEMS, DAILY_GEMS, BOOST_BONUS, BOOST_MINUTES, BOOST_COST, FILL_TANK_COST, WATER_ALL_COST, GEM_PACKS, GEM_TOPUPS
 } from './config';
@@ -101,6 +101,10 @@ const ANIMAL_DEFAULTS: Record<string, string> = { chicken: 'دجاج', goat: 'م
 const animalNames: Record<string, string> = { ...ANIMAL_DEFAULTS };
 for (const k of Object.keys(ANIMAL_DEFAULTS)) { const v = saved.animalNames?.[k]; if (typeof v === 'string' && v.trim()) animalNames[k] = v.trim().slice(0, 20); }
 world.setPenRots(saved.penRot);
+// عدد الحيوانات بكل حظيرة (محفوظ)
+const animalCount: Record<string, number> = { chicken: 0, goat: 0, cow: 0 };
+for (const a of ANIMAL_TYPES) { const v = Number(saved.animals?.[a.id]); if (Number.isFinite(v) && v > 0) animalCount[a.id] = Math.floor(v); }
+world.setAnimals(animalCount);
 const upgrade = new HouseUpgrade(scene);
 upgrade.setLevel(world.houseLevel, world.houseGroup);
 farm.restore(saved.crops);
@@ -333,6 +337,39 @@ const estateShop = (kind: EstateKind) => ({
 });
 
 
+// ---------- شراء الحيوانات: كل حيوان يدخل حظيرته مباشرة ----------
+const penCap = (a: typeof ANIMAL_TYPES[number]) => state.estate[a.pen] >= 1 ? a.capBase + a.capPerLv * (state.estate[a.pen] - 1) : 0;
+const animalShop = {
+  money: () => state.money,
+  rows: (): ShopRow[] => {
+    const rows: ShopRow[] = [];
+    for (const a of ANIMAL_TYPES) {
+      const built = state.estate[a.pen] >= 1, cap = penCap(a), n = animalCount[a.id];
+      const base = { id: `buy:${a.id}`, name: a.name, emoji: a.emoji, bg: ESTATE[a.pen].bg, price: a.price };
+      if (!built) {
+        rows.push({ ...base, desc: `ما عندك ${ESTATE[a.pen].name} — ابنها أول وبعدين اشتري الحيوان`, price: ESTATE[a.pen].tiers[1].cost, showPrice: true, status: 'available', btn: 'ابنِ الحظيرة' });
+      } else if (n >= cap) {
+        rows.push({ ...base, desc: `الحظيرة ممتلئة (${n}/${cap}) — طوّرها لتزيد السعة`, status: 'owned', label: 'ممتلئة' });
+      } else {
+        rows.push({ ...base, desc: `عندك ${n} من ${cap} — تروح مباشرة لـ${ESTATE[a.pen].name}`, status: 'available', btn: 'شراء', showPrice: true });
+      }
+    }
+    for (const a of ANIMAL_TYPES) if (state.estate[a.pen] >= 1)
+      rows.push({ id: `pen:${a.pen}`, name: `تطوير ${ESTATE[a.pen].name}`, emoji: '🏗️', bg: ESTATE[a.pen].bg, price: 0, desc: `المستوى ${state.estate[a.pen]} من 7 · ترقية · حذف الحظيرة`, status: 'available', btn: 'فتح' });
+    return rows;
+  },
+  buy(id: string) {
+    const a = ANIMAL_TYPES.find(x => `buy:${x.id}` === id); if (!a) return;
+    if (state.estate[a.pen] < 1) { message(`ابني ${ESTATE[a.pen].name} أول، وبعدها اشتري الحيوان 🏗️`); estateShop(a.pen).buy(`${a.pen}:1`); return; }
+    if (animalCount[a.id] >= penCap(a)) return message(`${ESTATE[a.pen].name} ممتلئة. طوّرها لتزيد السعة.`);
+    if (state.money < a.price) return message(`سعر ${a.name} ${fmt(a.price)} د.ع، رصيدك ما يكفي.`);
+    state.money -= a.price; animalCount[a.id]++; world.addAnimal(a.id);
+    save(false); updateHud();
+    message(`اشتريت ${a.name} ${a.emoji} ودخلت مباشرة لـ${ESTATE[a.pen].name} ✅`);
+  },
+  names: { get: (a: string) => animalNames[a] ?? '', set: (a: string, n: string) => { animalNames[a] = n.trim().slice(0, 20) || ANIMAL_DEFAULTS[a]; save(false); message(`تم تغيير الاسم إلى «${animalNames[a]}» ✅`); } }
+};
+
 // ---------- حذف الحظيرة (ضغطتين للتأكيد) ----------
 let penDelArm = { k: '', t: 0 };
 const penDelArmed = (k: string) => penDelArm.k === k && Date.now() - penDelArm.t < 4000;
@@ -344,6 +381,8 @@ function deletePen(k: EstateKind) {
   let back = 0;
   ESTATE[k].tiers.forEach((t, lv) => { if (lv >= 1 && lv <= state.estateMax[k]) back += t.cost; });
   back = Math.round(back * PEN_DELETE_REFUND);
+  for (const a of ANIMAL_TYPES) if (a.pen === k && animalCount[a.id] > 0) { back += animalCount[a.id] * a.price; animalCount[a.id] = 0; }   // الحيوانات ترجع بسعرها
+  world.setAnimals(animalCount);
   state.money += back; state.estate[k] = 0; state.estateMax[k] = 0; applyEstate(k); save(false); updateHud();
   $('#store').classList.add('hidden');
   message(back > 0 ? `تم حذف ${ESTATE[k].name} ورجع لك ${fmt(back)} د.ع.` : `تم حذف ${ESTATE[k].name}. تقدر تشتريها من جديد بأي وقت.`);
@@ -519,7 +558,7 @@ const plantStore = initStore(name => {
     animals: PEN_KINDS.includes(k) ? { get: (a: string) => animalNames[a] ?? '', set: (a: string, n: string) => { animalNames[a] = n.trim().slice(0, 20) || ANIMAL_DEFAULTS[a]; save(false); message(`تم تغيير الاسم إلى «${animalNames[a]}» ✅`); } } : undefined,
     rename: k === 'market' ? { get: () => world.marketName, set: (n: string) => { world.setMarketName(n); save(false); message(`تم تغيير اسم السوق إلى «${world.marketName}» ✅`); } } : undefined
   }])) as Record<EstateKind, { icon: string; name: string; shop: ReturnType<typeof estateShop>; rename?: { get(): string; set(n: string): void }; animals?: { get(a: string): string; set(a: string, n: string): void }; extra?: { label(): string; run(): void }; note?: () => string }>,
-  gemShop, name => priceOf(CROP_BY_NAME[name] ?? ''));
+  gemShop, name => priceOf(CROP_BY_NAME[name] ?? ''), animalShop);
 $('#gems').addEventListener('click', () => plantStore.openGems('topup'));   // علامة + بجنب العداد تفتح الشحن مباشرة
 if (legacyRefund) { save(false); setTimeout(() => message(`انحذفت الكهرباء والإنارة من اللعبة، ورجعنا لك ${fmt(legacyRefund)} د.ع ثمن أعمدة الإنارة 💰`), 800); }
 $('#menuToggle').addEventListener('click', () => $('#side').classList.toggle('hidden'));
@@ -544,7 +583,7 @@ function collect(): SaveData {
     crops: farm.serialize(), pavers: pavers.serialize(), inventory: state.inventory, pumpOn: state.pumpOn,
     tankLevel: state.tankLevel, pumpLevel: state.pumpLevel, tankColor: state.tankColor,
     dripOwned: state.dripOwned, dripOn: state.dripOn, weather: atm.serialize(),
-    time: state.time, day: state.day, estate: state.estate, estateMax: state.estateMax, marketName: world.marketName, animalNames: { ...animalNames }, flag: state.flag
+    time: state.time, day: state.day, estate: state.estate, estateMax: state.estateMax, marketName: world.marketName, animalNames: { ...animalNames }, animals: { ...animalCount }, flag: state.flag
   };
 }
 function save(manual: boolean) {
