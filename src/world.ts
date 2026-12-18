@@ -1225,6 +1225,7 @@ export function createWorld(scene: THREE.Scene) {
     });
   };
   const tvTurn = (on: boolean) => {
+    if (on && !TV_ALBUMS[tvAlbum]) return;   // ما كو فيديوات
     tvPower = on;
     if (on) {
       const v = tvEnsure();
