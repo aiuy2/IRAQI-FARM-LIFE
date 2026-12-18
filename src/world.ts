@@ -160,7 +160,7 @@ export function createWorld(scene: THREE.Scene) {
   const anchors: Record<PlaceKind, THREE.Vector3> = { house: HOUSE_POS, well: WELL_POS, market: MARKET_POS,
     coop: new THREE.Vector3(14, 0, -38), goatpen: new THREE.Vector3(27, 0, -38), cowpen: new THREE.Vector3(38, 0, -37), pigeon: new THREE.Vector3(-9, 0, -32) };
   const penLv: Record<PenKind, number> = { coop: 0, goatpen: 0, cowpen: 0 };   // 0 = غير مبنية، 1..7 = مستوى الحظيرة
-  let pigeonLv = 0;   // 0 = غير مبني، 1..10 = مستوى برج الحمام
+  let pigeonLv = 0;   // 0 = غير مبني، 1..8 = مستوى برج الحمام (طوابق)
   const placed = (k: PlaceKind) => k === 'pigeon' ? pigeonLv >= 1 : (!isPen(k) || penLv[k] >= 1);
   // h = ارتفاع العائق (تستعمله الكاميرا حتى تعرف تمرّ من فوق الجدران القصيرة)
   // الإحداثيات نسبة لمرساة المبنى
@@ -1845,11 +1845,11 @@ export function createWorld(scene: THREE.Scene) {
   const pigeonG = new THREE.Group(); pigeonG.position.copy(anchors.pigeon); scene.add(pigeonG);
   const pigeonTower = new PigeonTower(pigeonG);
   const setPigeon = (lv: number) => {
-    pigeonLv = Math.max(0, Math.min(10, Math.floor(lv) || 0));
+    pigeonLv = Math.max(0, Math.min(8, Math.floor(lv) || 0));
     for (let i = obstacles.length - 1; i >= 0; i--) if (obstacles[i].kind === 'pigeon') obstacles.splice(i, 1);
     pigeonTower.setLevel(pigeonLv);
     if (pigeonLv >= 1) block('pigeon', 0, 0, pigeonTower.radius, pigeonTower.radius, undefined, pigeonTower.height);
-    const gr = pigeonLv >= 6 ? 3.7 : pigeonLv >= 4 ? 3.1 : 2.6;   // العشب يختفي بس تحت مساحة البرج الفعلية (مو مساحة النقل الكاملة)
+    const gr = 2.8;   // العشب يختفي بس تحت مساحة البرج الفعلية (مو مساحة النقل الكاملة)
     PEN_ACT.pigeon = { minX: -gr, maxX: gr, minZ: -gr, maxZ: gr };
     refreshGrass();
   };
