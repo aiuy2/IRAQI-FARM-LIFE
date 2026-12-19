@@ -397,3 +397,19 @@ const gemLadder = (kind: CropKind, min: number, max: number): Record<CropType, n
 export const PALM_GEM_COST: Record<CropType, number> = gemLadder('palm', PALM_GEM_MIN, PALM_GEM_MAX);
 export const CITRUS_GEM_COST: Record<CropType, number> = gemLadder('citrus', CITRUS_GEM_MIN, CITRUS_GEM_MAX);
 export const TREE_GEM_COST: Record<CropType, number> = gemLadder('tree', TREE_GEM_MIN, TREE_GEM_MAX);
+
+// ---------- رعاية الحيوانات: علف يومي بالعملات ← إنتاج بعد 24 ساعة (بيض / حليب) ----------
+export const PRODUCE_HOURS = 24;   // مدة الإنتاج بالساعات الحقيقية (غيّرها لـ 0.01 إذا تريد تجرّب بسرعة)
+export type ProduceKind = 'egg' | 'goatMilk' | 'cowMilk';
+export const ANIMAL_CARE: Record<AnimalType, {
+  feedCost: number;        // سعر العلف لكل حيوان بكل مرة (عملات)
+  produce: ProduceKind;
+  unit: string;            // وحدة المنتج بالرسالة
+  emoji: string;
+  price: number;           // سعر بيع الوحدة عبر الشاحنة
+  feedBtn: string; collectBtn: string; productName: string;
+}> = {
+  chicken: { feedCost: 100, produce: 'egg', unit: 'بيضة', emoji: '🥚', price: 400, feedBtn: 'اعلف الدجاج', collectBtn: 'استلام البيض', productName: 'بيض' },
+  goat: { feedCost: 400, produce: 'goatMilk', unit: 'قلاص حليب ماعز', emoji: '🥛', price: 1800, feedBtn: 'اعلف الماعز', collectBtn: 'استلام الحليب', productName: 'حليب ماعز' },
+  cow: { feedCost: 800, produce: 'cowMilk', unit: 'قلاص حليب بقر', emoji: '🥛', price: 3500, feedBtn: 'اعلف البقر', collectBtn: 'استلام الحليب', productName: 'حليب بقر' }
+};

@@ -14,7 +14,7 @@ import { Pavers, PAVERS, PAVER_BY_ID, PAVER_REFUND, paverThumb, PAVER_LIMIT, typ
 import { Atmosphere, QUALITY_NAMES, QUALITY_ORDER, getQuality, setQuality } from './systems/weather';
 import {
   CROPS, CROP_ORDER, CROP_BY_NAME, REFUND_RATE, type CropType, START_MONEY, TANK_TIERS, PUMP_TIERS,
-  PUMP_COST_PER_LITRE, DAY_SECONDS, HOUSE_NAMES, HOUSE_COSTS, HOUSE_HOURS, DRIP_COST, DRIP_TANK_FACTOR, ESTATE, ESTATE_KINDS, PEN_KINDS, PEN_DELETE_REFUND, ANIMAL_TYPES, MARKET_BONUS, type EstateKind,
+  PUMP_COST_PER_LITRE, DAY_SECONDS, HOUSE_NAMES, HOUSE_COSTS, HOUSE_HOURS, DRIP_COST, DRIP_TANK_FACTOR, ESTATE, ESTATE_KINDS, PEN_KINDS, PEN_DELETE_REFUND, ANIMAL_TYPES, ANIMAL_CARE, PRODUCE_HOURS, MARKET_BONUS, type EstateKind,
   PLANT_FREE_LIMIT, PLANT_GEM_COST, PALM_GEM_COST, CITRUS_GEM_COST, TREE_GEM_COST, limitGroupOf,
   START_GEMS, DAILY_GEMS, BOOST_BONUS, BOOST_MINUTES, BOOST_COST, FILL_TANK_COST, WATER_ALL_COST, GEM_PACKS, GEM_TOPUPS
 } from './config';
@@ -105,6 +105,15 @@ world.setPenRots(saved.penRot);
 const animalCount: Record<string, number> = { chicken: 0, goat: 0, cow: 0 };
 for (const a of ANIMAL_TYPES) { const v = Number(saved.animals?.[a.id]); if (Number.isFinite(v) && v > 0) animalCount[a.id] = Math.floor(v); }
 world.setAnimals(animalCount);
+// منتجات الحيوانات (بيض/حليب) بالمخزن لحد ما تنباع بالشاحنة
+const produce: Record<string, number> = { egg: 0, goatMilk: 0, cowMilk: 0 };
+for (const k of Object.keys(produce)) { const v = Number(saved.produce?.[k]); if (Number.isFinite(v) && v > 0) produce[k] = Math.floor(v); }
+// علف كل نوع: وقت جاهزية الإنتاج (ms حقيقي) وعدد القطع اللي راح تنتج
+const care: Record<string, { readyAt: number; pending: number }> = {};
+for (const a of ANIMAL_TYPES) {
+  const c = saved.care?.[a.id];
+  care[a.id] = { readyAt: Number(c?.readyAt) || 0, pending: Math.max(0, Math.floor(Number(c?.pending)) || 0) };
+}
 const upgrade = new HouseUpgrade(scene);
 upgrade.setLevel(world.houseLevel, world.houseGroup);
 farm.restore(saved.crops);
@@ -189,6 +198,19 @@ function updateHud() {
   if (pd) $('#paverMore').textContent = `🧱 قطعة ثانية: ${pd.name} (${fmt(pd.price)})`;
   const doorBtn = $('#doorBtn');
   doorBtn.classList.add('hidden'); // الباب أوتوماتيكي
+  // أزرار الحظيرة: تطلع لمن توكف قرب حظيرة مبنية
+  const np = (!visiting && free && !mv && !pm) ? world.nearPen(player.position.x, player.position.z) : null;
+  const pa = np ? penAnimal(np) : undefined;
+  const penBox = $('#penBox');
+  if (np && pa) {
+    const cfg = ANIMAL_CARE[pa.id], cr = care[pa.id], n = animalCount[pa.id], now = Date.now();
+    const ready = cr.pending > 0 && now >= cr.readyAt, waiting = cr.pending > 0 && now < cr.readyAt;
+    const bc = $('#penCollect'), bf = $('#penFeed'), st = $('#penStatus');
+    bc.classList.toggle('hidden', !ready); bc.textContent = `${cfg.emoji} ${cfg.collectBtn} (${cr.pending})`;
+    bf.classList.toggle('hidden', !(cr.pending === 0 && n > 0)); bf.textContent = `🌾 ${cfg.feedBtn} — ${fmt(cfg.feedCost * n)}`;
+    st.classList.toggle('hidden', !(waiting || n === 0)); st.textContent = n === 0 ? `${pa.emoji} الحظيرة فاضية — اشتر ${pa.name} من المتجر` : `⏳ ${cfg.productName} يجهز بعد ${leftText(cr.readyAt - now)}`;
+    penBox.classList.remove('hidden'); penBox.dataset.pen = np;
+  } else penBox.classList.add('hidden');
   const n = farm.nearest(player.position, plantReach());
   $('#hint').textContent = n
     ? CROPS[n.type].decor ? `${CROPS[n.type].icon} ${CROPS[n.type].name} · للزينة 🌸` : `${CROPS[n.type].icon} ${n.fruit >= 1 ? 'ناضج — اضغط حصاد' : n.growth < 1 ? `نمو ${Math.round(n.growth * 100)}%` : `الثمر ${Math.round(n.fruit * 100)}%`} · ماء ${Math.round(n.water * 100)}%${n.water < 0.12 ? ' ⚠ عطشان' : ''}`
@@ -381,7 +403,7 @@ function deletePen(k: EstateKind) {
   let back = 0;
   ESTATE[k].tiers.forEach((t, lv) => { if (lv >= 1 && lv <= state.estateMax[k]) back += t.cost; });
   back = Math.round(back * PEN_DELETE_REFUND);
-  for (const a of ANIMAL_TYPES) if (a.pen === k && animalCount[a.id] > 0) { back += animalCount[a.id] * a.price; animalCount[a.id] = 0; }   // الحيوانات ترجع بسعرها
+  for (const a of ANIMAL_TYPES) if (a.pen === k && animalCount[a.id] > 0) { back += animalCount[a.id] * a.price; animalCount[a.id] = 0; care[a.id].pending = 0; }   // الحيوانات ترجع بسعرها
   world.setAnimals(animalCount);
   state.money += back; state.estate[k] = 0; state.estateMax[k] = 0; applyEstate(k); save(false); updateHud();
   $('#store').classList.add('hidden');
@@ -583,7 +605,8 @@ function collect(): SaveData {
     crops: farm.serialize(), pavers: pavers.serialize(), inventory: state.inventory, pumpOn: state.pumpOn,
     tankLevel: state.tankLevel, pumpLevel: state.pumpLevel, tankColor: state.tankColor,
     dripOwned: state.dripOwned, dripOn: state.dripOn, weather: atm.serialize(),
-    time: state.time, day: state.day, estate: state.estate, estateMax: state.estateMax, marketName: world.marketName, animalNames: { ...animalNames }, animals: { ...animalCount }, flag: state.flag
+    time: state.time, day: state.day, estate: state.estate, estateMax: state.estateMax, marketName: world.marketName, animalNames: { ...animalNames }, animals: { ...animalCount }, flag: state.flag,
+    produce: { ...produce }, care: JSON.parse(JSON.stringify(care))
   };
 }
 function save(manual: boolean) {
@@ -764,6 +787,36 @@ function plantCrop(id: CropType) {
   else if (r === 'blocked') message('لا يمكن الزراعة هنا (عائق).');
   else message('هذا خارج حدود الأرض الزراعية.');
 }
+// ---------- رعاية الحيوانات: علف ← 24 ساعة ← استلام البيض/الحليب ----------
+let penBusyUntil = 0;
+const leftText = (ms: number) => { const m = Math.max(1, Math.ceil(ms / 60000)), h = Math.floor(m / 60); return h ? `${h} ساعة و${m % 60} دقيقة` : `${m} دقيقة`; };
+const penAnimal = (pen: string) => ANIMAL_TYPES.find(a => a.pen === pen);
+function feedAnimals(pen: string) {
+  const a = penAnimal(pen); if (!a || Date.now() < penBusyUntil) return;
+  const n = animalCount[a.id], cr = care[a.id], cfg = ANIMAL_CARE[a.id];
+  if (n < 1) return message(`ما عندك ${a.name} بالحظيرة. اشتريها من المتجر 🐾`);
+  if (cr.pending > 0) return message('هذي الحظيرة آكلة وتنتظر الإنتاج.');
+  const cost = cfg.feedCost * n;
+  if (state.money < cost) return message(`العلف يكلّف ${fmt(cost)} د.ع (${fmt(cfg.feedCost)} لكل واحد)، رصيدك ما يكفي.`);
+  state.money -= cost; cr.pending = n; cr.readyAt = Date.now() + PRODUCE_HOURS * 3600000;
+  penBusyUntil = Date.now() + 3300;
+  const c = world.penCenter(pen as 'coop' | 'goatpen' | 'cowpen');
+  player.act('feed', c);
+  setTimeout(() => world.feedPen(pen as 'coop' | 'goatpen' | 'cowpen', player.position.x, player.position.z), 1100);   // الحبوب توصل مع رمية اليد
+  save(false); updateHud();
+  message(`رميت العلف 🌾 (دفعت ${fmt(cost)} د.ع) — ${cfg.productName} يجهز بعد ${PRODUCE_HOURS} ساعة.`);
+}
+function collectProduce(pen: string) {
+  const a = penAnimal(pen); if (!a || Date.now() < penBusyUntil) return;
+  const cr = care[a.id], cfg = ANIMAL_CARE[a.id];
+  if (cr.pending < 1) return;
+  if (Date.now() < cr.readyAt) return message(`ما جهز بعد، باقي ${leftText(cr.readyAt - Date.now())}.`);
+  const n = cr.pending; produce[cfg.produce] += n; cr.pending = 0;
+  penBusyUntil = Date.now() + 3300;
+  player.act('harvest', world.penCenter(pen as 'coop' | 'goatpen' | 'cowpen'));
+  save(false); updateHud();
+  message(`${cfg.emoji} استلمت ${n} ${cfg.unit}. بيعها من ☰ ← «اطلب شاحنة البيع».`, 4500);
+}
 const actions: Record<string, () => void> = {
   flag() {
     $('#side').classList.add('hidden');
@@ -814,12 +867,13 @@ const actions: Record<string, () => void> = {
   },
   sell() {
     if (world.truckBusy) return message('الشاحنة بالطريق، انتظرها 🚚');
-    const has = CROP_ORDER.some(t => state.inventory[t] > 0);
-    if (!has) return message('لا توجد محاصيل للبيع. احصد أولاً.');
+    const has = CROP_ORDER.some(t => state.inventory[t] > 0) || ANIMAL_TYPES.some(a => produce[ANIMAL_CARE[a.id].produce] > 0);
+    if (!has) return message('لا توجد محاصيل أو منتجات للبيع. احصد أو استلم البيض والحليب أولاً.');
     $('#side').classList.add('hidden');
     world.callTruck(() => {   // الشاحنة خلصت التحميل: ناخذ المحاصيل ونكتب المبلغ
       let total = 0;
       for (const t of CROP_ORDER) { total += state.inventory[t] * CROPS[t].unitPrice; state.inventory[t] = 0; }
+      for (const a of ANIMAL_TYPES) { const pk = ANIMAL_CARE[a.id].produce; total += produce[pk] * ANIMAL_CARE[a.id].price; produce[pk] = 0; }
       if (!total) return message('الشاحنة ما لقت محاصيل.');
       const bonus = (MARKET_BONUS[state.estate.market] ?? 0) + tool.sellBonus(); total = Math.round(total * (1 + bonus));
       state.money += total;
@@ -997,6 +1051,8 @@ function updateMove() {
   mv.ok = world.canPlace(mv.kind, c.x, c.z, (a, b2, c2, d) => farm.anyIn(a, b2, c2, d));
   world.showFootprint(mv.kind, c.x, c.z, mv.ok);
 }
+$('#penFeed').addEventListener('click', () => { feedAnimals($('#penBox').dataset.pen ?? ''); updateHud(); });
+$('#penCollect').addEventListener('click', () => { collectProduce($('#penBox').dataset.pen ?? ''); updateHud(); });
 document.querySelectorAll<HTMLButtonElement>('[data-action]').forEach(btn => {
   btn.addEventListener('click', () => { actions[btn.dataset.action!]?.(); updateHud(); });
 });

@@ -1860,10 +1860,16 @@ export function createWorld(scene: THREE.Scene) {
   type AnimalKind = 'chicken' | 'goat' | 'cow';
   const ANIMAL_PEN: Record<AnimalKind, PenKind> = { chicken: 'coop', goat: 'goatpen', cow: 'cowpen' };
   type Critter = { g: THREE.Group; tx: number; tz: number; wait: number; speed: number; ph: number; hid?: boolean; sheltered?: boolean };
+  const feeding: Partial<Record<PenKind, { x: number; z: number; t: number }>> = {};   // مكان رمي العلف ومدة الأكل
+  const grainGeo = new THREE.SphereGeometry(0.05, 6, 4), grainMat = new THREE.MeshStandardMaterial({ color: 0xe6c04a, roughness: 1 });
+  const grains = {} as Record<PenKind, THREE.Mesh[]>;
   let shelter = false;   // ثلج نازل: الحيوانات تلجأ للسقيفة
   const animalRoot = {} as Record<PenKind, THREE.Group>;
   const critters: Record<PenKind, Critter[]> = { coop: [], goatpen: [], cowpen: [] };
-  for (const k of PEN_KINDS) { const r = new THREE.Group(); r.visible = false; scene.add(r); animalRoot[k] = r; }
+  for (const k of PEN_KINDS) {
+    const r = new THREE.Group(); r.visible = false; scene.add(r); animalRoot[k] = r;
+    grains[k] = Array.from({ length: 26 }, () => { const m = new THREE.Mesh(grainGeo, grainMat); m.visible = false; m.scale.set(1, 0.6, 1); r.add(m); return m; });
+  }
   const boxAnimal = (a: AnimalKind) => {   // مجسم بديل (مكعبات) إذا فشل تحميل الموديل
     const g = new THREE.Group();
     if (a === 'chicken') {
@@ -1901,6 +1907,32 @@ export function createWorld(scene: THREE.Scene) {
       while (critters[k].length < want) addAnimal(a);
     }
   };
+  /** رمي العلف: حبوب تنتثر عند أقرب نقطة للاعب، والحيوانات تركض لها وتاكل */
+  const feedPen = (k: PenKind, wx: number, wz: number) => {
+    if (penLv[k] < 1) return;
+    const b = critterBox(k), a = anchors[k];
+    const x = Math.max(b.x0, Math.min(b.x1, wx - a.x)), z = Math.max(b.z0, Math.min(b.z1, wz - a.z));
+    feeding[k] = { x, z, t: 9 };
+    grains[k].forEach((m, i) => {
+      m.position.set(Math.max(b.x0, Math.min(b.x1, x + (Math.random() * 2 - 1) * 1.6)), 0.05, Math.max(b.z0, Math.min(b.z1, z + (Math.random() * 2 - 1) * 1.2)));
+      m.scale.setScalar(0.9 + (i % 3) * 0.12); m.visible = true;
+    });
+    for (const c of critters[k]) {
+      if (c.hid) continue;
+      c.tx = Math.max(b.x0, Math.min(b.x1, x + (Math.random() * 2 - 1) * 1.5)); c.tz = Math.max(b.z0, Math.min(b.z1, z + (Math.random() * 2 - 1) * 1.1));
+      c.wait = Math.random() * 1.1;
+    }
+  };
+  /** هل اللاعب واقف قرب حظيرة مبنية؟ (برّه السياج بمسافة قصيرة) */
+  const nearPen = (x: number, z: number, margin = 3.2): PenKind | null => {
+    for (const k of PEN_KINDS) {
+      if (penLv[k] < 1) continue;
+      const a = anchors[k], e = EXT[k];
+      if (x > a.x + e.minX - margin && x < a.x + e.maxX + margin && z > a.z + e.minZ - margin && z < a.z + e.maxZ + margin) return k;
+    }
+    return null;
+  };
+  const penCenter = (k: PenKind) => { const a = anchors[k], e = EXT[k]; return new THREE.Vector3(a.x + (e.minX + e.maxX) / 2, 0, a.z + (e.minZ + e.maxZ) / 2); };
   const tickAnimals = (dt: number) => {
     const t = performance.now() / 1000;
     for (const k of PEN_KINDS) {
@@ -1908,11 +1940,19 @@ export function createWorld(scene: THREE.Scene) {
       root.visible = on; if (!on) continue;
       root.position.copy(anchors[k]);
       const b = critterBox(k), spot = shedSpot[k], ss = shelter ? spot : undefined;
+      const fd = feeding[k];
+      if (fd && fd.t > 0) {
+        fd.t -= dt;
+        const gs = grains[k];
+        gs.forEach((m, i) => { if (m.visible) m.scale.setScalar(Math.max(0.01, Math.min(1, fd.t / 2.5)) * (0.9 + (i % 3) * 0.12)); });
+        if (fd.t <= 0) gs.forEach(m => { m.visible = false; });
+      }
       const pick = (c: Critter) => {
         if (ss) {
           if (k === 'coop') { c.tx = ss.dx; c.tz = ss.dz; }   // الدجاج يدخل بيته من الباب
           else { c.tx = ss.cx + (Math.random() * 2 - 1) * Math.max(0.2, ss.hw - 0.7); c.tz = ss.cz + (Math.random() * 2 - 1) * Math.max(0.2, ss.hd - 0.6); }
-        } else { c.tx = b.x0 + Math.random() * Math.max(0.1, b.x1 - b.x0); c.tz = b.z0 + Math.random() * Math.max(0.1, b.z1 - b.z0); }
+        } else if (fd && fd.t > 0) { c.tx = fd.x + (Math.random() * 2 - 1) * 1.5; c.tz = fd.z + (Math.random() * 2 - 1) * 1.1; }   // وقت العلف: يتجمعون عند الأكل
+        else { c.tx = b.x0 + Math.random() * Math.max(0.1, b.x1 - b.x0); c.tz = b.z0 + Math.random() * Math.max(0.1, b.z1 - b.z0); }
         c.tx = Math.max(b.x0, Math.min(b.x1, c.tx)); c.tz = Math.max(b.z0, Math.min(b.z1, c.tz));
       };
       for (const c of critters[k]) {
@@ -1935,7 +1975,7 @@ export function createWorld(scene: THREE.Scene) {
         const dx = c.tx - p.x, dz = c.tz - p.z, d = Math.hypot(dx, dz);
         if (d < 0.15) {
           if (ss && k === 'coop') { c.hid = true; c.g.visible = false; continue; }   // دخل البيت
-          c.wait = (ss ? 2 : 1.5) + Math.random() * 4;
+          c.wait = fd && fd.t > 0 && !ss ? 0.5 + Math.random() * 1.3 : (ss ? 2 : 1.5) + Math.random() * 4;
           pick(c);
           continue;
         }
@@ -2224,7 +2264,7 @@ export function createWorld(scene: THREE.Scene) {
     endMove() { moving = null; footprint.visible = false; },
     clampTarget,
     setPenRot,
-    addAnimal, setAnimals,
+    addAnimal, setAnimals, feedPen, nearPen, penCenter,
     getPenRots(): Record<string, number> { return { ...penRot }; },
     setPenRots(r: Record<string, number> | undefined) { if (r) for (const k of PEN_KINDS) if (Number.isFinite(r[k])) { penRot[k] = ((Math.round(r[k]) % 4) + 4) % 4; if (penLv[k] >= 1) buildPen(k, penLv[k]); } },
     callTruck: (onLoaded: () => void) => traffic.call(onLoaded),
