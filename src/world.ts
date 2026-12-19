@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { HOUSE_COSTS, TV_ALBUMS } from './config';
 import { createTraffic } from './systems/traffic';
+import { makeRealisticCow } from './systems/cow';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 export type PlaceKind = 'house' | 'well' | 'market' | 'coop' | 'goatpen' | 'cowpen';
@@ -1858,12 +1859,7 @@ export function createWorld(scene: THREE.Scene) {
       g.add(box(0.1, 0.18, 0.1, 0xe8dcc4, 0, 0.88, 0.82)); g.add(box(0.1, 0.1, 0.16, 0x7b5a3a, 0, 0.9, -0.55));
       for (const [lx, lz] of [[-0.18, 0.36], [0.18, 0.36], [-0.18, -0.36], [0.18, -0.36]]) g.add(box(0.1, 0.5, 0.1, 0x6e5238, lx, 0.25, lz));
     } else {
-      g.add(box(0.85, 0.85, 1.7, 0xf2efe8, 0, 1.0, 0)); g.add(box(0.5, 0.5, 0.5, 0xf5f2ec, 0, 1.3, 1.05));
-      g.add(box(0.88, 0.5, 0.5, 0x222222, 0, 1.12, 0.2)); g.add(box(0.88, 0.4, 0.4, 0x222222, 0, 1.1, -0.55));
-      g.add(box(0.32, 0.22, 0.12, 0xf0b8b0, 0, 1.2, 1.34));
-      g.add(box(0.08, 0.2, 0.08, 0xe8dcc4, -0.2, 1.62, 1.0)); g.add(box(0.08, 0.2, 0.08, 0xe8dcc4, 0.2, 1.62, 1.0));
-      g.add(box(0.1, 0.5, 0.1, 0x222222, 0, 0.85, -0.95));
-      for (const [lx, lz] of [[-0.28, 0.6], [0.28, 0.6], [-0.28, -0.6], [0.28, -0.6]]) g.add(box(0.16, 0.6, 0.16, 0xe6e2da, lx, 0.3, lz));
+      return makeRealisticCow();   // بقرة واقعية (systems/cow.ts)
     }
     return g;
   };
@@ -1894,7 +1890,8 @@ export function createWorld(scene: THREE.Scene) {
       for (const c of critters[k]) {
         const p = c.g.position;
         p.x = Math.max(b.x0, Math.min(b.x1, p.x)); p.z = Math.max(b.z0, Math.min(b.z1, p.z));
-        if (c.wait > 0) { c.wait -= dt; c.g.position.y = 0; continue; }
+        const rig = c.g.userData.rig as ((dt: number, m: boolean, ph: number) => void) | undefined;
+        if (c.wait > 0) { c.wait -= dt; c.g.position.y = 0; rig?.(dt, false, c.ph); continue; }
         const dx = c.tx - p.x, dz = c.tz - p.z, d = Math.hypot(dx, dz);
         if (d < 0.15) {
           c.wait = 1.5 + Math.random() * 4;
@@ -1905,7 +1902,7 @@ export function createWorld(scene: THREE.Scene) {
         p.x += dx / d * st; p.z += dz / d * st;
         const want = Math.atan2(dx, dz); let da = want - c.g.rotation.y; da = Math.atan2(Math.sin(da), Math.cos(da));
         c.g.rotation.y += da * Math.min(1, dt * 6);
-        c.ph += dt * c.speed * 9; p.y = Math.abs(Math.sin(c.ph)) * 0.05;
+        c.ph += dt * c.speed * (rig ? 6 : 9); p.y = rig ? 0 : Math.abs(Math.sin(c.ph)) * 0.05; rig?.(dt, true, c.ph);
       }
     }
   };
