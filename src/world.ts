@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { HOUSE_COSTS, TV_ALBUMS } from './config';
 import { createTraffic } from './systems/traffic';
 import { makeRealisticCow } from './systems/cow';
+import { makeRealisticAnimal } from './systems/animals';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 export type PlaceKind = 'house' | 'well' | 'market' | 'coop' | 'goatpen' | 'cowpen';
@@ -1846,22 +1847,24 @@ export function createWorld(scene: THREE.Scene) {
   const animalRoot = {} as Record<PenKind, THREE.Group>;
   const critters: Record<PenKind, Critter[]> = { coop: [], goatpen: [], cowpen: [] };
   for (const k of PEN_KINDS) { const r = new THREE.Group(); r.visible = false; scene.add(r); animalRoot[k] = r; }
-  const makeAnimal = (a: AnimalKind) => {
+  const boxAnimal = (a: AnimalKind) => {   // مجسم بديل (مكعبات) إذا فشل تحميل الموديل
     const g = new THREE.Group();
     if (a === 'chicken') {
       g.add(box(0.34, 0.3, 0.5, 0xf4f1e8, 0, 0.38, 0)); g.add(box(0.2, 0.22, 0.2, 0xf7f4ec, 0, 0.62, 0.24));
       g.add(box(0.06, 0.07, 0.14, 0xf0a020, 0, 0.6, 0.4)); g.add(box(0.05, 0.1, 0.14, 0xd32f2f, 0, 0.76, 0.24));
       g.add(box(0.1, 0.22, 0.22, 0xe8e3d6, 0, 0.5, -0.3));
       g.add(box(0.05, 0.22, 0.05, 0xf0a020, -0.08, 0.11, 0)); g.add(box(0.05, 0.22, 0.05, 0xf0a020, 0.08, 0.11, 0));
-    } else if (a === 'goat') {
+    } else {
       g.add(box(0.5, 0.5, 1.0, 0x9a7650, 0, 0.75, 0)); g.add(box(0.3, 0.32, 0.38, 0xa88460, 0, 1.05, 0.62));
       g.add(box(0.08, 0.3, 0.08, 0x3b2a1a, -0.1, 1.35, 0.6)); g.add(box(0.08, 0.3, 0.08, 0x3b2a1a, 0.1, 1.35, 0.6));
       g.add(box(0.1, 0.18, 0.1, 0xe8dcc4, 0, 0.88, 0.82)); g.add(box(0.1, 0.1, 0.16, 0x7b5a3a, 0, 0.9, -0.55));
       for (const [lx, lz] of [[-0.18, 0.36], [0.18, 0.36], [-0.18, -0.36], [0.18, -0.36]]) g.add(box(0.1, 0.5, 0.1, 0x6e5238, lx, 0.25, lz));
-    } else {
-      return makeRealisticCow();   // بقرة واقعية (systems/cow.ts)
     }
     return g;
+  };
+  const makeAnimal = (a: AnimalKind) => {
+    if (a === 'cow') return makeRealisticCow();   // بقرة واقعية (systems/cow.ts)
+    return makeRealisticAnimal(a, () => boxAnimal(a));   // دجاجة/عنزة واقعية (systems/animals.ts)
   };
   const critterBox = (k: PenKind) => {
     const e = EXT[k], m = 1.3;
