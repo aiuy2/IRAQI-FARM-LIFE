@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
 /**
  * بقرة واقعية: جسم ناعم (كبسولات وكرات) + جلد ببقع طبيعية + رأس بخطم وعيون وأذون وقرون صغيرة
@@ -91,7 +92,8 @@ function mesh(g: THREE.BufferGeometry, m: THREE.Material, x = 0, y = 0, z = 0, s
 
 export type CowRig = (dt: number, moving: boolean, phase: number) => void;
 
-export function makeRealisticCow(): THREE.Group {
+/** البقرة البديلة (مجسمات برمجية) إذا فشل تحميل cow.glb */
+function buildProceduralCow(): THREE.Group {
   const root = new THREE.Group();
   const r = Math.random();
   const kind: Coat = r < 0.5 ? 'holstein' : r < 0.8 ? 'brownwhite' : 'tan';
@@ -165,3 +167,128 @@ export function makeRealisticCow(): THREE.Group {
   root.scale.setScalar(1.2);
   return root;
 }
+
+
+// =====================================================================
+//  البقرة الحقيقية: موديل cow.glb (مخفّف) + حركات برمجية داخل الـ shader
+//  (الموديل جاي بدون هيكل عظمي، فنحرّك الأرجل والراس والذيل بأوزان محسوبة داخل الملف)
+//  الاتجاه: الرأس على +z، القدمين على y=0
+// =====================================================================
+type Proto = { geometry: THREE.BufferGeometry; material: THREE.MeshStandardMaterial; rigged: boolean };
+let proto: Proto | null = null;
+let loadFailed = false, loading = false;
+const waiting: THREE.Group[] = [];
+
+const COW_VERT_HEAD = /* glsl */ `
+#include <common>
+attribute vec4 rig0;
+attribute vec4 rig1;
+uniform vec4 uLeg;
+uniform vec4 uLift;
+uniform vec2 uHead;
+uniform vec2 uTail;
+vec3 cRotX(vec3 p, vec3 v, float a){ vec3 d = p - v; float c = cos(a), s = sin(a); return v + vec3(d.x, d.y*c - d.z*s, d.y*s + d.z*c); }
+vec3 cRotY(vec3 p, vec3 v, float a){ vec3 d = p - v; float c = cos(a), s = sin(a); return v + vec3(d.x*c + d.z*s, d.y, -d.x*s + d.z*c); }
+vec3 cRotZ(vec3 p, vec3 v, float a){ vec3 d = p - v; float c = cos(a), s = sin(a); return v + vec3(d.x*c - d.y*s, d.x*s + d.y*c, d.z); }
+vec3 cowDeform(vec3 p){
+  p = cRotX(p, vec3(-0.155, 0.95,  0.285), uLeg.x * rig0.x);   // يد يسار
+  p = cRotX(p, vec3( 0.140, 0.95,  0.285), uLeg.y * rig0.y);   // يد يمين
+  p = cRotX(p, vec3(-0.170, 0.98, -0.790), uLeg.z * rig0.z);   // رجل يسار
+  p = cRotX(p, vec3( 0.165, 0.98, -0.790), uLeg.w * rig0.w);   // رجل يمين
+  vec4 w3 = rig0 * rig0 * rig0;
+  p.y += dot(uLift, w3);                                       // رفع القدم وقت الخطوة
+  vec3 hp = vec3(0.0, 1.12, 0.45);
+  p = cRotY(p, hp, uHead.y * rig1.x);
+  p = cRotX(p, hp, uHead.x * rig1.x);                          // رفع/خفض الراس (رعي)
+  vec3 tp = vec3(0.03, 0.98, -1.0);
+  p = cRotZ(p, tp, uTail.x * rig1.y);
+  p = cRotX(p, tp, uTail.y * rig1.y);
+  return p;
+}
+`;
+
+function populateGLB(holder: THREE.Group) {
+  const pr = proto!;
+  const mat = pr.material.clone();
+  const U = {
+    uLeg: { value: new THREE.Vector4() }, uLift: { value: new THREE.Vector4() },
+    uHead: { value: new THREE.Vector2() }, uTail: { value: new THREE.Vector2() }
+  };
+  if (pr.rigged) {
+    mat.onBeforeCompile = (shader: any) => {
+      shader.uniforms.uLeg = U.uLeg; shader.uniforms.uLift = U.uLift;
+      shader.uniforms.uHead = U.uHead; shader.uniforms.uTail = U.uTail;
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', COW_VERT_HEAD)
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\n  transformed = cowDeform(transformed);');
+    };
+    mat.customProgramCacheKey = () => 'cow-rig-v1';
+  }
+  const mesh = new THREE.Mesh(pr.geometry, mat);
+  mesh.frustumCulled = false;
+  holder.add(mesh);
+  holder.scale.setScalar(0.95 + Math.random() * 0.1);
+
+  let t = Math.random() * 10, amp = 0, graze = 0, grazeOn = false, wasMoving = false, pitch = 0.05;
+  const rig: CowRig = (dt, moving, phase) => {
+    t += dt;
+    if (wasMoving && !moving) grazeOn = Math.random() < 0.45;      // وقفت: أحياناً ترعى
+    if (moving) grazeOn = false;
+    wasMoving = moving;
+    amp += ((moving ? 1 : 0) - amp) * Math.min(1, dt * 5);
+    graze += ((grazeOn ? 1 : 0) - graze) * Math.min(1, dt * 1.8);
+    const s = Math.sin(phase), c = Math.cos(phase), A = 0.5 * amp;
+    // مشية قطرية: (يد يسار + رجل يمين) عكس (يد يمين + رجل يسار)
+    U.uLeg.value.set(s * A, -s * A, -s * A, s * A);
+    const L = 0.075 * amp;
+    U.uLift.value.set(Math.max(0, -c) * L, Math.max(0, c) * L, Math.max(0, c) * L, Math.max(0, -c) * L);
+    const target = moving ? 0.1 + Math.sin(phase * 2) * 0.04 : 0.04 + graze * (1.15 + Math.sin(t * 5) * 0.05);
+    pitch += (target - pitch) * Math.min(1, dt * 3.5);
+    const yaw = moving ? Math.sin(phase) * 0.05 : Math.sin(t * 0.6) * 0.28 * (1 - graze);
+    U.uHead.value.set(pitch, yaw);
+    U.uTail.value.set(Math.sin(t * 2.2) * (0.3 + 0.2 * amp), -0.05 + Math.sin(t * 1.4) * 0.08);
+    mesh.position.y = Math.abs(Math.sin(phase)) * 0.012 * amp;
+    mesh.rotation.z = Math.sin(phase) * 0.012 * amp;
+  };
+  holder.userData.rig = rig;
+}
+
+function populateFallback(holder: THREE.Group) {
+  const inner = buildProceduralCow();
+  holder.add(inner); holder.userData.rig = inner.userData.rig;
+}
+
+function startLoad() {
+  if (proto || loading || loadFailed) return;
+  loading = true;
+  new GLTFLoader().load(
+    import.meta.env.BASE_URL + 'models/cow.glb',
+    (gltf) => {
+      const meshes: THREE.Mesh[] = [];
+      gltf.scene.traverse((o) => { if ((o as THREE.Mesh).isMesh) meshes.push(o as THREE.Mesh); });
+      if (!meshes.length) { loadFailed = true; for (const h of waiting.splice(0)) populateFallback(h); return; }
+      const m = meshes[0], g = m.geometry as THREE.BufferGeometry;
+      const a0 = g.getAttribute('_rig0') ?? g.getAttribute('_RIG0'), a1 = g.getAttribute('_rig1') ?? g.getAttribute('_RIG1');
+      const rigged = !!(a0 && a1);
+      if (rigged) { g.setAttribute('rig0', a0!); g.setAttribute('rig1', a1!); }
+      const src = m.material as THREE.MeshStandardMaterial;
+      const material = new THREE.MeshStandardMaterial({ map: src.map, roughness: 0.92, metalness: 0, side: THREE.DoubleSide });
+      if (material.map) material.map.anisotropy = 4;
+      proto = { geometry: g, material, rigged };
+      for (const h of waiting.splice(0)) populateGLB(h);
+    },
+    undefined,
+    () => { loadFailed = true; for (const h of waiting.splice(0)) populateFallback(h); }
+  );
+}
+
+/** بقرة حقيقية (cow.glb). تنرجع مباشرة، وتنملي لما يخلص تحميل الموديل (أو تنحط البديلة إذا فشل) */
+export function makeRealisticCow(): THREE.Group {
+  const holder = new THREE.Group();
+  if (proto) populateGLB(holder);
+  else if (loadFailed) populateFallback(holder);
+  else { waiting.push(holder); startLoad(); }
+  return holder;
+}
+
+startLoad();
