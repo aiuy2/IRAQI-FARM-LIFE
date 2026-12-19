@@ -195,6 +195,7 @@ vec3 cowDeform(vec3 p){
   p = cRotX(p, vec3( 0.140, 0.95,  0.285), uLeg.y * rig0.y);   // يد يمين
   p = cRotX(p, vec3(-0.170, 0.98, -0.790), uLeg.z * rig0.z);   // رجل يسار
   p = cRotX(p, vec3( 0.165, 0.98, -0.790), uLeg.w * rig0.w);   // رجل يمين
+  p.y -= dot(rig0, 0.95 * (1.0 - cos(uLeg)));                  // تثبيت القدم بالأرض (الدوران من الورك يرفعها)
   vec4 w3 = rig0 * rig0 * rig0;
   p.y += dot(uLift, w3);                                       // رفع القدم وقت الخطوة
   vec3 hp = vec3(0.0, 1.12, 0.45);
@@ -206,6 +207,25 @@ vec3 cowDeform(vec3 p){
   return p;
 }
 `;
+
+let shadowTex: THREE.CanvasTexture | null = null;
+let shadowGeo: THREE.PlaneGeometry | null = null;
+let shadowMat: THREE.MeshBasicMaterial | null = null;
+function blobShadow(): THREE.Mesh {
+  if (!shadowMat) {
+    const cv = document.createElement('canvas'); cv.width = cv.height = 64;
+    const ctx = cv.getContext('2d')!;
+    const gr = ctx.createRadialGradient(32, 32, 2, 32, 32, 31);
+    gr.addColorStop(0, 'rgba(0,0,0,0.55)'); gr.addColorStop(0.6, 'rgba(0,0,0,0.3)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = gr; ctx.fillRect(0, 0, 64, 64);
+    shadowTex = new THREE.CanvasTexture(cv);
+    shadowGeo = new THREE.PlaneGeometry(1, 1);
+    shadowMat = new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  }
+  const m = new THREE.Mesh(shadowGeo!, shadowMat);
+  m.rotation.x = -Math.PI / 2; m.scale.set(1.25, 2.7, 1); m.position.set(0, 0.04, -0.02); m.renderOrder = 1;
+  return m;
+}
 
 function populateGLB(holder: THREE.Group) {
   const pr = proto!;
@@ -222,11 +242,12 @@ function populateGLB(holder: THREE.Group) {
         .replace('#include <common>', COW_VERT_HEAD)
         .replace('#include <begin_vertex>', '#include <begin_vertex>\n  transformed = cowDeform(transformed);');
     };
-    mat.customProgramCacheKey = () => 'cow-rig-v1';
+    mat.customProgramCacheKey = () => 'cow-rig-v2';
   }
   const mesh = new THREE.Mesh(pr.geometry, mat);
   mesh.frustumCulled = false;
   holder.add(mesh);
+  holder.add(blobShadow());
   holder.scale.setScalar(0.95 + Math.random() * 0.1);
 
   let t = Math.random() * 10, amp = 0, graze = 0, grazeOn = false, wasMoving = false, pitch = 0.05;
