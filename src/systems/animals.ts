@@ -12,7 +12,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 export type AnimalRig = (dt: number, moving: boolean, phase: number) => void;
 export type RealAnimal = 'chicken' | 'goat';
 
-const FILE: Record<RealAnimal, string> = { chicken: 'models/chicken.glb', goat: 'models/goat.glb' };
+const FILE: Record<RealAnimal, string> = { chicken: 'models/chicken-v2.glb', goat: 'models/goat-v2.glb' };
 const SCALE: Record<RealAnimal, number> = { chicken: 1.5, goat: 1.0 };
 const SHADOW: Record<RealAnimal, [number, number]> = { chicken: [0.5, 0.85], goat: [0.85, 1.7] };
 
@@ -57,7 +57,7 @@ vec3 animalDeform(vec3 p){
 }`
 };
 
-type Proto = { geometry: THREE.BufferGeometry };
+type Proto = { geometry: THREE.BufferGeometry; rigged: boolean };
 const protos: Partial<Record<RealAnimal, Proto>> = {};
 const failed: Partial<Record<RealAnimal, boolean>> = {};
 const loading: Partial<Record<RealAnimal, boolean>> = {};
@@ -88,7 +88,7 @@ function populate(kind: RealAnimal, holder: THREE.Group) {
     uHead: { value: new THREE.Vector3() }, uTail: { value: 0 }
   };
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0, side: THREE.DoubleSide });
-  mat.onBeforeCompile = (shader: any) => {
+  if (pr.rigged) mat.onBeforeCompile = (shader: any) => {
     shader.uniforms.uLeg = U.uLeg; shader.uniforms.uLift = U.uLift;
     shader.uniforms.uHead = U.uHead; shader.uniforms.uTail = U.uTail;
     shader.vertexShader = shader.vertexShader
@@ -131,25 +131,35 @@ function populate(kind: RealAnimal, holder: THREE.Group) {
 
   const goatRig: AnimalRig = (dt, moving, phase) => {
     t += dt;
-    if (wasMoving && !moving) idleAct = Math.random() < 0.45 ? 1 : 0;   // وقفت: أحياناً ترعى
+    if (wasMoving && !moving) idleAct = Math.random() < 0.3 ? 1 : 0;   // وقفت: أحياناً ترعى
     if (moving) idleAct = 0;
     wasMoving = moving;
     amp += ((moving ? 1 : 0) - amp) * Math.min(1, dt * 5);
-    act += ((idleAct ? 1 : 0) - act) * Math.min(1, dt * 1.8);
+    act += ((idleAct ? 1 : 0) - act) * Math.min(1, dt * (moving ? 8 : 1.8));   // وقت المشي ترجع الراس بسرعة
     const s = Math.sin(phase), c = Math.cos(phase), A = 0.42 * amp, L = 0.06 * amp;
     // مشية قطرية: (يد يسار + رجل يمين) عكس (يد يمين + رجل يسار)
     U.uLeg.value.set(s * A, -s * A, -s * A, s * A);
     U.uLift.value.set(Math.max(0, -c) * L, Math.max(0, c) * L, Math.max(0, c) * L, Math.max(0, -c) * L);
-    const tp = moving ? 0.06 + Math.sin(phase * 2) * 0.05 : 0.02 + act * (0.75 + Math.sin(t * 5) * 0.05);
-    pitch += (tp - pitch) * Math.min(1, dt * 3.5);
-    const ty = moving ? Math.sin(phase) * 0.06 : Math.sin(t * 0.6) * 0.3 * (1 - act);
-    yaw += (ty - yaw) * Math.min(1, dt * 4);
+    // الراس: وقت المشي مستوي (مع هزّة خفيفة)، وبس وقت الوقوف ممكن ترعى
+    const tp = moving ? -0.03 + Math.sin(phase * 2) * 0.03 : act * (0.6 + Math.sin(t * 5) * 0.04);
+    pitch += (tp - pitch) * Math.min(1, dt * (moving ? 8 : 3.5));
+    const ty = moving ? Math.sin(phase) * 0.05 : Math.sin(t * 0.6) * 0.25 * (1 - act);
+    yaw += (ty - yaw) * Math.min(1, dt * (moving ? 8 : 4));
     U.uHead.value.set(pitch, yaw, 0);
     U.uTail.value = Math.sin(t * (moving ? 9 : 4)) * (moving ? 0.5 : 0.25);
     body.position.y = Math.abs(Math.sin(phase)) * 0.012 * amp;
     body.rotation.z = Math.sin(phase) * 0.012 * amp;
   };
-  holder.userData.rig = kind === 'chicken' ? chickenRig : goatRig;
+
+  // موديل قديم بدون أوزان حركة (كاش/ملف قديم): نعرضه كموديل حقيقي بهزّة جسم بسيطة بدل المكعبات
+  const staticRig: AnimalRig = (dt, moving, phase) => {
+    t += dt;
+    amp += ((moving ? 1 : 0) - amp) * Math.min(1, dt * 6);
+    body.position.y = Math.abs(Math.sin(phase)) * 0.03 * amp;
+    body.rotation.z = Math.sin(phase) * 0.05 * amp;
+    body.rotation.x = Math.sin(phase * 2) * 0.03 * amp;
+  };
+  holder.userData.rig = !pr.rigged ? staticRig : kind === 'chicken' ? chickenRig : goatRig;
 }
 
 function useFallback(w: Waiter) {
@@ -171,13 +181,14 @@ function startLoad(kind: RealAnimal) {
       const geometry = meshes[0].geometry as THREE.BufferGeometry;
       const a0 = geometry.getAttribute('_rig0') ?? geometry.getAttribute('_RIG0');
       const a1 = geometry.getAttribute('_rig1') ?? geometry.getAttribute('_RIG1');
-      if (!a0 || !a1) { failed[kind] = true; flush(false); return; }
-      geometry.setAttribute('rig0', a0); geometry.setAttribute('rig1', a1);
-      protos[kind] = { geometry };
+      const rigged = !!(a0 && a1);
+      if (rigged) { geometry.setAttribute('rig0', a0!); geometry.setAttribute('rig1', a1!); }
+      else console.warn('[animals] ' + FILE[kind] + ' جاي بدون أوزان الحركة (_RIG0/_RIG1)، يمكن ملف قديم');
+      protos[kind] = { geometry, rigged };
       flush(true);
     },
     undefined,
-    () => { failed[kind] = true; flush(false); }
+    (err) => { console.warn('[animals] فشل تحميل ' + FILE[kind], err); failed[kind] = true; flush(false); }
   );
 }
 
