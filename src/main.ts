@@ -1045,6 +1045,7 @@ function animate() {
     flagPole.update(dt, camera.position.x, camera.position.z);
     atm.houseLevel = world.houseLevel;
     atm.update(dt, state.time, state.day, player.position, false);
+    world.setShelter(atm.cur === 'snow');
     setFoliageLight(hemi.intensity / 2.0 - 0.18);
     upgrade.update(dt, 0, false);
     farm.update(dt);
@@ -1151,6 +1152,7 @@ function animate() {
   if (state.time >= 0.7) { state.time = 0.3 + (state.time - 0.7); state.day++; }
   atm.houseLevel = world.houseLevel;
   atm.update(dt, state.time, state.day, player.position, inHouse);
+  world.setShelter(atm.cur === 'snow');
   setFoliageLight(hemi.intensity / 2.0 - 0.18);
   if (atm.season.name !== lastSeason) {   // الموسم يتغير لوحده: صيف ↔ شتاء
     if (lastSeason) message(atm.season.isWinter ? 'دخل فصل الشتاء ❄️ — الأجواء أبرد والنهار أقصر شوية.' : 'دخل فصل الصيف ☀️ — حر ونهار طويل.');
