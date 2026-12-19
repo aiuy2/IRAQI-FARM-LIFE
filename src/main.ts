@@ -207,7 +207,7 @@ function updateHud() {
     const ready = cr.pending > 0 && now >= cr.readyAt, waiting = cr.pending > 0 && now < cr.readyAt;
     const bc = $('#penCollect'), bf = $('#penFeed'), st = $('#penStatus');
     bc.classList.toggle('hidden', !ready); bc.textContent = `${cfg.emoji} ${cfg.collectBtn} (${cr.pending})`;
-    bf.classList.toggle('hidden', !(cr.pending === 0 && n > 0)); bf.textContent = `🌾 ${cfg.feedBtn} — ${fmt(cfg.feedCost * n)}`;
+    bf.classList.toggle('hidden', !(cr.pending === 0 && n > 0)); bf.textContent = `${pa.id === 'chicken' ? '🌾' : '🌿'} ${cfg.feedBtn} — ${fmt(cfg.feedCost * n)}`;
     st.classList.toggle('hidden', !(waiting || n === 0)); st.textContent = n === 0 ? `${pa.emoji} الحظيرة فاضية — اشتر ${pa.name} من المتجر` : `⏳ ${cfg.productName} يجهز بعد ${leftText(cr.readyAt - now)}`;
     penBox.classList.remove('hidden'); penBox.dataset.pen = np;
   } else penBox.classList.add('hidden');
@@ -789,7 +789,7 @@ function plantCrop(id: CropType) {
 }
 // ---------- رعاية الحيوانات: علف ← 24 ساعة ← استلام البيض/الحليب ----------
 let penBusyUntil = 0;
-const leftText = (ms: number) => { const m = Math.max(1, Math.ceil(ms / 60000)), h = Math.floor(m / 60); return h ? `${h} ساعة و${m % 60} دقيقة` : `${m} دقيقة`; };
+const leftText = (ms: number) => { const m = Math.max(1, Math.ceil(ms / 60000)), h = Math.floor(m / 60); return h ? (m % 60 ? `${h} ساعة و${m % 60} دقيقة` : `${h} ساعة`) : `${m} دقيقة`; };
 const penAnimal = (pen: string) => ANIMAL_TYPES.find(a => a.pen === pen);
 function feedAnimals(pen: string) {
   const a = penAnimal(pen); if (!a || Date.now() < penBusyUntil) return;
@@ -801,10 +801,10 @@ function feedAnimals(pen: string) {
   state.money -= cost; cr.pending = n; cr.readyAt = Date.now() + PRODUCE_HOURS * 3600000;
   penBusyUntil = Date.now() + 3300;
   const c = world.penCenter(pen as 'coop' | 'goatpen' | 'cowpen');
-  player.act('feed', c);
+  player.act(pen === 'coop' ? 'feed' : 'feedHay', c);   // الدجاج حبوب · الماعز والبقر تبن
   setTimeout(() => world.feedPen(pen as 'coop' | 'goatpen' | 'cowpen', player.position.x, player.position.z), 1100);   // الحبوب توصل مع رمية اليد
   save(false); updateHud();
-  message(`رميت العلف 🌾 (دفعت ${fmt(cost)} د.ع) — ${cfg.productName} يجهز بعد ${PRODUCE_HOURS} ساعة.`);
+  message(`${pen === 'coop' ? 'نثرت الحبوب 🌾' : 'رميت التبن والبرسيم 🌿'} (دفعت ${fmt(cost)} د.ع) — ${cfg.productName} يجهز بعد ${PRODUCE_HOURS} ساعة.`);
 }
 function collectProduce(pen: string) {
   const a = penAnimal(pen); if (!a || Date.now() < penBusyUntil) return;

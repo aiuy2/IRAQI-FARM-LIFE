@@ -1862,13 +1862,18 @@ export function createWorld(scene: THREE.Scene) {
   type Critter = { g: THREE.Group; tx: number; tz: number; wait: number; speed: number; ph: number; hid?: boolean; sheltered?: boolean };
   const feeding: Partial<Record<PenKind, { x: number; z: number; t: number }>> = {};   // مكان رمي العلف ومدة الأكل
   const grainGeo = new THREE.SphereGeometry(0.05, 6, 4), grainMat = new THREE.MeshStandardMaterial({ color: 0xe6c04a, roughness: 1 });
+  const hayGeo = new THREE.BoxGeometry(0.42, 0.12, 0.2), hayMat = new THREE.MeshStandardMaterial({ color: 0xcdb560, roughness: 1 }), hayGreenMat = new THREE.MeshStandardMaterial({ color: 0x7fae4a, roughness: 1 });
   const grains = {} as Record<PenKind, THREE.Mesh[]>;
   let shelter = false;   // ثلج نازل: الحيوانات تلجأ للسقيفة
   const animalRoot = {} as Record<PenKind, THREE.Group>;
   const critters: Record<PenKind, Critter[]> = { coop: [], goatpen: [], cowpen: [] };
   for (const k of PEN_KINDS) {
     const r = new THREE.Group(); r.visible = false; scene.add(r); animalRoot[k] = r;
-    grains[k] = Array.from({ length: 26 }, () => { const m = new THREE.Mesh(grainGeo, grainMat); m.visible = false; m.scale.set(1, 0.6, 1); r.add(m); return m; });
+    // الدجاج: حبوب صغيرة · الماعز والبقر: قطع تبن وبرسيم
+    grains[k] = Array.from({ length: k === 'coop' ? 26 : 14 }, (_, i) => {
+      const m = k === 'coop' ? new THREE.Mesh(grainGeo, grainMat) : new THREE.Mesh(hayGeo, i % 3 === 0 ? hayGreenMat : hayMat);
+      m.visible = false; if (k === 'coop') m.scale.set(1, 0.6, 1); else m.rotation.y = i * 1.7; r.add(m); return m;
+    });
   }
   const boxAnimal = (a: AnimalKind) => {   // مجسم بديل (مكعبات) إذا فشل تحميل الموديل
     const g = new THREE.Group();
@@ -1914,8 +1919,9 @@ export function createWorld(scene: THREE.Scene) {
     const x = Math.max(b.x0, Math.min(b.x1, wx - a.x)), z = Math.max(b.z0, Math.min(b.z1, wz - a.z));
     feeding[k] = { x, z, t: 9 };
     grains[k].forEach((m, i) => {
-      m.position.set(Math.max(b.x0, Math.min(b.x1, x + (Math.random() * 2 - 1) * 1.6)), 0.05, Math.max(b.z0, Math.min(b.z1, z + (Math.random() * 2 - 1) * 1.2)));
-      m.scale.setScalar(0.9 + (i % 3) * 0.12); m.visible = true;
+      const spread = k === 'coop' ? 1 : 0.55;
+      m.position.set(Math.max(b.x0, Math.min(b.x1, x + (Math.random() * 2 - 1) * 1.6 * spread)), k === 'coop' ? 0.05 : 0.07 + (i % 3) * 0.08, Math.max(b.z0, Math.min(b.z1, z + (Math.random() * 2 - 1) * 1.2 * spread)));
+      m.scale.setScalar(k === 'coop' ? 0.9 + (i % 3) * 0.12 : 1.2 + (i % 3) * 0.15); m.visible = true;
     });
     for (const c of critters[k]) {
       if (c.hid) continue;
@@ -1944,7 +1950,7 @@ export function createWorld(scene: THREE.Scene) {
       if (fd && fd.t > 0) {
         fd.t -= dt;
         const gs = grains[k];
-        gs.forEach((m, i) => { if (m.visible) m.scale.setScalar(Math.max(0.01, Math.min(1, fd.t / 2.5)) * (0.9 + (i % 3) * 0.12)); });
+        gs.forEach((m, i) => { if (m.visible) m.scale.setScalar(Math.max(0.01, Math.min(1, fd.t / 2.5)) * (k === 'coop' ? 0.9 + (i % 3) * 0.12 : 1.2 + (i % 3) * 0.15)); });
         if (fd.t <= 0) gs.forEach(m => { m.visible = false; });
       }
       const pick = (c: Critter) => {

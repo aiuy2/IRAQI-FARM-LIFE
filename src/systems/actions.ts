@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-export type ActionKind = 'plant' | 'water' | 'harvest' | 'feed';
+export type ActionKind = 'plant' | 'water' | 'harvest' | 'feed' | 'feedHay';
 type Arm = { shoulder: THREE.Object3D; elbow: THREE.Object3D };
 type Leg = { hip: THREE.Object3D; knee: THREE.Object3D };
 export type Rig = {
@@ -9,7 +9,7 @@ export type Rig = {
   reachArm: (a: Arm, s: number, target: THREE.Vector3) => void;
 };
 
-const DUR: Record<ActionKind, number> = { plant: 3.4, water: 2.8, harvest: 3.2, feed: 3.2 };
+const DUR: Record<ActionKind, number> = { plant: 3.4, water: 2.8, harvest: 3.2, feed: 3.2, feedHay: 3.2 };
 const ease = (a: number, b: number, u: number) => THREE.MathUtils.smoothstep(u, a, b);
 
 export function createActions(r: Rig) {
@@ -34,6 +34,10 @@ export function createActions(r: Rig) {
   const bowl = mesh(new THREE.CylinderGeometry(0.16, 0.1, 0.09, 12), 0x9a6b35);
   const bowlGrain = mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.02, 12), 0xe6c04a, bowl); bowlGrain.position.y = 0.04; bowlGrain.visible = true;
   const grain = Array.from({ length: 22 }, () => mesh(new THREE.SphereGeometry(0.022, 6, 4), 0xe6c04a));
+  // تبن وبرسيم للبقر والماعز: حزمة بيد اليسار وقطع تنرمي على الأرض
+  const hayBundle = mesh(new THREE.BoxGeometry(0.34, 0.16, 0.24), 0xcdb560);
+  const hayGreen = mesh(new THREE.BoxGeometry(0.3, 0.05, 0.2), 0x7fae4a, hayBundle); hayGreen.position.y = 0.09; hayGreen.visible = true;
+  const hayBits = Array.from({ length: 12 }, (_, i) => mesh(new THREE.BoxGeometry(0.16, 0.06, 0.1), i % 3 === 0 ? 0x7fae4a : 0xcdb560));
   const hand2 = new THREE.Vector3();
 
   let kind: ActionKind | null = null, t = 0, yaw = 0, done: (() => void) | undefined;
@@ -43,7 +47,7 @@ export function createActions(r: Rig) {
   const stop = () => {
     if (!kind) return;
     kind = null; done?.(); done = undefined;
-    [can, basket, item, soil, bowl, ...bits, ...grain].forEach(o => o.visible = false);
+    [can, basket, item, soil, bowl, hayBundle, ...bits, ...grain, ...hayBits].forEach(o => o.visible = false);
     r.torso.position.set(0, 0, 0); r.torso.rotation.set(0, 0, 0); r.head.rotation.set(0, 0, 0);
     r.skirt.rotation.set(0, 0, 0); r.skirt.scale.set(1, 1, 1);
     for (const l of [r.legL, r.legR]) { l.hip.position.y = 0.92; l.hip.rotation.set(0, 0, 0); l.knee.rotation.set(0, 0, 0); }
@@ -105,7 +109,7 @@ export function createActions(r: Rig) {
         if (u > 0.62) { const sweep = Math.abs(Math.sin((u - 0.62) * 24)) * 0.16; tl.x = -0.06 - sweep; tr.x = 0.06 + sweep; }
       } else if (kind === 'water') {
         tr.set(0.2, 1.08, 0.42); tl.set(-0.34, 0.82, 0.08);
-      } else if (kind === 'feed') {
+      } else if (kind === 'feed' || kind === 'feedHay') {
         const cy = (t * 1.5) % 1, thr = ease(0.4, 0.72, cy) * (1 - ease(0.85, 1, cy));   // تغرف من الصحن ثم تنثر
         tl.set(-0.2, 0.78, 0.46);
         tr.set(-0.1 + 0.4 * thr, 0.8 + 0.22 * Math.sin(thr * Math.PI), 0.42 + 0.45 * thr);
@@ -126,6 +130,17 @@ export function createActions(r: Rig) {
         soil.visible = u > 0.25 && u < 0.97;
         soil.position.set(0, 0.01, 0.75);
         soil.scale.set(1, 0.12 + 0.3 * ease(0.62, 0.82, u), 1);
+      } else if (kind === 'feedHay') {
+        hayBundle.visible = w > 0.15;
+        r.group.worldToLocal(r.armL.elbow.localToWorld(hand2.set(0, -0.4, 0)));
+        hayBundle.position.copy(hand2); hayBundle.position.y -= 0.02;
+        const cy = (t * 1.5) % 1, throwing = w > 0.5 && cy > 0.5 && cy < 0.98;
+        hayBits.forEach((g, i) => {
+          g.visible = throwing;
+          const p = Math.min(1, Math.max(0, (cy - 0.5) / 0.48)) * (0.6 + (i % 4) * 0.1);
+          g.position.set(hand.x + Math.sin(i * 5) * 0.4 * p, Math.max(0.05, hand.y + 0.15 * p - 1.1 * p * p), hand.z + 0.15 + 2.0 * p);
+          g.rotation.y = i;
+        });
       } else if (kind === 'feed') {
         bowl.visible = w > 0.15;
         r.group.worldToLocal(r.armL.elbow.localToWorld(hand2.set(0, -0.4, 0)));
