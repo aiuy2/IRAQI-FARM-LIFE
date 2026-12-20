@@ -2117,7 +2117,7 @@ export function createWorld(scene: THREE.Scene) {
       const root = animalRoot[k], on = penLv[k] >= 1;
       root.visible = on; if (!on) continue;
       root.position.copy(anchors[k]);
-      const b = critterBox(k), spot = shedSpot[k], ss = shelter ? spot : undefined;
+      const b = critterBox(k), spot = shedSpot[k], ss = shelter && (k === 'coop' || !barnSpot[k]) ? spot : undefined;   // الدجاج: بيته · الماعز والبقر: الجملون (إذا ما اكو جملون: السقيفة)
       const fd = feeding[k];
       if (fd && fd.t > 0) {
         fd.t -= dt;
@@ -2147,7 +2147,8 @@ export function createWorld(scene: THREE.Scene) {
       };
       let sleepers = 0, inside = 0; for (const q of crowd) { if (q.asleep) { sleepers++; inside++; } else if (q.sleepGo) sleepers++; }
       // عدد اللي يظلون داخل الجملون: لحد 7 (ونص القطيع على الأكثر). إذا امتلى: واحدة تطلع وواحدة تدخل بالتناوب
-      const targetIn = crowd.length < 2 ? 0 : Math.min(7, Math.floor(crowd.length / 2));
+      const snowIn = shelter && k !== 'coop' && !!barn;   // وقت الثلج: كل الماعز/البقر يدخلون الجملون
+      const targetIn = snowIn ? crowd.length : crowd.length < 2 ? 0 : Math.min(7, Math.floor(crowd.length / 2));
       for (const q of crowd) if (q.cd) q.cd = Math.max(0, q.cd - dt);
       const inHouse = (x: number, z: number, m: number) => k === 'coop' && !!spot && Math.abs(x - spot.cx) < spot.hw + m && Math.abs(z - spot.cz) < spot.hd + m;
       const inBarn = (x: number, z: number, m: number) => !!barn && Math.abs(x - barn.cx) < barn.hw + m && Math.abs(z - barn.cz) < barn.hd + m;
