@@ -92,6 +92,7 @@ const state = {
   paverSel: null as string | null,   // آخر رصيف اشتراه اللاعب (زر «قطعة ثانية»)
   inventory: { ...Object.fromEntries(CROP_ORDER.map(t => [t, 0])), ...Object.fromEntries(Object.entries(saved.inventory ?? {}).filter(([k, v]) => CROPS[k] && Number.isFinite(v))) } as Record<CropType, number>
 };
+for (const k of PEN_KINDS) state.estate[k] = Math.max(state.estate[k], state.estateMax[k]);   // الحظائر: ترجع لأعلى مستوى اشتراه (ما اكو نزول لمستوى أقل)
 let buildEndsAt = Number(saved.buildEndsAt) || 0;
 const tankCap = () => TANK_TIERS[state.tankLevel].cap;
 world.setHouseLevel(saved.houseLevel ?? (saved.houseBuilt ? 1 : 0));
@@ -331,11 +332,12 @@ const estateShop = (kind: EstateKind) => ({
     if (lv === cur) return { ...base, status: 'current' } as ShopRow;
     if (lv <= max) return { ...base, status: 'owned', btn: 'تفعيل' } as ShopRow;   // مملوك: تقدر ترجع له أو تبدّل بأي وقت
     return { ...base, status: lv === max + 1 ? 'available' : 'locked' } as ShopRow;
-  }).filter((_r, lv) => !(PEN_KINDS.includes(kind) && lv === 0)),   // الحظيرة: ما نعرض «غير مبنية»
+  }).filter((_r, lv) => !(PEN_KINDS.includes(kind) && (lv === 0 || lv < state.estate[kind]))),   // الحظيرة: ما نعرض «غير مبنية» ولا المستويات الأقل من الحالي (ما اكو رجوع لمستوى أقل)
   buy(id: string) {
     const lv = Number(id.split(':')[1]), t = ESTATE[kind].tiers[lv];
     if (!t) return;
     if (PEN_KINDS.includes(kind) && lv === 0) return;
+    if (PEN_KINDS.includes(kind) && lv <= state.estateMax[kind]) return;   // الحظائر: ما اكو تفعيل لمستوى أقل (حتى ما تصير فوضى بالسعة)
     if (lv <= state.estateMax[kind]) {   // مستوى مملوك: تبديل بدون دفع
       if (lv === state.estate[kind]) return;
       let swMoves: [string, number, number][] = [];
