@@ -487,7 +487,7 @@ body.hunt-climb #joyZone, body.hunt-climb #autoBtn, body.hunt-top #autoBtn, body
 #huntTop .h-row button.dim { opacity: .55; }
 #huntTop .h-row button:active { background: rgba(70, 120, 80, .98); }
 #hTopInfo { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(max(28px, env(safe-area-inset-bottom)) + 150px); white-space: nowrap; }
-#huntScope { position: fixed; inset: 0; z-index: 8; overflow: hidden; background: #000; touch-action: none; }
+#huntScope { position: fixed; inset: 0; z-index: 8; overflow: hidden; background: transparent; touch-action: none; }
 #huntScope::before { content: ''; position: absolute; inset: 0; background: transparent; }
 #aimPad { position: absolute; inset: 0; touch-action: none; z-index: 1; }
 #scopeMask { position: absolute; inset: 0; pointer-events: none; z-index: 2; background: radial-gradient(circle at 50% 50%, transparent 0, transparent 44vmin, rgba(0,0,0,.6) 44.2vmin, #000 46vmin); }

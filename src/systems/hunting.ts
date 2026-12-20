@@ -682,30 +682,82 @@ export class Hunting {
   }
 
   // ---------------- أصوات (WebAudio مولّد بالكود) ----------------
+  private master: DynamicsCompressorNode | null = null;
+  private verb: ConvolverNode | null = null;
+  private noiseBuf: AudioBuffer | null = null;
   private audio() {
     if (!this.ac) { try { const C = (window as any).AudioContext || (window as any).webkitAudioContext; this.ac = new C(); } catch { this.ac = null; } }
     if (this.ac && this.ac.state === 'suspended') void this.ac.resume();
+    if (this.ac) this.setup(this.ac);
     return this.ac;
   }
+  /** سلسلة الصوت: ضاغط (يمنع التشويش) + صدى صحراء مفتوحة */
+  private setup(ac: AudioContext) {
+    if (this.master) return;
+    const sr = ac.sampleRate;
+    const comp = ac.createDynamicsCompressor();
+    comp.threshold.value = -12; comp.knee.value = 12; comp.ratio.value = 10; comp.attack.value = 0.001; comp.release.value = 0.3;
+    const out = ac.createGain(); out.gain.value = 0.95; comp.connect(out); out.connect(ac.destination);
+    const len = Math.floor(sr * 2.6), ir = ac.createBuffer(2, len, sr);
+    for (let c = 0; c < 2; c++) {
+      const d = ir.getChannelData(c); let lp = 0;
+      for (let i = 0; i < len; i++) {
+        const x = i / len;
+        lp += ((Math.random() * 2 - 1) - lp) * (0.35 * (1 - x) + 0.02);   // الذيل يصير أغمق مع الوقت
+        d[i] = lp * 3 * Math.pow(1 - x, 2.4) * Math.min(1, i / (sr * 0.015));
+      }
+    }
+    const cv = ac.createConvolver(); cv.buffer = ir;
+    const vg = ac.createGain(); vg.gain.value = 0.6; cv.connect(vg); vg.connect(comp);
+    const nl = Math.floor(sr * 2), nb = ac.createBuffer(1, nl, sr), nd = nb.getChannelData(0);
+    for (let i = 0; i < nl; i++) nd[i] = Math.random() * 2 - 1;
+    this.master = comp; this.verb = cv; this.noiseBuf = nb;
+  }
+  /** نبضة ضوضاء مفلترة (أساس الفرقعة والدوي والمعدن) */
+  private nz(ac: AudioContext, t: number, dur: number, type: BiquadFilterType, f0: number, f1: number, gain: number, wet = 0.3, q = 0.7) {
+    const s = ac.createBufferSource(); s.buffer = this.noiseBuf;
+    const f = ac.createBiquadFilter(); f.type = type; f.Q.value = q;
+    f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(f1, t + dur);
+    const g = ac.createGain(); g.gain.setValueAtTime(gain, t); g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
+    s.connect(f); f.connect(g); g.connect(this.master!);
+    if (wet > 0 && this.verb) { const w = ac.createGain(); w.gain.value = wet; g.connect(w); w.connect(this.verb); }
+    s.start(t, Math.random() * 0.8); s.stop(t + dur + 0.05);
+  }
+  private tone(ac: AudioContext, t: number, f0: number, f1: number, dur: number, gain: number, wet = 0.2) {
+    const o = ac.createOscillator(); o.type = 'sine';
+    o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+    const g = ac.createGain(); g.gain.setValueAtTime(gain, t); g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
+    o.connect(g); g.connect(this.master!);
+    if (wet > 0 && this.verb) { const w = ac.createGain(); w.gain.value = wet; g.connect(w); w.connect(this.verb); }
+    o.start(t); o.stop(t + dur + 0.02);
+  }
+  /** نقرة معدنية (ترباس / مخزن) */
+  private metal(ac: AudioContext, t: number, freq: number, dur: number, vol: number) {
+    this.nz(ac, t, dur, 'bandpass', freq, freq * 0.8, vol, 0.15, 6);
+    this.tone(ac, t, freq * 1.6, freq * 1.5, dur * 0.8, vol * 0.2, 0.1);
+  }
+  /** طلقة قناصة: فرقعة حادة + دوي الفوهة + باس + صدى بعيد + سحب الترباس + سقوط الظرف */
   private boom() {
-    const ac = this.audio(); if (!ac) return;
-    const t = ac.currentTime, len = 1.1, n = Math.floor(ac.sampleRate * len);
-    const buf = ac.createBuffer(1, n, ac.sampleRate), ch = buf.getChannelData(0);
-    for (let i = 0; i < n; i++) ch[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 3);
-    const src = ac.createBufferSource(); src.buffer = buf;
-    const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.setValueAtTime(6000, t); lp.frequency.exponentialRampToValueAtTime(260, t + 0.6);
-    const g = ac.createGain(); g.gain.setValueAtTime(0.9, t); g.gain.exponentialRampToValueAtTime(0.001, t + len);
-    src.connect(lp); lp.connect(g); g.connect(ac.destination); src.start(t);
-    const o = ac.createOscillator(); o.type = 'sine'; o.frequency.setValueAtTime(130, t); o.frequency.exponentialRampToValueAtTime(38, t + 0.28);
-    const og = ac.createGain(); og.gain.setValueAtTime(0.9, t); og.gain.exponentialRampToValueAtTime(0.001, t + 0.32);
-    o.connect(og); og.connect(ac.destination); o.start(t); o.stop(t + 0.35);
-    setTimeout(() => this.click(1100, 0.05), 650); setTimeout(() => this.click(800, 0.05), 900);   // سحب الترباس
+    const ac = this.audio(); if (!ac || !this.master) return;
+    const t = ac.currentTime + 0.005;
+    this.nz(ac, t, 0.05, 'highpass', 3500, 1800, 1.0, 0.5, 0.5);     // فرقعة تجاوز سرعة الصوت
+    this.nz(ac, t, 0.30, 'bandpass', 2200, 280, 1.0, 0.4, 0.8);      // انفجار الفوهة
+    this.nz(ac, t, 0.90, 'lowpass', 1100, 80, 1.1, 0.7);             // الدوي المنخفض
+    this.tone(ac, t, 110, 34, 0.5, 1.0, 0.3);                        // ضربة الباس
+    this.tone(ac, t, 60, 28, 0.7, 0.7, 0.4);                         // سب باس
+    this.nz(ac, t + 0.32, 1.3, 'lowpass', 600, 70, 0.26, 0.9);       // صدى بعيد 1
+    this.nz(ac, t + 0.80, 1.4, 'lowpass', 420, 60, 0.13, 0.9);       // صدى بعيد 2
+    // سحب الترباس + الظرف الفارغ
+    this.metal(ac, t + 0.40, 1800, 0.05, 0.5);                       // رفع الترباس
+    this.metal(ac, t + 0.58, 1200, 0.07, 0.7);                       // سحبه للخلف
+    this.tone(ac, t + 0.72, 4300, 4200, 0.18, 0.10, 0.3);            // الظرف يطيح
+    this.tone(ac, t + 0.80, 5200, 5100, 0.12, 0.06, 0.3);
+    this.metal(ac, t + 0.88, 1000, 0.06, 0.6);                       // دفعه للأمام
+    this.metal(ac, t + 1.04, 2200, 0.05, 0.8);                       // قفله
   }
   private click(freq: number, dur: number) {
-    const ac = this.audio(); if (!ac) return;
-    const t = ac.currentTime, o = ac.createOscillator(), g = ac.createGain();
-    o.type = 'square'; o.frequency.value = freq; g.gain.setValueAtTime(0.12, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-    o.connect(g); g.connect(ac.destination); o.start(t); o.stop(t + dur + 0.01);
+    const ac = this.audio(); if (!ac || !this.master) return;
+    this.metal(ac, ac.currentTime, freq * 1.6, 0.05 + dur, 0.6);
   }
 
   // ---------------- الحلقة ----------------
@@ -779,7 +831,7 @@ export class Hunting {
     if (this.bolt > 0) { this.bolt -= dt; if (this.bolt <= 0) { this.refreshScope(); } }
     if (this.reload > 0) {
       this.reload -= dt;
-      if (this.reload <= 0) { this.mag += this.reloadN; this.ammo -= this.reloadN; this.reloadN = 0; this.d.onChange(); this.refreshScope(); }
+      if (this.reload <= 0) { this.click(1000, 0.06); this.mag += this.reloadN; this.ammo -= this.reloadN; this.reloadN = 0; this.d.onChange(); this.refreshScope(); }
     }
     const psi = w.psi + this.ay + sy + this.recoilY, phi = this.ap + sp + this.recoilP;
     const dx = Math.sin(psi) * Math.cos(phi), dy = Math.sin(phi), dz = Math.cos(psi) * Math.cos(phi);
