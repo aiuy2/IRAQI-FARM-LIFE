@@ -36,7 +36,7 @@ export type SaveData = {
   penRot?: Record<string, number>; // اتجاه أبواب الحظائر (أرباع دورة)
   places?: Record<string, [number, number]>; // أماكن البيت والبئر والسوق
   produce?: Record<string, number>;   // منتجات الحيوانات بالمخزن: egg · goatMilk · cowMilk
-  care?: Record<string, { readyAt: number; pending: number }>;   // علف الحظائر: وقت جاهزية الإنتاج وعدد المنتجات
+  care?: Record<string, { readyAt: number; pending: number; feed?: number; feedAt?: number }>;   // علف الحظائر: وقت جاهزية الإنتاج وعدد المنتجات
 };
 
 const KEY = 'iraqi-farm-life-save-v1'; // نفس المفتاح القديم حتى لا يضيع تقدم اللاعب

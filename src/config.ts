@@ -399,6 +399,7 @@ export const CITRUS_GEM_COST: Record<CropType, number> = gemLadder('citrus', CIT
 export const TREE_GEM_COST: Record<CropType, number> = gemLadder('tree', TREE_GEM_MIN, TREE_GEM_MAX);
 
 // ---------- رعاية الحيوانات: علف يومي بالعملات ← إنتاج بعد 24 ساعة (بيض / حليب) ----------
+export const FEED_DRAIN_HOURS = 24;   // الماعز والبقر: العلف الممتلي يخلص بعد كم ساعة (الدجاج بدون عداد)
 export const PRODUCE_HOURS = 24;   // مدة الإنتاج بالساعات الحقيقية (غيّرها لـ 0.01 إذا تريد تجرّب بسرعة)
 export type ProduceKind = 'egg' | 'goatMilk' | 'cowMilk';
 export const ANIMAL_CARE: Record<AnimalType, {
