@@ -2049,10 +2049,38 @@ export function createWorld(scene: THREE.Scene) {
     }
   }
   const frac = (v: number) => v - Math.floor(v);
+  // ---- عداد العلف فوق الجملون (ماعز وبقر): لوحة تواجه الكاميرا، أخضر/أصفر/أحمر ----
+  const feedLv: Record<PenKind, number> = { coop: -1, goatpen: -1, cowpen: -1 };
+  const feedSpr = {} as Record<PenKind, { spr: THREE.Sprite; cv: HTMLCanvasElement; tex: THREE.CanvasTexture; pct: number }>;
+  for (const k of PEN_KINDS) if (k !== 'coop') {
+    const cv = document.createElement('canvas'); cv.width = 256; cv.height = 96;
+    const tex = new THREE.CanvasTexture(cv), spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
+    spr.scale.set(3.4, 1.28, 1); spr.visible = false; prodRoot[k].add(spr); feedSpr[k] = { spr, cv, tex, pct: -2 };
+  }
+  const drawFeed = (k: PenKind, pct: number) => {
+    const f = feedSpr[k], c = f.cv.getContext('2d')!, W = f.cv.width, H = f.cv.height;
+    c.clearRect(0, 0, W, H);
+    c.fillStyle = 'rgba(20,30,20,.88)'; c.beginPath(); c.roundRect(4, 4, W - 8, H - 8, 18); c.fill();
+    c.strokeStyle = '#ffd54a'; c.lineWidth = 3; c.stroke();
+    c.fillStyle = '#fff'; c.font = 'bold 30px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillText(pct <= 0 ? '🌿 العلف خالص!' : `🌿 العلف ${pct}%`, W / 2, 34);
+    c.fillStyle = 'rgba(255,255,255,.2)'; c.beginPath(); c.roundRect(24, 58, W - 48, 20, 10); c.fill();
+    c.fillStyle = pct < 30 ? '#e53935' : pct < 60 ? '#fbc02d' : '#43a047';
+    if (pct > 0) { c.beginPath(); c.roundRect(24, 58, Math.max(20, (W - 48) * pct / 100), 20, 10); c.fill(); }
+    f.tex.needsUpdate = true; f.pct = pct;
+  };
   const updateProduce = (k: PenKind, t: number) => {
     const g = prodRoot[k], on = penLv[k] >= 1, n = on ? prodCount[k] : 0;
     g.visible = on; if (!on) return;
     g.position.copy(anchors[k]);
+    if (k !== 'coop') {   // عداد العلف فوق سقف الجملون
+      const f = feedSpr[k], bs = barnSpot[k], lv = feedLv[k];
+      f.spr.visible = !!bs && lv >= 0;
+      if (bs && lv >= 0) {
+        f.spr.position.set(bs.cx, (k === 'cowpen' ? 3.4 : 2.65) + 1.15, bs.cz);
+        const pct = Math.round(lv * 100); if (f.pct !== pct) drawFeed(k, pct);
+      }
+    }
     const e = EXT[k], key = `${n}|${penLv[k]}|${penRot[k]}|${e.minX},${e.maxX},${e.minZ},${e.maxZ}`;
     if (k !== 'coop') {
       const bg = bucketG[k]; bg.visible = n > 0;
@@ -2653,6 +2681,8 @@ export function createWorld(scene: THREE.Scene) {
     },
     addAnimal, setAnimals, feedPen, nearPen, penCenter,
     /** المنتج الجاهز للاستلام بكل حظيرة (0 = ما اكو): بيض بعدد الدجاج، وسطل حليب للماعز والبقر */
+    /** مستوى العلف 0..1 لكل حظيرة (-1 = ما يظهر العداد) */
+    setPenFeed(c: Record<string, number>) { for (const k of PEN_KINDS) feedLv[k] = k === 'coop' ? -1 : (Number.isFinite(c[k]) ? c[k] : -1); },
     setPenProduce(c: Record<string, number>) { for (const k of PEN_KINDS) prodCount[k] = Math.max(0, Math.floor(c[k] ?? 0)); },
     getPenRots(): Record<string, number> { return { ...penRot }; },
     setPenRots(r: Record<string, number> | undefined) { if (r) for (const k of PEN_KINDS) if (Number.isFinite(r[k])) { penRot[k] = ((Math.round(r[k]) % 4) + 4) % 4; if (penLv[k] >= 1) buildPen(k, penLv[k]); } },

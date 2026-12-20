@@ -218,6 +218,9 @@ function updateHud() {
   { const nowP = Date.now(), pc: Record<string, number> = {};   // المنتج الجاهز يظهر بالحظيرة مباشرة (بيض / سطل حليب)
     for (const a2 of ANIMAL_TYPES) { const c2 = care[a2.id]; pc[a2.pen] = !visiting && c2.pending > 0 && nowP >= c2.readyAt ? c2.pending : 0; }
     world.setPenProduce(pc); }
+  { const pf: Record<string, number> = {};   // عداد العلف فوق جملون الماعز والبقر
+    for (const a2 of ANIMAL_TYPES) if (a2.id !== 'chicken') pf[a2.pen] = !visiting && animalCount[a2.id] > 0 ? feedLevel(a2.id) : -1;
+    world.setPenFeed(pf); }
   if (np && pa) {
     const cfg = ANIMAL_CARE[pa.id], cr = care[pa.id], n = animalCount[pa.id], now = Date.now();
     const ready = cr.pending > 0 && now >= cr.readyAt;
@@ -226,13 +229,7 @@ function updateHud() {
     const isCh = pa.id === 'chicken', lvl = isCh ? 1 : feedLevel(pa.id), feedCostNow = isCh ? (cr.pending > 0 ? 0 : cfg.feedCost * n) : Math.ceil(cfg.feedCost * n * (1 - lvl) / 10) * 10;
     bf.classList.toggle('hidden', !(n > 0 && (isCh || lvl < 0.98)));   // الدجاج: اعلف بأي وقت · الماعز والبقر: إذا العداد مو ممتلي
     bf.textContent = `${isCh ? '🌾' : '🌿'} ${cfg.feedBtn}${feedCostNow ? ` — ${fmt(feedCostNow)}` : ''}`;
-    const pm2 = $('#penMeter'); pm2.classList.toggle('hidden', isCh || n === 0);
-    if (!isCh) {
-      const pct = Math.round(lvl * 100);
-      pm2.classList.toggle('low', lvl < 0.3); pm2.classList.toggle('mid', lvl >= 0.3 && lvl < 0.6);
-      $('#penMeterLbl').textContent = lvl <= 0 ? '🌿 العلف خالص!' : `🌿 العلف ${pct}%`;
-      ($('#penMeterFill') as HTMLElement).style.width = `${pct}%`;
-    }
+    $('#penMeter').classList.add('hidden');   // العداد انتقل فوق الجملون بالعالم
     st.classList.toggle('hidden', n !== 0); st.textContent = `${pa.emoji} الحظيرة فاضية — اشتر ${pa.name} من المتجر`;   // انشال نص «يجهز بعد…» نهائياً
     penBox.classList.remove('hidden'); penBox.dataset.pen = np;
   } else penBox.classList.add('hidden');
