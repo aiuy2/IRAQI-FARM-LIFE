@@ -204,13 +204,16 @@ function updateHud() {
   const np = (!visiting && free && !mv && !pm) ? world.nearPen(player.position.x, player.position.z) : null;
   const pa = np ? penAnimal(np) : undefined;
   const penBox = $('#penBox');
+  { const nowP = Date.now(), pc: Record<string, number> = {};   // المنتج الجاهز يظهر بالحظيرة مباشرة (بيض / سطل حليب)
+    for (const a2 of ANIMAL_TYPES) { const c2 = care[a2.id]; pc[a2.pen] = !visiting && c2.pending > 0 && nowP >= c2.readyAt ? c2.pending : 0; }
+    world.setPenProduce(pc); }
   if (np && pa) {
     const cfg = ANIMAL_CARE[pa.id], cr = care[pa.id], n = animalCount[pa.id], now = Date.now();
-    const ready = cr.pending > 0 && now >= cr.readyAt, waiting = cr.pending > 0 && now < cr.readyAt;
+    const ready = cr.pending > 0 && now >= cr.readyAt;
     const bc = $('#penCollect'), bf = $('#penFeed'), st = $('#penStatus');
     bc.classList.toggle('hidden', !ready); bc.textContent = `${cfg.emoji} ${cfg.collectBtn} (${cr.pending})`;
     bf.classList.toggle('hidden', !(cr.pending === 0 && n > 0)); bf.textContent = `${pa.id === 'chicken' ? '🌾' : '🌿'} ${cfg.feedBtn} — ${fmt(cfg.feedCost * n)}`;
-    st.classList.toggle('hidden', !(waiting || n === 0)); st.textContent = n === 0 ? `${pa.emoji} الحظيرة فاضية — اشتر ${pa.name} من المتجر` : `⏳ ${cfg.productName} يجهز بعد ${leftText(cr.readyAt - now)}`;
+    st.classList.toggle('hidden', n !== 0); st.textContent = `${pa.emoji} الحظيرة فاضية — اشتر ${pa.name} من المتجر`;   // انشال نص «يجهز بعد…» نهائياً
     penBox.classList.remove('hidden'); penBox.dataset.pen = np;
   } else penBox.classList.add('hidden');
   const n = farm.nearest(player.position, plantReach());
@@ -798,7 +801,6 @@ function plantCrop(id: CropType) {
 }
 // ---------- رعاية الحيوانات: علف ← 24 ساعة ← استلام البيض/الحليب ----------
 let penBusyUntil = 0;
-const leftText = (ms: number) => { const m = Math.max(1, Math.ceil(ms / 60000)), h = Math.floor(m / 60); return h ? (m % 60 ? `${h} ساعة و${m % 60} دقيقة` : `${h} ساعة`) : `${m} دقيقة`; };
 const penAnimal = (pen: string) => ANIMAL_TYPES.find(a => a.pen === pen);
 function feedAnimals(pen: string) {
   const a = penAnimal(pen); if (!a || Date.now() < penBusyUntil) return;
@@ -813,13 +815,13 @@ function feedAnimals(pen: string) {
   player.act(pen === 'coop' ? 'feed' : 'feedHay', c);   // الدجاج حبوب · الماعز والبقر تبن
   setTimeout(() => world.feedPen(pen as 'coop' | 'goatpen' | 'cowpen', player.position.x, player.position.z), 1100);   // الحبوب توصل مع رمية اليد
   save(false); updateHud();
-  message(`${pen === 'coop' ? 'نثرت الحبوب 🌾' : 'رميت التبن والبرسيم 🌿'} (دفعت ${fmt(cost)} د.ع) — ${cfg.productName} يجهز بعد ${PRODUCE_HOURS} ساعة.`);
+  message(`${pen === 'coop' ? 'نثرت الحبوب 🌾' : 'رميت التبن والبرسيم 🌿'} (دفعت ${fmt(cost)} د.ع)`);
 }
 function collectProduce(pen: string) {
   const a = penAnimal(pen); if (!a || Date.now() < penBusyUntil) return;
   const cr = care[a.id], cfg = ANIMAL_CARE[a.id];
   if (cr.pending < 1) return;
-  if (Date.now() < cr.readyAt) return message(`ما جهز بعد، باقي ${leftText(cr.readyAt - Date.now())}.`);
+  if (Date.now() < cr.readyAt) return;
   const n = cr.pending; produce[cfg.produce] += n; cr.pending = 0;
   penBusyUntil = Date.now() + 3300;
   player.act('harvest', world.penCenter(pen as 'coop' | 'goatpen' | 'cowpen'));

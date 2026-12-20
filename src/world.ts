@@ -2032,8 +2032,59 @@ export function createWorld(scene: THREE.Scene) {
     return null;
   };
   const penCenter = (k: PenKind) => { const a = anchors[k], e = EXT[k]; return new THREE.Vector3(a.x + (e.minX + e.maxX) / 2, 0, a.z + (e.minZ + e.maxZ) / 2); };
+  // ---- المنتج الجاهز بالحظيرة: بيض على الأرض (بعدد الدجاج) · سطل حليب للماعز والبقر ----
+  const prodRoot = {} as Record<PenKind, THREE.Group>;
+  const prodCount: Record<PenKind, number> = { coop: 0, goatpen: 0, cowpen: 0 };
+  const prodKey: Record<PenKind, string> = { coop: '', goatpen: '', cowpen: '' };
+  const eggMeshes: THREE.Mesh[] = [];
+  const eggGeo = new THREE.SphereGeometry(0.1, 8, 6), eggMat = new THREE.MeshStandardMaterial({ color: 0xf6eed8, roughness: 0.8 });
+  const bucketG = {} as Record<PenKind, THREE.Group>;
+  for (const k of PEN_KINDS) {
+    const g = new THREE.Group(); g.visible = false; scene.add(g); prodRoot[k] = g;
+    if (k !== 'coop') {
+      const bg = new THREE.Group(); bg.visible = false; g.add(bg); bucketG[k] = bg;
+      bg.add(cyl(0.27, 0.21, 0.46, 0x9aa3a8, 0, 0.23, 0, 14));            // جسم السطل
+      bg.add(cyl(0.25, 0.25, 0.03, 0xfaf8f0, 0, 0.44, 0, 14));            // الحليب
+      const handle = new THREE.Mesh(new THREE.TorusGeometry(0.25, 0.025, 6, 14, Math.PI), material(0x6f767b)); handle.position.y = 0.46; bg.add(handle);
+    }
+  }
+  const frac = (v: number) => v - Math.floor(v);
+  const updateProduce = (k: PenKind, t: number) => {
+    const g = prodRoot[k], on = penLv[k] >= 1, n = on ? prodCount[k] : 0;
+    g.visible = on; if (!on) return;
+    g.position.copy(anchors[k]);
+    const e = EXT[k], key = `${n}|${penLv[k]}|${penRot[k]}|${e.minX},${e.maxX},${e.minZ},${e.maxZ}`;
+    if (k !== 'coop') {
+      const bg = bucketG[k]; bg.visible = n > 0;
+      if (n > 0) {
+        if (prodKey[k] !== key) {
+          prodKey[k] = key;
+          const th = penRot[k] * Math.PI / 2, ux = Math.sin(th), uz = Math.cos(th), vx = Math.cos(th), vz = -Math.sin(th);
+          const cx = (e.minX + e.maxX) / 2, cz = (e.minZ + e.maxZ) / 2, hU = Math.abs(ux) * (e.maxX - e.minX) / 2 + Math.abs(uz) * (e.maxZ - e.minZ) / 2;
+          bg.position.set(cx + ux * (hU - 1.4) + vx * 1.8, 0, cz + uz * (hU - 1.4) + vz * 1.8);
+        }
+        bg.position.y = 0.04 + Math.abs(Math.sin(t * 2.2)) * 0.06;   // نطّة خفيفة حتى تلفت النظر
+        bg.rotation.y = t * 0.8;
+      }
+      return;
+    }
+    if (prodKey[k] === key) return;
+    prodKey[k] = key;
+    const cnt = Math.min(n, 60), b = critterBox(k), spot = shedSpot[k], placedAt: [number, number][] = [];
+    for (let i = 0, tries = 0; i < cnt && tries < 1500; tries++) {
+      const x = b.x0 + frac(Math.sin((tries + 1) * 12.9898) * 43758.5453) * (b.x1 - b.x0), z = b.z0 + frac(Math.sin((tries + 1) * 78.233) * 12345.678) * (b.z1 - b.z0);
+      if (spot && Math.abs(x - spot.cx) < spot.hw + 0.6 && Math.abs(z - spot.cz) < spot.hd + 0.6) continue;
+      if (placedAt.some(([px, pz]) => Math.hypot(px - x, pz - z) < 0.35)) continue;
+      placedAt.push([x, z]);
+      let m = eggMeshes[i]; if (!m) { m = new THREE.Mesh(eggGeo, eggMat); m.scale.set(1, 1.3, 1); eggMeshes[i] = m; }
+      if (m.parent !== g) g.add(m);
+      m.position.set(x, 0.11, z); m.rotation.y = tries; m.visible = true; i++;
+    }
+    for (let i = placedAt.length; i < eggMeshes.length; i++) if (eggMeshes[i]) eggMeshes[i].visible = false;
+  };
   const tickAnimals = (dt: number) => {
     const t = performance.now() / 1000;
+    for (const k of PEN_KINDS) updateProduce(k, t);
     for (const k of PEN_KINDS) {
       const root = animalRoot[k], on = penLv[k] >= 1;
       root.visible = on; if (!on) continue;
@@ -2601,6 +2652,8 @@ export function createWorld(scene: THREE.Scene) {
       }
     },
     addAnimal, setAnimals, feedPen, nearPen, penCenter,
+    /** المنتج الجاهز للاستلام بكل حظيرة (0 = ما اكو): بيض بعدد الدجاج، وسطل حليب للماعز والبقر */
+    setPenProduce(c: Record<string, number>) { for (const k of PEN_KINDS) prodCount[k] = Math.max(0, Math.floor(c[k] ?? 0)); },
     getPenRots(): Record<string, number> { return { ...penRot }; },
     setPenRots(r: Record<string, number> | undefined) { if (r) for (const k of PEN_KINDS) if (Number.isFinite(r[k])) { penRot[k] = ((Math.round(r[k]) % 4) + 4) % 4; if (penLv[k] >= 1) buildPen(k, penLv[k]); } },
     callTruck: (onLoaded: () => void) => traffic.call(onLoaded),
