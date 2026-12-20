@@ -463,22 +463,26 @@ export class Hunting {
   <div id="hRange" class="h-pill"></div>
   <div id="hMsg" class="hidden"></div>
   <button id="hFire" class="h-b h-fire">🔥<small>أطلق</small></button>
+  <button id="hFire2" class="h-b h-fire2">🔥<small>أطلق</small></button>
   <button id="hBreath" class="h-b h-breath">🫁<small>حبس نفس</small></button>
   <button id="hReload" class="h-b h-reload">🔄<small>تعمير</small></button>
   <button id="hZoom" class="h-b h-zoom"></button>
 </div>`;
     document.body.appendChild(root);
-    for (const id of ['towerBtn', 'huntTop', 'hTopInfo', 'hScopeBtn', 'hBuyBtn', 'hDownBtn', 'huntScope', 'aimPad', 'hExit', 'hInfo', 'hRange', 'hMsg', 'hFire', 'hBreath', 'hReload', 'hZoom']) this.el[id] = root.querySelector('#' + id) as HTMLElement;
+    for (const id of ['towerBtn', 'huntTop', 'hTopInfo', 'hScopeBtn', 'hBuyBtn', 'hDownBtn', 'huntScope', 'aimPad', 'hExit', 'hInfo', 'hRange', 'hMsg', 'hFire', 'hFire2', 'hBreath', 'hReload', 'hZoom']) this.el[id] = root.querySelector('#' + id) as HTMLElement;
     const on = (id: string, fn: () => void) => this.el[id].addEventListener('click', e => { e.stopPropagation(); fn(); });
     on('towerBtn', () => this.startClimb());
     on('hDownBtn', () => this.startDescend());
     on('hScopeBtn', () => this.enterScope());
     on('hBuyBtn', () => this.buyAmmo());
     on('hExit', () => this.exitScope());
-    on('hFire', () => this.fire());
-    on('hReload', () => this.startReload());
-    on('hBreath', () => this.holdBreath());
-    on('hZoom', () => { this.zoomI = (this.zoomI + 1) % CFG.zoom.length; this.applyFov(); });
+    // أزرار السكوب تشتغل لحظة اللمس (pointerdown) مو بالـ click، حتى تشتغل وإصبع ثاني يسحب للتصويب
+    const press = (id: string, fn: () => void) => this.el[id].addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); fn(); });
+    press('hFire', () => this.fire());
+    press('hFire2', () => this.fire());
+    press('hReload', () => this.startReload());
+    press('hBreath', () => this.holdBreath());
+    press('hZoom', () => { this.zoomI = (this.zoomI + 1) % CFG.zoom.length; this.applyFov(); });
     // السحب للتصويب
     const pad = this.el.aimPad; let pid = -1, lx = 0, ly = 0;
     pad.addEventListener('pointerdown', e => { if (pid !== -1) return; pid = e.pointerId; lx = e.clientX; ly = e.clientY; pad.setPointerCapture(e.pointerId); });
