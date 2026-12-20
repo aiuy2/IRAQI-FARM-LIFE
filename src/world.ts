@@ -1044,13 +1044,30 @@ export function createWorld(scene: THREE.Scene) {
 
   // ---------- البئر والمضخة (قطعة) · الخزان (قطعة مستقلة تنتقل لحالها) ----------
   const wellG = new THREE.Group(); wellG.position.copy(WELL_POS); scene.add(wellG);
-  wellG.add(cyl(1.1, 1.2, 1.1, 0x8b8d8b, 0, 0.55, 0, 16));
-  wellG.add(cyl(0.8, 0.8, 0.08, 0x172d36, 0, 1.12, 0));
-  // عارضة وبكرة فوق البئر
-  wellG.add(box(0.15, 1.8, 0.15, 0x5b3d22, -1.0, 1.9, 0));
-  wellG.add(box(0.15, 1.8, 0.15, 0x5b3d22, 1.0, 1.9, 0));
-  wellG.add(box(2.3, 0.15, 0.15, 0x5b3d22, 0, 2.8, 0));
-  block('well', 0, 0, 1.4, 1.4, undefined, 2.9);
+  {   // بئر حجري بسقف خشب بجملون قرميدي وبكرة ودلو
+    const stoneA = 0xbdb198, stoneB = 0x978b72, stoneC = 0xd6ccb4, woodC = 0x5b3d22, roofC = 0xa0452f;
+    wellG.add(cyl(2.0, 2.06, 0.08, 0xa89f8a, 0, 0.04, 0, 28));                                   // بلاطة حول البئر
+    for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2 + 0.3; wellG.add(box(0.34, 0.1, 0.24, i % 2 ? stoneB : stoneA, Math.cos(a) * 1.78, 0.1, Math.sin(a) * 1.78)); }   // حجارة الحافة
+    wellG.add(cyl(1.12, 1.24, 1.1, stoneA, 0, 0.55, 0, 24));                                      // جسم البئر
+    for (const y of [0.28, 0.55, 0.82]) wellG.add(cyl(1.16 + (1.1 - y) * 0.03, 1.2 + (1.1 - y) * 0.03, 0.05, stoneB, 0, y, 0, 24));   // صفوف الحجر
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(1.06, 0.2, 8, 28), material(stoneC)); rim.rotation.x = Math.PI / 2; rim.position.y = 1.12; wellG.add(rim);   // حلقة الفوهة
+    wellG.add(cyl(0.9, 0.9, 0.04, 0x143247, 0, 1.0, 0, 24));                                      // الماي
+    for (const sx of [-1, 1]) {                                                                   // عمودان وكتفان
+      wellG.add(box(0.2, 2.4, 0.2, woodC, sx * 1.35, 1.2, 0));
+      wellG.add(box(0.34, 0.12, 0.34, 0x3e2a18, sx * 1.35, 0.06, 0));
+    }
+    wellG.add(box(2.9, 0.16, 0.16, woodC, 0, 2.3, 0));                                            // العارضة
+    const th = 0.5, Lb = 1.7 / Math.cos(th);
+    for (const sx of [-1, 1]) { const rf = box(Lb, 0.08, 2.1, roofC, sx * 0.85, 2.87, 0); rf.rotation.z = -sx * th; wellG.add(rf); }   // جملون القرميد
+    wellG.add(box(0.16, 0.12, 2.16, 0x7d2f22, 0, 3.34, 0));                                       // عارضة القمة
+    for (const sz of [-1, 1]) wellG.add(box(0.1, 0.1, 0.1, 0x3e2a18, 0, 3.36, sz * 1.1));
+    const pul = cyl(0.24, 0.24, 0.08, 0x3b3f44, 0, 1.95, 0); pul.rotation.x = Math.PI / 2; wellG.add(pul);   // البكرة
+    wellG.add(box(0.06, 0.34, 0.06, 0x3b3f44, 0, 2.15, 0.0));
+    wellG.add(cyl(0.022, 0.022, 0.5, 0xc9b27a, 0.0, 1.62, 0.0, 6));                              // الحبل
+    wellG.add(cyl(0.17, 0.14, 0.28, 0x7a5230, 0, 1.3, 0, 12));                                    // الدلو
+    wellG.add(cyl(0.175, 0.175, 0.03, 0x3b3f44, 0, 1.38, 0, 12));
+  }
+  block('well', 0, 0, 1.4, 1.4, undefined, 3.4);
 
   // ---------- خزان الماء: 4 مستويات، كل واحد أعرض وأطول (يتبدل فوراً عند الشراء) ----------
   const TANK_LOOK = [
@@ -1169,13 +1186,26 @@ export function createWorld(scene: THREE.Scene) {
   buildTank(0);
 
   // المضخة الكهربائية + الأنبوب
-  wellG.add(box(0.9, 0.8, 0.9, 0x39414a, 1.8, 0.4, 1.4));
+  {   // مضخة كهربائية: محرك أزرق بزعانف تبريد + رأس مضخة أحمر + صندوق تحكم + مقياس ضغط
+    const pad = box(1.5, 0.12, 1.2, 0x8a8a84, 1.8, 0.06, 1.4); wellG.add(pad);
+    for (const dz of [-0.3, 0.3]) wellG.add(box(0.12, 0.14, 0.12, 0x2b2f34, 1.45, 0.19, 1.4 + dz));
+    const motor = cyl(0.3, 0.3, 0.8, 0x1f5fa8, 1.5, 0.55, 1.4, 22); motor.rotation.z = Math.PI / 2; wellG.add(motor);
+    for (let i = 0; i < 6; i++) { const f = cyl(0.335, 0.335, 0.035, 0x174a85, 1.2 + i * 0.12, 0.55, 1.4, 22); f.rotation.z = Math.PI / 2; wellG.add(f); }
+    const cap = cyl(0.26, 0.3, 0.1, 0x2b2f34, 1.1, 0.55, 1.4, 22); cap.rotation.z = Math.PI / 2; wellG.add(cap);   // غطاء المروحة
+    const head = cyl(0.42, 0.42, 0.34, 0xc0392b, 2.05, 0.55, 1.4, 22); head.rotation.z = Math.PI / 2; wellG.add(head);   // رأس المضخة
+    const fl = cyl(0.3, 0.3, 0.06, 0x9aa0a6, 1.86, 0.55, 1.4, 16); fl.rotation.z = Math.PI / 2; wellG.add(fl);
+    wellG.add(cyl(0.11, 0.11, 0.55, 0x9aa0a6, 2.05, 1.12, 1.4, 12));                                  // أنبوب الطرد العمودي
+    const gg = cyl(0.13, 0.13, 0.06, 0xf4f4f0, 2.05, 1.42, 1.4 + 0.12, 16); gg.rotation.x = Math.PI / 2; wellG.add(gg);   // مقياس الضغط
+    wellG.add(box(0.03, 0.12, 0.02, 0xaa2222, 2.05, 1.44, 1.4 + 0.16));
+    wellG.add(box(0.4, 0.3, 0.34, 0x39414a, 1.5, 1.0, 1.4));                                          // صندوق التحكم
+    wellG.add(box(0.3, 0.04, 0.26, 0x23282d, 1.5, 1.17, 1.4));
+  }
   const pumpLightMat = new THREE.MeshStandardMaterial({ color: 0xaa2222, emissive: 0x551111, roughness: 0.5 });
   const pumpLight = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6), pumpLightMat);
-  pumpLight.position.set(1.8, 0.95, 1.4); wellG.add(pumpLight);
+  pumpLight.position.set(1.5, 1.28, 1.4 + 0.18); pumpLight.scale.setScalar(0.8); wellG.add(pumpLight);
   const pipe = cyl(0.12, 0.12, 1.9, 0x6b6f73, 0.85, 0.5, 0, 8); pipe.rotation.z = Math.PI / 2; wellG.add(pipe);   // من البئر للمضخة (الباقي أنبوب ديناميكي للخزان)
   const pipe2 = cyl(0.1, 0.1, 1.4, 0x6b6f73, 1.8, 0.5, 0.7, 8); pipe2.rotation.x = Math.PI / 2; wellG.add(pipe2);
-  block('well', 1.8, 1.4, 0.6, 0.6, undefined, 1.0);
+  block('well', 1.8, 1.4, 0.8, 0.65, undefined, 1.6);
   updateTankPipe();
 
   // ---------- البيت الريفي القابل للتطوير (3 مستويات) ----------
