@@ -1819,7 +1819,10 @@ export function createWorld(scene: THREE.Scene) {
     const hay = (x: number, z: number, r = 0, y = 0.28) => { const b = box(0.9, 0.5, 0.55, 0xd8bd6b, x, y, z); b.rotation.y = r; inner.add(b); };
     const trough = (x: number, z: number, len: number) => { inner.add(box(len, 0.3, 0.5, 0x6f5a3e, x, 0.2, z)); inner.add(box(len - 0.15, 0.06, 0.34, 0xc9a85a, x, 0.37, z)); };
     // السقيفة تكبر مع المستوى
-    const sh = PEN_SHED[k], f = 1 + 0.12 * (lv - 1), shw = Math.max(2, Math.min(sh.w * f, w - 3.5)), shd = Math.max(1.5, Math.min(sh.d * f, d - 1.8));
+    const sh = PEN_SHED[k], f = 1 + 0.12 * (lv - 1);
+    // الجملون (ماعز/بقر) لازم يظهر من المستوى 1: نحجز له عرض ثابت والسقيفة تاخذ الباقي
+    const barnNeed = k === 'coop' ? 0 : (k === 'cowpen' ? 3.6 : 3.0);
+    const shw = Math.max(2, Math.min(sh.w * f, w - 3.5, barnNeed > 0 ? w - 1.55 - barnNeed : 99)), shd = Math.max(1.5, Math.min(sh.d * f, d - 1.8));
     const bx = -hx + shw / 2 + 0.5, bz = -hz + shd / 2 + 0.4;
     {
       const rp = (x: number, z: number): [number, number] => rot === 0 ? [x, z] : rot === 1 ? [z, -x] : rot === 2 ? [-x, -z] : [-z, x];
