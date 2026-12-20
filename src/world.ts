@@ -1921,7 +1921,7 @@ export function createWorld(scene: THREE.Scene) {
   // ---------- الحيوانات داخل الحظائر (تتمشى بحرية داخل السياج) ----------
   type AnimalKind = 'chicken' | 'goat' | 'cow';
   const ANIMAL_PEN: Record<AnimalKind, PenKind> = { chicken: 'coop', goat: 'goatpen', cow: 'cowpen' };
-  type Critter = { g: THREE.Group; tx: number; tz: number; wait: number; speed: number; ph: number; rad: number; turn: number; hid?: boolean; sheltered?: boolean; asleep?: boolean; sleepGo?: boolean; sleepPh?: number; sleepT?: number; turning?: boolean; lx?: number; lz?: number; stuck?: number; leaving?: boolean; v?: number; av?: number; px?: number; pz?: number; vx?: number; vz?: number; bd?: number; bt?: number; tkey?: number };
+  type Critter = { g: THREE.Group; tx: number; tz: number; wait: number; speed: number; ph: number; rad: number; turn: number; hid?: boolean; sheltered?: boolean; asleep?: boolean; sleepGo?: boolean; sleepPh?: number; sleepT?: number; turning?: boolean; lx?: number; lz?: number; stuck?: number; leaving?: boolean; v?: number; av?: number; px?: number; pz?: number; vx?: number; vz?: number; bd?: number; bt?: number; tkey?: number; cd?: number; wakeNow?: boolean };
   const feeding: Partial<Record<PenKind, { x: number; z: number; t: number }>> = {};   // مكان رمي العلف ومدة الأكل
   const grainGeo = new THREE.SphereGeometry(0.05, 6, 4), grainMat = new THREE.MeshStandardMaterial({ color: 0xe6c04a, roughness: 1 });
   const hayGeo = new THREE.BoxGeometry(0.42, 0.12, 0.2), hayMat = new THREE.MeshStandardMaterial({ color: 0xcdb560, roughness: 1 }), hayGreenMat = new THREE.MeshStandardMaterial({ color: 0x7fae4a, roughness: 1 });
@@ -1930,6 +1930,7 @@ export function createWorld(scene: THREE.Scene) {
   const animalRoot = {} as Record<PenKind, THREE.Group>;
   const critters: Record<PenKind, Critter[]> = { coop: [], goatpen: [], cowpen: [] };
   const barnTimer: Record<PenKind, number> = { coop: 0, goatpen: 0, cowpen: 0 };
+  const swapT: Record<PenKind, number> = { coop: 0, goatpen: 0, cowpen: 0 };   // مؤقت التبديل: واحدة تطلع وواحدة تدخل
   const wakeGap: Record<PenKind, number> = { coop: 0, goatpen: 0, cowpen: 0 };   // فاصل بين كل طلعة وطلعة من الجملون (واحد واحد)
   for (const k of PEN_KINDS) {
     const r = new THREE.Group(); r.visible = false; scene.add(r); animalRoot[k] = r;
@@ -1981,7 +1982,7 @@ export function createWorld(scene: THREE.Scene) {
   /** يطلّع الحيوان النايم من الجملون (يظهر قدّام الباب) */
   const wakeCritter = (k: PenKind, c: Critter) => {
     const bs = barnSpot[k], p = c.g.position, th = penRot[k] * Math.PI / 2;
-    c.asleep = false; c.sleepGo = false; c.sleepPh = 0; c.g.visible = true; c.v = 0; c.av = 0; c.turning = false; c.stuck = 0; c.leaving = false; c.sleepT = 0;
+    c.asleep = false; c.sleepGo = false; c.sleepPh = 0; c.g.visible = true; c.v = 0; c.av = 0; c.turning = false; c.stuck = 0; c.leaving = false; c.sleepT = 0; c.wakeNow = false; c.cd = 25;   // cd: ما ترجع تدخل فوراً
     if (bs) {
       // يطلع بخط مستقيم على محور الباب لين يوصل نقطة خروج برّه ممر الباب بالكامل، وبعدها بس يختار هدف عادي
       // (قبل: كان يروح بشكل مائل مباشرة فيعدّي من الجدار/الإطار ويتداخل ويّا اللي يدخل)
@@ -2005,7 +2006,7 @@ export function createWorld(scene: THREE.Scene) {
     });
     for (const c of critters[k]) {
       if (c.hid) continue;
-      if (c.asleep) c.sleepT = Math.min(c.sleepT ?? 0, 0.1);   // النايمين يطلعون ياكلون (واحد واحد)
+      if (c.asleep) c.wakeNow = true;   // النايمين يطلعون ياكلون (واحد واحد)
       c.sleepGo = false;
       c.tx = Math.max(b.x0, Math.min(b.x1, x + (Math.random() * 2 - 1) * 1.5)); c.tz = Math.max(b.z0, Math.min(b.z1, z + (Math.random() * 2 - 1) * 1.1));
       c.wait = Math.random() * 1.1;
@@ -2053,21 +2054,29 @@ export function createWorld(scene: THREE.Scene) {
         return a < ZA + r * 0.4 && a > -0.8 && Math.abs(l) < barn.dw / 2 + 0.35 + r * 0.6;
       };
       let sleepers = 0, inside = 0; for (const q of crowd) { if (q.asleep) { sleepers++; inside++; } else if (q.sleepGo) sleepers++; }
-      const maxIn = crowd.length < 2 ? 0 : Math.max(1, Math.round(crowd.length * 0.4));   // أقصى عدد داخل الجملون بنفس الوقت (حوالي 40%)
+      // عدد اللي يظلون داخل الجملون: لحد 7 (ونص القطيع على الأكثر). إذا امتلى: واحدة تطلع وواحدة تدخل بالتناوب
+      const targetIn = crowd.length < 2 ? 0 : Math.min(7, Math.floor(crowd.length / 2));
+      for (const q of crowd) if (q.cd) q.cd = Math.max(0, q.cd - dt);
       const inBarn = (x: number, z: number, m: number) => !!barn && Math.abs(x - barn.cx) < barn.hw + m && Math.abs(z - barn.cz) < barn.hd + m;
       if (penSign[k].inside !== inside || penSign[k].hasBarn !== !!barn) { penSign[k].inside = inside; penSign[k].hasBarn = !!barn; drawSign(k); }   // اللوحة تبين كم واحد نايم بالجملون
       // جدولة الجملون: كل ثانية وشوية إذا اكو مكان فاضي، أقرب حيوان صاحي يروح ينام (مو صدفة)، حتى ينخفف الضغط بشكل ثابت
-      if (barn && !ss && !(fd && fd.t > 0) && sleepers < maxIn && !doorBusy) {
-        barnTimer[k] -= dt;
+      if (barn && !ss && !(fd && fd.t > 0) && !doorBusy) {
+        barnTimer[k] -= dt; swapT[k] -= dt;
         if (barnTimer[k] <= 0) {
-          barnTimer[k] = 0.9;
-          let best: Critter | null = null, bd2 = 1e9;
-          for (const q of crowd) {
-            if (q.hid || q.asleep || q.sleepGo) continue;
-            const dd = (q.g.position.x - barn.dx) ** 2 + (q.g.position.z - barn.dz) ** 2;
-            if (dd < bd2) { bd2 = dd; best = q; }
+          barnTimer[k] = 0.5;
+          if (sleepers < targetIn) {   // ناقص: أقرب حيوان صاحي (مو طالع للتو) يدخل
+            let best: Critter | null = null, bd2 = 1e9;
+            for (const q of crowd) {
+              if (q.hid || q.asleep || q.sleepGo || q.leaving || (q.cd ?? 0) > 0) continue;
+              const dd = (q.g.position.x - barn.dx) ** 2 + (q.g.position.z - barn.dz) ** 2;
+              if (dd < bd2) { bd2 = dd; best = q; }
+            }
+            if (best) { best.sleepGo = true; best.sleepPh = 0; best.sleepT = 0; best.wait = 0; best.tx = barn.dx + ux * laneFar; best.tz = barn.dz + uz * laneFar; best.turning = false; doorBusy = true; }
+          } else if ((sleepers > targetIn || swapT[k] <= 0) && targetIn > 0 && crowd.length - sleepers >= 1 && !crowd.some(q => q.wakeNow)) {   // ممتلي: أقدم وحدة داخل تطلع، وبعدها وحدة ثانية تدخل مكانها
+            let old: Critter | null = null, ot = -1;
+            for (const q of crowd) if (q.asleep && (q.sleepT ?? 0) > ot) { ot = q.sleepT ?? 0; old = q; }
+            if (old) { old.wakeNow = true; swapT[k] = 12; }
           }
-          if (best) { best.sleepGo = true; best.sleepPh = 0; best.sleepT = 0; best.wait = 0; best.tx = barn.dx + ux * laneFar; best.tz = barn.dz + uz * laneFar; best.turning = false; doorBusy = true; }
         }
       }
       const pick = (c: Critter) => {
@@ -2075,7 +2084,7 @@ export function createWorld(scene: THREE.Scene) {
         if (ss) {
           if (k === 'coop') { c.tx = ss.dx; c.tz = ss.dz; }   // الدجاج يدخل بيته من الباب
           else { c.tx = ss.cx + (Math.random() * 2 - 1) * Math.max(0.2, ss.hw - 0.7); c.tz = ss.cz + (Math.random() * 2 - 1) * Math.max(0.2, ss.hd - 0.6); }
-        } else if (fd && fd.t > 0) { c.tx = fd.x + (Math.random() * 2 - 1) * 1.5; c.tz = fd.z + (Math.random() * 2 - 1) * 1.1; }   // وقت العلف: يتجمعون عند الأكل
+        } else if (fd && fd.t > 0) { const sp0 = 1 + Math.sqrt(crowd.length) * 0.35; c.tx = fd.x + (Math.random() * 2 - 1) * 1.5 * sp0; c.tz = fd.z + (Math.random() * 2 - 1) * 1.1 * sp0; }   // وقت العلف: يتجمعون عند الأكل
         else {
           for (let tr = 0; tr < 7; tr++) {   // الكبار (بقر/ماعز) يفضّلون هدف قدّامهم، مو وراهم (حتى ما يلوفون بمكانهم)
             c.tx = b.x0 + Math.random() * Math.max(0.1, b.x1 - b.x0); c.tz = b.z0 + Math.random() * Math.max(0.1, b.z1 - b.z0);
@@ -2091,10 +2100,10 @@ export function createWorld(scene: THREE.Scene) {
       };
       for (const c of critters[k]) {
         const p = c.g.position;
-        if (c.asleep) {   // نايم بالجملون: يظل مخفي لين يخلص وقته
-          c.sleepT = (c.sleepT ?? 0) - dt;
+        if (c.asleep) {   // نايم بالجملون: مخفي، يطلع بس لما يجي دوره (أقدم وحدة) أو وقت العلف
+          c.sleepT = (c.sleepT ?? 0) + dt;   // كم له داخل
           if (!barn) wakeCritter(k, c);
-          else if (c.sleepT <= 0 && wakeGap[k] <= 0 && !doorBusy && !crowd.some(q => q !== c && !q.asleep && !q.hid && blocked(q.g.position.x, q.g.position.z, 0.6))) { wakeCritter(k, c); wakeGap[k] = 1.6; doorBusy = true; }   // واحد واحد، والباب لازم يكون فاضي وما بي أحد واقف بممره
+          else if (c.wakeNow && wakeGap[k] <= 0 && !doorBusy && !crowd.some(q => q !== c && !q.asleep && !q.hid && blocked(q.g.position.x, q.g.position.z, 0.6))) { wakeCritter(k, c); wakeGap[k] = 0.8; doorBusy = true; }   // واحد واحد، والباب لازم يكون فاضي وما بي أحد واقف بممره
           else continue;
         }
         if ((c.sleepGo || c.leaving) && !barn) { c.sleepGo = false; c.leaving = false; }
@@ -2142,7 +2151,7 @@ export function createWorld(scene: THREE.Scene) {
           if (c.leaving) c.leaving = false;   // وصل نقطة الخروج برّه الممر
           if (c.sleepGo && barn) {
             if (!c.sleepPh) { c.sleepPh = 1; c.tx = barn.ix; c.tz = barn.iz; continue; }
-            c.sleepGo = false; c.sleepPh = 0; c.asleep = true; c.sleepT = 28 + Math.random() * 30; c.g.visible = false; c.v = 0; continue;   // دخل ونام
+            c.sleepGo = false; c.sleepPh = 0; c.asleep = true; c.sleepT = 0; c.g.visible = false; c.v = 0; continue;   // دخل ونام
           }
           if (ss && k === 'coop') { c.hid = true; c.g.visible = false; continue; }   // دخل البيت
           c.wait = fd && fd.t > 0 && !ss ? 0.5 + Math.random() * 1.3 : (ss ? 2 : 1.5) + Math.random() * 4;
@@ -2161,10 +2170,25 @@ export function createWorld(scene: THREE.Scene) {
             const ixA = (barn!.ix - barn!.dx) * ux + (barn!.iz - barn!.dz) * uz, ca = Math.max(ixA, alongD - 2.0);
             aimX = barn!.dx + ux * ca; aimZ = barn!.dz + uz * ca;
           }
-          const want = Math.atan2(aimX - p.x, aimZ - p.z); let da = want - c.g.rotation.y; da = Math.atan2(Math.sin(da), Math.cos(da));
+          // ---- تجنّب الزحمة: يلف حول اللي قدّامه ويبطّئ/يوقف وراه بدل ما يدفعه أو يدخل بيه ----
+          let slow = 1, aX = aimX - p.x, aZ = aimZ - p.z; const aL = Math.hypot(aX, aZ) || 1; aX /= aL; aZ /= aL;
+          if (!c.leaving && !inLane1) {
+            const fx = Math.sin(c.g.rotation.y), fz = Math.cos(c.g.rotation.y);
+            for (const o of crowd) {
+              if (o === c || o.hid || o.asleep) continue;
+              const ox = o.g.position.x - p.x, oz = o.g.position.z - p.z, od = Math.hypot(ox, oz), need = (c.rad + o.rad) * 0.8, reach = need + 1.0;
+              if (od > reach || od < 1e-3) continue;
+              const front = (ox * fx + oz * fz) / od;
+              if (front < -0.25) continue;   // اللي وراه ما يهمّه
+              const sd = (fx * oz - fz * ox) >= 0 ? -1 : 1, w = (reach - od) / 1.0 * (front > 0.3 ? 1.6 : 0.8);   // يبتعد عن جهة الحيوان الثاني (والمواجهة وجهاً لوجه: كل واحد لجهته)
+              aX += -fz * sd * w; aZ += fx * sd * w;
+              if (front > 0.5 && od < need + 0.45) slow = Math.min(slow, Math.max(0, (od - need * 0.85) / 0.6));
+            }
+          }
+          const want = Math.atan2(aX, aZ); let da = want - c.g.rotation.y; da = Math.atan2(Math.sin(da), Math.cos(da));
           const ang = Math.abs(da), rmin = c.rad > 0.8 ? 1.1 : 0.6;
           const near = Math.min(1, 0.5 + d / 0.9), f = Math.max(0.4, 1 - ang / 1.4);   // يبطّئ بالمنعطفات بس ما يوقف
-          const wantV = spd * near * f * (inLane1 && alongD > -0.5 ? 0.75 : 1);
+          const wantV = spd * near * f * slow * (inLane1 && alongD > -0.5 ? 0.75 : 1);
           c.v += (wantV - c.v) * Math.min(1, dt * 3.5);
           const wmax = Math.min(c.turn, c.v / rmin + 0.45);   // أقصى لفّة تتناسب مع السرعة (نصف قطر دوران)
           const wantAv = Math.max(-wmax, Math.min(wmax, da * 3));
@@ -2209,7 +2233,7 @@ export function createWorld(scene: THREE.Scene) {
             const ox = o.g.position.x - a.g.position.x, oz = o.g.position.z - a.g.position.z;
             const min = Math.min(a.rad, fit) + Math.min(o.rad, fit), d2 = ox * ox + oz * oz;
             if (d2 >= min * min) continue;
-            const dd = Math.sqrt(d2) || 0.001, sp = Math.min((min - dd) * 2.5, 1.0);   // م/ثانية
+            const dd = Math.sqrt(d2) || 0.001, sp = Math.min((min - dd) * 1.5, 0.35);   // م/ثانية (ناعم: التجنّب يصير بالتوجيه، هذا بس تصحيح بسيط)
             const nx = d2 > 1e-6 ? ox / dd : Math.cos(i * 2.4), nz = d2 > 1e-6 ? oz / dd : Math.sin(i * 2.4);
             const wa = ta ? 0 : to ? 1 : 0.5, wo = to ? 0 : ta ? 1 : 0.5;   // اللي داخل/طالع من الباب ما ينزاح، الباقين هم اللي يبتعدون عنه
             a.px! -= nx * sp * wa; a.pz! -= nz * sp * wa; o.px! += nx * sp * wo; o.pz! += nz * sp * wo;
