@@ -424,6 +424,7 @@ float snN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
 
   // ---------- الطقس تلقائي بالكامل (حسب الموسم) ----------
   get label() { return WEATHER[this.cur].name; }
+  get snow() { return this.snowCover; }   // تغطية الثلج على الأرض 0..1
 
   serialize(): WeatherSave { return { mode: 'auto', cur: this.cur, snow: Math.round(this.snowCover * 1000) / 1000 }; }
   restore(d?: Partial<WeatherSave>) {

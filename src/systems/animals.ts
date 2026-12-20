@@ -66,6 +66,9 @@ const waiting: Record<RealAnimal, Waiter[]> = { chicken: [], goat: [] };
 
 let shadowMat: THREE.MeshBasicMaterial | null = null;
 let shadowGeo: THREE.PlaneGeometry | null = null;
+let shadowOpacity = 1;
+/** ظل الدجاج والماعز: يختفي على الثلج */
+export function setAnimalShadowOpacity(o: number) { shadowOpacity = o; if (shadowMat) shadowMat.opacity = o; }
 function blobShadow(w: number, l: number): THREE.Mesh {
   if (!shadowMat) {
     const cv = document.createElement('canvas'); cv.width = cv.height = 64;
@@ -74,7 +77,7 @@ function blobShadow(w: number, l: number): THREE.Mesh {
     gr.addColorStop(0, 'rgba(0,0,0,0.55)'); gr.addColorStop(0.6, 'rgba(0,0,0,0.3)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = gr; ctx.fillRect(0, 0, 64, 64);
     shadowGeo = new THREE.PlaneGeometry(1, 1);
-    shadowMat = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    shadowMat = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, opacity: shadowOpacity });
   }
   const m = new THREE.Mesh(shadowGeo!, shadowMat);
   m.rotation.x = -Math.PI / 2; m.scale.set(w, l, 1); m.position.set(0, 0.04, 0); m.renderOrder = 1;

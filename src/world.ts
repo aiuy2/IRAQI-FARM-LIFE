@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { HOUSE_COSTS, TV_ALBUMS } from './config';
 import { createTraffic } from './systems/traffic';
-import { makeRealisticCow } from './systems/cow';
-import { makeRealisticAnimal } from './systems/animals';
+import { makeRealisticCow, setCowShadowOpacity } from './systems/cow';
+import { makeRealisticAnimal, setAnimalShadowOpacity } from './systems/animals';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 export type PlaceKind = 'house' | 'well' | 'market' | 'coop' | 'goatpen' | 'cowpen';
@@ -2657,6 +2657,8 @@ export function createWorld(scene: THREE.Scene) {
     /** يعيد بناء كل الحظائر بالأبعاد الموحّدة (بعد التحميل أو التزحزح) */
     /** ثلج نازل؟ الحيوانات تلجأ للسقيفة (والدجاج يدخل بيته) */
     setShelter(v: boolean) { shelter = v; },
+    /** تغطية الثلج 0..1: ظلال الحيوانات تختفي على الثلج */
+    setSnowCover(v: number) { const o = Math.max(0, 1 - v * 4); setAnimalShadowOpacity(o); setCowShadowOpacity(o); },
     relayoutPens() { for (const k of PEN_KINDS) if (penLv[k] >= 1) buildPen(k, penLv[k]); refreshGrass(); },
     isBlocked(x: number, z: number, r: number) {
       for (const b of traffic.blocks) if (x > b.x0 - r && x < b.x1 + r && z > b.z0 - r && z < b.z1 + r) return true;

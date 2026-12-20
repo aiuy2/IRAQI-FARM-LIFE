@@ -211,6 +211,9 @@ vec3 cowDeform(vec3 p){
 let shadowTex: THREE.CanvasTexture | null = null;
 let shadowGeo: THREE.PlaneGeometry | null = null;
 let shadowMat: THREE.MeshBasicMaterial | null = null;
+let shadowOpacity = 1;
+/** ظل البقرة: يختفي على الثلج */
+export function setCowShadowOpacity(o: number) { shadowOpacity = o; if (shadowMat) shadowMat.opacity = o; }
 function blobShadow(): THREE.Mesh {
   if (!shadowMat) {
     const cv = document.createElement('canvas'); cv.width = cv.height = 64;
@@ -220,7 +223,7 @@ function blobShadow(): THREE.Mesh {
     ctx.fillStyle = gr; ctx.fillRect(0, 0, 64, 64);
     shadowTex = new THREE.CanvasTexture(cv);
     shadowGeo = new THREE.PlaneGeometry(1, 1);
-    shadowMat = new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    shadowMat = new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, opacity: shadowOpacity });
   }
   const m = new THREE.Mesh(shadowGeo!, shadowMat);
   m.rotation.x = -Math.PI / 2; m.scale.set(1.25, 2.7, 1); m.position.set(0, 0.04, -0.02); m.renderOrder = 1;
