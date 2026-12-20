@@ -28,6 +28,7 @@ const CFG = {
   maxYaw: 0.75, minPitch: -0.6, maxPitch: 0.4,
   sway: 0.0013,           // اهتزاز اليد (راديان)
   breathTime: 3.5,        // مدة حبس النفس
+  corpseTime: 2.5,        // ثواني تبقى الجثة قبل ما تختفي
   rewardOn: true          // مكافأة مالية على كل حيوان مقتول (اجعلها false لإلغائها)
 };
 const SPEC: Record<Kind, { ar: string; emoji: string; hp: number; walk: number; run: number; reward: number; fatal: number; fatalSec: [number, number] }> = {
@@ -38,10 +39,6 @@ const SPEC: Record<Kind, { ar: string; emoji: string; hp: number; walk: number; 
 const POP: Kind[] = ['wolf', 'wolf', 'pig', 'pig', 'pig', 'jackal', 'jackal'];   // العدد الكلي للحيوانات البرية
 // مناطق الحيوانات البرية (برّه السور): [x0, x1, z0, z1]
 const ZONES: [number, number, number, number][] = [[-125, -57, -70, 38], [-45, 60, -100, -58]];
-const WINDOWS = [
-  { name: 'الغرب', psi: -Math.PI / 2 }, { name: 'الشمال', psi: Math.PI },
-  { name: 'الشرق', psi: Math.PI / 2 }, { name: 'الجنوب', psi: 0 }
-];
 const UP = new THREE.Vector3(0, 1, 0);
 const clamp = THREE.MathUtils.clamp;
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
@@ -82,19 +79,11 @@ function buildTower() {
   bx(g, 2 * DH, 0.06, 0.06, wood, 0, F + 0.88, -DH); bx(g, 2 * DH, 0.06, 0.06, wood, 0, F + 0.88, DH);
   bx(g, 0.06, 0.06, 2 * DH, wood, -DH, F + 0.88, 0);
   bx(g, 0.06, 0.06, DH - 0.5, wood, DH, F + 0.88, -(DH + 0.5) / 2); bx(g, 0.06, 0.06, DH - 0.5, wood, DH, F + 0.88, (DH + 0.5) / 2);
-  // الغرفة: جدار بكل جهة فيه شباك (فتحة 1.2م × 1م)
-  const CH = 1.9, WH = 2.5, TH = 0.2;
-  const wall = (psi: number) => {
-    const w = new THREE.Group(); w.rotation.y = psi; g.add(w);
-    const zc = CH - TH / 2, len = 2 * CH, side = (len - 1.2) / 2;
-    bx(w, len, 0.95, TH, brick, 0, F + 0.475, zc);                          // تحت الشباك
-    bx(w, len, WH - 1.95, TH, brick, 0, F + 1.95 + (WH - 1.95) / 2, zc);    // فوق الشباك
-    for (const s of [-1, 1]) bx(w, side, 1.0, TH, brick, s * (0.6 + side / 2), F + 1.45, zc);
-    bx(w, 1.36, 0.07, 0.34, wood, 0, F + 0.97, zc + 0.04);                  // عتبة الشباك
-    for (const s of [-1, 1]) bx(w, 0.07, 1.06, 0.26, wood, s * 0.63, F + 1.45, zc);
-    bx(w, 1.34, 0.07, 0.26, wood, 0, F + 1.98, zc);
-  };
-  for (const win of WINDOWS) wall(win.psi);
+  // سطح مفتوح من كل الجهات: أربع أعمدة تشيل السقف (بدون جدران ولا شبابيك)
+  const CH = 1.9, WH = 2.5;
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) bx(g, 0.16, WH, 0.16, wood, sx * CH, F + WH / 2, sz * CH);
+  for (const sz of [-1, 1]) bx(g, 2 * CH + 0.16, 0.14, 0.16, wood, 0, F + WH - 0.07, sz * CH);
+  for (const sx of [-1, 1]) bx(g, 0.16, 0.14, 2 * CH + 0.16, wood, sx * CH, F + WH - 0.07, 0);
   bx(g, 3.5, 0.05, 3.5, 0x7a5c38, 0, F + 0.03, 0);                           // أرضية خشب
   const roof = put(g, GPYR, M(roofC), 0, F + WH + 0.55, 0, 3.3, 1.1, 3.3, true); roof.rotation.y = Math.PI / 4;
   put(g, GCYL, M(0x3a2a1c), 0, F + WH + 1.15, 0, 0.05, 0.4, 0.05);
@@ -249,7 +238,11 @@ class Animal {
   die() { this.state = 'dead'; this.deadT = 0; this.sp = 0; }
   update(dt: number, px: number, pz: number) {
     this.time += dt;
-    if (this.state === 'dead') { this.deadT += dt; this.lieT = Math.min(1, this.lieT + dt * 2.2); this.pose(dt); return; }
+    if (this.state === 'dead') {
+      this.deadT += dt; this.lieT = Math.min(1, this.lieT + dt * 2.2); this.pose(dt);
+      const f = clamp((this.deadT - (CFG.corpseTime - 0.9)) / 0.9, 0, 1);   // تختفي تدريجياً بآخر ثانية
+      this.g.scale.setScalar(1 - f * 0.98); return;
+    }
     if (this.startleIn >= 0) {
       this.startleIn -= dt;
       if (this.startleIn < 0 && (this.state === 'idle' || this.state === 'walk')) { this.state = 'alert'; this.t = rand(0.7, 1.8); }
@@ -395,7 +388,7 @@ export class Hunting {
   private px = 1.0; private pz = 0;
   ammo = 0; mag = 0; kills: Record<string, number> = { pig: 0, wolf: 0, jackal: 0 };
   // السكوب
-  private win = 0; private ay = 0; private ap = 0; private zoomI = 1; private swayT = 0;
+  private ay = 0; private ap = 0; private zoomI = 1; private swayT = 0;
   private recoilP = 0; private recoilY = 0; private bolt = 0; private reload = 0; private reloadN = 0;
   private breath = 0; private breathCool = 0; private msgT = 0;
   private ac: AudioContext | null = null;
@@ -473,10 +466,9 @@ export class Hunting {
   <button id="hBreath" class="h-b h-breath">🫁<small>حبس نفس</small></button>
   <button id="hReload" class="h-b h-reload">🔄<small>تعمير</small></button>
   <button id="hZoom" class="h-b h-zoom"></button>
-  <div class="h-win"><button id="hPrev" class="h-b">◀</button><span id="hWinName"></span><button id="hNext" class="h-b">▶</button></div>
 </div>`;
     document.body.appendChild(root);
-    for (const id of ['towerBtn', 'huntTop', 'hTopInfo', 'hScopeBtn', 'hBuyBtn', 'hDownBtn', 'huntScope', 'aimPad', 'hExit', 'hInfo', 'hRange', 'hMsg', 'hFire', 'hBreath', 'hReload', 'hZoom', 'hPrev', 'hNext', 'hWinName']) this.el[id] = root.querySelector('#' + id) as HTMLElement;
+    for (const id of ['towerBtn', 'huntTop', 'hTopInfo', 'hScopeBtn', 'hBuyBtn', 'hDownBtn', 'huntScope', 'aimPad', 'hExit', 'hInfo', 'hRange', 'hMsg', 'hFire', 'hBreath', 'hReload', 'hZoom']) this.el[id] = root.querySelector('#' + id) as HTMLElement;
     const on = (id: string, fn: () => void) => this.el[id].addEventListener('click', e => { e.stopPropagation(); fn(); });
     on('towerBtn', () => this.startClimb());
     on('hDownBtn', () => this.startDescend());
@@ -487,15 +479,13 @@ export class Hunting {
     on('hReload', () => this.startReload());
     on('hBreath', () => this.holdBreath());
     on('hZoom', () => { this.zoomI = (this.zoomI + 1) % CFG.zoom.length; this.applyFov(); });
-    on('hPrev', () => this.switchWindow(-1));
-    on('hNext', () => this.switchWindow(1));
     // السحب للتصويب
     const pad = this.el.aimPad; let pid = -1, lx = 0, ly = 0;
     pad.addEventListener('pointerdown', e => { if (pid !== -1) return; pid = e.pointerId; lx = e.clientX; ly = e.clientY; pad.setPointerCapture(e.pointerId); });
     pad.addEventListener('pointermove', e => {
       if (e.pointerId !== pid) return;
       const k = 0.0052 * Math.tan(this.vfov() / 2) / Math.tan(THREE.MathUtils.degToRad(32.5));
-      this.ay = clamp(this.ay - (e.clientX - lx) * k, -CFG.maxYaw, CFG.maxYaw);
+      this.ay = wrapPi(this.ay - (e.clientX - lx) * k);   // دوران حر 360°
       this.ap = clamp(this.ap - (e.clientY - ly) * k, CFG.minPitch, CFG.maxPitch);
       lx = e.clientX; ly = e.clientY;
     });
@@ -513,7 +503,6 @@ export class Hunting {
     const dots = Array.from({ length: CFG.magSize }, (_, i) => (i < this.mag ? '●' : '○')).join(' ');
     this.el.hInfo.innerHTML = `<b dir="ltr">${dots}</b> &nbsp; احتياط ${this.ammo}${this.bolt > 0 ? ' · 🔩' : ''}${this.reload > 0 ? ' · 🔄 يعمّر…' : ''}`;
     this.el.hZoom.innerHTML = `🔍<small>×${CFG.zoom[this.zoomI]}</small>`;
-    this.el.hWinName.textContent = `شباك ${WINDOWS[this.win].name}`;
     this.el.hBreath.classList.toggle('dim', this.breath <= 0 && this.breathCool > 0);
     this.el.hBreath.classList.toggle('on', this.breath > 0);
   }
@@ -561,10 +550,8 @@ export class Hunting {
   private applyFov() { const c = this.d.camera; c.fov = THREE.MathUtils.radToDeg(this.vfov()); c.updateProjectionMatrix(); this.refreshScope(); }
   private enterScope() {
     if (this.st !== 'top') return;
-    // أقرب شباك لاتجاه النظر الحالي
-    const lookPsi = wrapPi(this.lookAngle + Math.PI);
-    let best = 0, bd = 9; WINDOWS.forEach((w, i) => { const dd = Math.abs(wrapPi(w.psi - lookPsi)); if (dd < bd) { bd = dd; best = i; } });
-    this.win = best; this.ay = 0; this.ap = -0.02; this.recoilP = this.recoilY = 0;
+    // يبدي التصويب من نفس اتجاه النظر الحالي
+    this.ay = wrapPi(this.lookAngle + Math.PI); this.ap = -0.02; this.recoilP = this.recoilY = 0;
     this.st = 'scope'; this.setBody('hunt-scope');
     this.el.huntTop.classList.add('hidden'); this.el.huntScope.classList.remove('hidden');
     this.tower.rifle.visible = false;
@@ -577,11 +564,8 @@ export class Hunting {
     this.el.huntScope.classList.add('hidden'); this.el.huntTop.classList.remove('hidden');
     this.tower.rifle.visible = true;
     const c = this.d.camera; c.fov = 75; c.updateProjectionMatrix();
-    this.d.setLook(wrapPi(WINDOWS[this.win].psi + Math.PI), 0.55);
+    this.d.setLook(wrapPi(this.ay + Math.PI), 0.55);
     this.reload = 0; this.refreshTop();
-  }
-  private switchWindow(dir: number) {
-    this.win = (this.win + dir + WINDOWS.length) % WINDOWS.length; this.ay = 0; this.ap = -0.02; this.refreshScope();
   }
   private holdBreath() {
     if (this.breath > 0 || this.breathCool > 0) return;
@@ -820,7 +804,7 @@ export class Hunting {
     return false;
   }
   private updateScope(dt: number) {
-    const c = this.d.camera, w = WINDOWS[this.win];
+    const c = this.d.camera;
     this.swayT += dt;
     if (this.breath > 0) { this.breath -= dt; if (this.breath <= 0) { this.breathCool = 5; this.refreshScope(); } }
     else if (this.breathCool > 0) { this.breathCool -= dt; if (this.breathCool <= 0) this.refreshScope(); }
@@ -833,10 +817,9 @@ export class Hunting {
       this.reload -= dt;
       if (this.reload <= 0) { this.click(1000, 0.06); this.mag += this.reloadN; this.ammo -= this.reloadN; this.reloadN = 0; this.d.onChange(); this.refreshScope(); }
     }
-    const psi = w.psi + this.ay + sy + this.recoilY, phi = this.ap + sp + this.recoilP;
+    const psi = this.ay + sy + this.recoilY, phi = this.ap + sp + this.recoilP;
     const dx = Math.sin(psi) * Math.cos(phi), dy = Math.sin(phi), dz = Math.cos(psi) * Math.cos(phi);
-    const dirx = Math.sin(w.psi), dirz = Math.cos(w.psi);
-    c.position.set(TOWER.x + dirx * 1.55, TOWER.floor + 1.55, TOWER.z + dirz * 1.55);
+    c.position.set(TOWER.x + this.px, TOWER.floor + 1.6, TOWER.z + this.pz);
     c.lookAt(c.position.x + dx, c.position.y + dy, c.position.z + dz);
     // مقياس المسافة
     this.ro.copy(c.position); this.ray.set(dx, dy, dz);
@@ -855,7 +838,8 @@ export class Hunting {
       const a = this.animals[i];
       a.update(dt, px, pz);
       const far = Math.hypot(a.x - px, a.z - pz) > 190;
-      if ((a.state === 'dead' && a.deadT > 45) || far) {
+      if ((a.state === 'dead' && a.deadT > CFG.corpseTime) || far) {
+        if (a.state === 'dead') this.fx.burst(new THREE.Vector3(a.x, 0.3, a.z), 10, 'dust');
         this.d.scene.remove(a.g); this.animals.splice(i, 1);
         this.respawn.push({ kind: a.kind, t: rand(20, 55) });
       }

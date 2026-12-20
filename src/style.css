@@ -504,9 +504,6 @@ body.hunt-climb #joyZone, body.hunt-climb #autoBtn, body.hunt-top #autoBtn, body
 .h-breath { right: 26px; bottom: calc(max(28px, env(safe-area-inset-bottom)) + 108px); }
 .h-reload { left: 18px; bottom: calc(max(28px, env(safe-area-inset-bottom)) + 8px); width: 66px; height: 66px; }
 .h-zoom { left: 22px; bottom: calc(max(28px, env(safe-area-inset-bottom)) + 88px); }
-.h-win { position: absolute; z-index: 5; left: 50%; transform: translateX(-50%); bottom: calc(max(28px, env(safe-area-inset-bottom)) + 124px); display: flex; align-items: center; gap: 6px; }
-.h-win .h-b { position: static; width: 40px; height: 40px; font-size: 16px; }
-.h-win span { background: rgba(0,0,0,.6); padding: 5px 10px; border-radius: 10px; font-size: 12px; font-weight: 700; white-space: nowrap; }
 #hMsg { position: absolute; z-index: 6; top: 22%; left: 50%; transform: translateX(-50%); max-width: 92vw; text-align: center; padding: 8px 16px; border-radius: 14px; font-size: 16px; font-weight: 800; pointer-events: none; text-shadow: 0 1px 3px #000; animation: hMsgIn .18s ease-out; }
 #hMsg.h-kill { background: rgba(30, 120, 50, .92); } #hMsg.h-fatal { background: rgba(170, 25, 25, .93); } #hMsg.h-medium { background: rgba(190, 110, 20, .93); }
 #hMsg.h-light { background: rgba(160, 140, 20, .93); } #hMsg.h-miss { background: rgba(60, 60, 60, .9); }
