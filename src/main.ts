@@ -12,6 +12,7 @@ import { initSocial } from './systems/social';
 import { initProfile } from './systems/profile';
 import { Pavers, PAVERS, PAVER_BY_ID, PAVER_REFUND, paverThumb, PAVER_LIMIT, type PaverItem, type PaverResult } from './systems/pavers';
 import { Hunting, TOWER } from './systems/hunting';
+import { towerThumb } from './systems/towerLevels';
 import { Atmosphere, QUALITY_NAMES, QUALITY_ORDER, getQuality, setQuality } from './systems/weather';
 import {
   CROPS, CROP_ORDER, CROP_BY_NAME, REFUND_RATE, type CropType, START_MONEY, TANK_TIERS, PUMP_TIERS,
@@ -194,6 +195,7 @@ const hunt = new Hunting({
   saved: saved.hunt
 });
 world.onTowerMove((x, z) => hunt.setTowerPos(x, z));
+world.onTowerLevel(lv => hunt.setLevel(lv));
 
 function updateHud() {
   $('#money').innerHTML = `${COIN}<b class="cur-n">${fmt(state.money)}</b>`;
@@ -343,7 +345,7 @@ const estateShop = (kind: EstateKind) => ({
   money: () => state.money,
   rows: (): ShopRow[] => ESTATE[kind].tiers.map((t, lv) => {
     const cur = state.estate[kind], max = state.estateMax[kind];
-    const base = { id: `${kind}:${lv}`, name: `${lv + 1}. ${t.name}`, emoji: ESTATE[kind].icon, bg: ESTATE[kind].bg, price: t.gems ? t.gems : t.cost, gem: !!t.gems, desc: t.desc };
+    const base = { id: `${kind}:${lv}`, name: `${lv + 1}. ${t.name}`, emoji: ESTATE[kind].icon, bg: ESTATE[kind].bg, price: t.gems ? t.gems : t.cost, gem: !!t.gems, desc: t.desc, thumb: kind === 'tower' ? towerThumb(lv) : undefined };
     if (lv === cur) return { ...base, status: 'current' } as ShopRow;
     if (PEN_KINDS.includes(kind) && lv < cur) return { ...base, status: 'owned', dim: true } as ShopRow;   // الحظائر: المستوى الأقل يطلع رمادي بدون زر (ما اكو رجوع)
     if (lv <= max) return { ...base, status: 'owned', btn: 'تفعيل' } as ShopRow;   // مملوك: تقدر ترجع له أو تبدّل بأي وقت

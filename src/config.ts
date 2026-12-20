@@ -269,8 +269,8 @@ export const HOUSE_NAMES = ['أرض فارغة', 'بيت ريفي', 'بيت ري
 
 // ---------- تطوير المزرعة: السوق · بوابة المزرعة · الحائط  ----------
 // المستوى 0 = الوضع الأصلي (مجاني)، وكل مستوى يشتريه اللاعب بالترتيب
-export type EstateKind = 'market' | 'gate' | 'wall' | 'tankfence' | 'coop' | 'goatpen' | 'cowpen';
-export const ESTATE_KINDS: EstateKind[] = ['market', 'gate', 'wall', 'tankfence', 'coop', 'goatpen', 'cowpen'];
+export type EstateKind = 'market' | 'gate' | 'wall' | 'tankfence' | 'tower' | 'coop' | 'goatpen' | 'cowpen';
+export const ESTATE_KINDS: EstateKind[] = ['market', 'gate', 'wall', 'tankfence', 'tower', 'coop', 'goatpen', 'cowpen'];
 /** الحظائر: المستوى 0 = غير مبنية، 1..7 = مبنية ومطوّرة (تنوضع وتنتقل بحرية) */
 export const PEN_KINDS: EstateKind[] = ['coop', 'goatpen', 'cowpen'];
 export interface EstateTier { name: string; cost: number; desc: string; gems?: number }   // gems > 0 = السعر بالجواهر 💎 (والـcost يكون 0)
@@ -332,6 +332,16 @@ export const ESTATE: Record<EstateKind, { icon: string; name: string; bg: string
   tankfence: { icon: '🪵', name: 'سياج الخزان', bg: '#7a5a34', tiers: [
     { name: 'بدون سياج', cost: 0, desc: 'الخزان مكشوف' },
     { name: 'سياج خشب حول الخزان', cost: 40000, desc: 'سياج خشبي قريب يلف الخزان كله' }
+  ] },
+  // برج القنص: 7 مستويات. 1 = البرج الأصلي (مجاني) · 2..4 بالعملات · 5..7 بالجواهر 💎 (100 → 350). الشكل بـ systems/towerLevels.ts
+  tower: { icon: '🎯', name: 'برج القنص', bg: '#8a6a3a', tiers: [
+    { name: 'برج لبن أصلي', cost: 0, desc: 'البرج الأول: جدار لبن وسقف هرمي وسلم حديد' },
+    { name: 'برج جص أبيض', cost: 150000, desc: 'جص أبيض بدعامات زوايا وسقف قرميد وسارية بعلم' },
+    { name: 'برج طابوق بغدادي', cost: 400000, desc: 'طابوق أصفر وكوابيل خشب وفوانيس مضيئة وقبة صغيرة فوق السقف، وأعلى بكثير' },
+    { name: 'برج حجر فيروزي', cost: 900000, desc: 'حجر أبيض بأحزمة فيروزي وقبة فيروزية وسارية عالية' },
+    { name: 'برج قاشاني أزرق', cost: 0, gems: 100, desc: 'قاشاني أزرق بميداليات وأحزمة ذهبية وقبة بصلية فيروزية ومنارة صغيرة' },
+    { name: 'برج أسود وذهب', cost: 0, gems: 200, desc: 'حجر فحمي وذهب لامع، رايات حمراء طويلة وقبة ذهبية وفوانيس' },
+    { name: 'برج ملكي رخامي', cost: 0, gems: 350, desc: 'رخام أبيض وذهب خالص، قبة ملكية وأعلى سارية ورايات بنفسجية 👑' }
   ] },
   coop: { icon: '🐔', name: 'حظيرة الدجاج', bg: '#b8862b', tiers: penTiers('coop', 'دجاج', 60000) },
   goatpen: { icon: '🐐', name: 'حظيرة الماعز', bg: '#8a6d4a', tiers: penTiers('goatpen', 'ماعز', 120000) },

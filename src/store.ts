@@ -165,6 +165,7 @@ export interface ShopRow {
   showPrice?: boolean;   // اعرض السعر حتى لو الصف فيه زر (منتج يتكرر شراؤه)
   dim?: boolean;   // صف رمادي (مستوى أقل ما يمكن الرجوع له)
   btn?: string;   // زر فعّال حتى لو مملوك (مثل تشغيل/إيقاف التنقيط)
+  thumb?: string;   // صورة مصغرة بدل الإيموجي (مثل صور مستويات برج القنص)
 }
 export interface TankStyle { color: number | null }
 /** متجر الجواهر: تبويب «شحن» (باقات) + تبويب «المشتريات» */
@@ -263,7 +264,8 @@ export function initStore(onPick: (name: string) => void = () => {}, shop?: Wate
       const th = document.createElement('span');
       th.className = 'store-thumb';
       th.style.background = `radial-gradient(circle at 35% 30%, #ffffff55, ${r.bg})`;
-      const em = document.createElement('i'); em.textContent = r.emoji; th.appendChild(em);
+      if (r.thumb) { const im = document.createElement('img'); im.src = r.thumb; im.alt = r.name; th.classList.add('tower-thumb'); th.appendChild(im); }
+      else { const em = document.createElement('i'); em.textContent = r.emoji; th.appendChild(em); }
       const tx = document.createElement('span');
       tx.className = 'store-tooltext';
       const n = document.createElement('b'); n.textContent = r.name;

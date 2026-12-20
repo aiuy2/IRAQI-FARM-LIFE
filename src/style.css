@@ -510,3 +510,8 @@ body.hunt-climb #joyZone, body.hunt-climb #autoBtn, body.hunt-top #autoBtn, body
 #hMsg.h-kill { background: rgba(30, 120, 50, .92); } #hMsg.h-fatal { background: rgba(170, 25, 25, .93); } #hMsg.h-medium { background: rgba(190, 110, 20, .93); }
 #hMsg.h-light { background: rgba(160, 140, 20, .93); } #hMsg.h-miss { background: rgba(60, 60, 60, .9); }
 @keyframes hMsgIn { from { opacity: 0; transform: translateX(-50%) scale(.85); } }
+
+/* صور مستويات برج القنص بالمتجر */
+.store-thumb.tower-thumb { background: linear-gradient(#8fcdf0, #e6f1d8 78%, #7aa65a) !important; }
+.store-thumb.tower-thumb img { object-fit: contain; padding: 2px; }
+.store-tool .store-thumb.tower-thumb { width: 62px; height: 78px; border-radius: 14px; }

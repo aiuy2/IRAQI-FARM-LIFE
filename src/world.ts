@@ -160,6 +160,7 @@ export function createWorld(scene: THREE.Scene) {
   const obstacles: Rect[] = [];
   let extraBlock: ((x: number, z: number, r: number, y?: number) => boolean) | null = null;   // عائق إضافي من خارج العالم (برج القنص)
   let moving: PlaceKind | null = null;   // المبنى الذي يُنقل الآن (عوائقه معطّلة)
+  let towerLv = 0, towerLvCb: ((lv: number) => void) | null = null;   // مستوى برج القنص (0..6)
   let towerCb: ((x: number, z: number) => void) | null = null;   // يُستدعى لمن ينتقل برج القنص (يربطه main.ts بنظام القنص)
   const anchors: Record<PlaceKind, THREE.Vector3> = { house: HOUSE_POS, well: WELL_POS, market: MARKET_POS,
     tank: new THREE.Vector3(WELL_POS.x + 4, 0, WELL_POS.z),   // الخزان: قطعة مستقلة (الأصل بجنب البئر)
@@ -2494,6 +2495,7 @@ export function createWorld(scene: THREE.Scene) {
     setEstate(kind: string, lv: number) {
       const n = Math.floor(lv) || 0;
       if (kind === 'tankfence') { fenceLv = n >= 1 ? 1 : 0; buildTank(tankLevel); return; }
+      if (kind === 'tower') { towerLv = Math.max(0, Math.min(6, n)); towerLvCb?.(towerLv); return; }
       if (kind === 'coop' || kind === 'goatpen' || kind === 'cowpen') { setPen(kind, n); return; }
       const v = Math.max(0, Math.min(kind === 'market' ? 4 : kind === 'gate' ? 5 : 3, n));
       if (kind === 'market') setMarket(v); else if (kind === 'gate') setGate(v); else if (kind === 'wall') setWall(v);
@@ -2765,7 +2767,9 @@ export function createWorld(scene: THREE.Scene) {
       }
     },
     /** يربط حركة البرج بنظام القنص؛ ويُستدعى فوراً بمكانه الحالي */
-    onTowerMove(cb: (x: number, z: number) => void) { towerCb = cb; cb(anchors.tower.x, anchors.tower.z); }
+    onTowerMove(cb: (x: number, z: number) => void) { towerCb = cb; cb(anchors.tower.x, anchors.tower.z); },
+    /** يربط مستوى البرج بنظام القنص؛ ويُستدعى فوراً بالمستوى الحالي */
+    onTowerLevel(cb: (lv: number) => void) { towerLvCb = cb; cb(towerLv); }
   };
 }
 export type World = ReturnType<typeof createWorld>;

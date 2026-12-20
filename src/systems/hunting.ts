@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { TOWER_LOOKS } from './towerLevels';
 
 /**
  * برج القنص 🎯
@@ -66,13 +67,28 @@ function put(parent: THREE.Object3D, geo: THREE.BufferGeometry, mat: THREE.Mater
 const bx = (p: THREE.Object3D, w: number, h: number, d: number, c: number, x: number, y: number, z: number, rough = 0.95) => put(p, GBOX, M(c, rough), x, y, z, w, h, d, true);
 
 /** البرج: عمود لبن + سطح + غرفة بأربع شبابيك + سلم حديد */
-function buildTower() {
+function buildTower(lv = 0) {
   const g = new THREE.Group(); g.position.set(TOWER.x, 0, TOWER.z);
-  const brick = 0xb28b5c, brickD = 0x8c6a42, stone = 0x8d8a82, wood = 0x6b4a2b, roofC = 0x8b4a2f, steel = 0x4b4f55;
+  const LK = TOWER_LOOKS[Math.max(0, Math.min(TOWER_LOOKS.length - 1, lv))];
+  const brick = LK.body, brickD = LK.belt, stone = LK.base, wood = LK.trim, roofC = LK.roof, steel = 0x4b4f55;
+  const GOLD = new THREE.MeshStandardMaterial({ color: 0xe0b341, metalness: 0.8, roughness: 0.32 });
+  const GLOW = new THREE.MeshStandardMaterial({ color: 0xffe2a0, emissive: 0xffc860, emissiveIntensity: 1.2, roughness: 0.4 });
+  const goldBx = (w: number, h: number, d: number, x: number, y: number, z: number) => put(g, GBOX, GOLD, x, y, z, w, h, d, true);
   const F = TOWER.floor;
   bx(g, 3.9, 0.35, 3.9, stone, 0, 0.17, 0);                     // أساس
   bx(g, 3.2, F - 0.45, 3.2, brick, 0, 0.35 + (F - 0.45) / 2, 0); // الجسم
   for (const y of [1.6, 3.2, 4.8]) bx(g, 3.32, 0.12, 3.32, brickD, 0, y, 0);   // أحزمة
+  if (LK.plinth) { bx(g, 4.5, 0.22, 4.5, stone, -0.3, 0.11, 0); bx(g, 4.1, 0.2, 4.1, brickD, -0.1, 0.45, 0); }   // قاعدة أعرض (ما توصل السلم بالجهة الشرقية)
+  if (LK.buttress) for (const sx of [-1, 1]) for (const sz of [-1, 1]) {   // دعامات الزوايا + تيجان
+    const mat = LK.gold ? GOLD : M(brickD);
+    bx(g, 0.42, F - 0.5, 0.42, brick, sx * 1.62, 0.35 + (F - 0.5) / 2, sz * 1.62);
+    put(g, GBOX, mat, sx * 1.62, F - 0.12, sz * 1.62, 0.56, 0.16, 0.56, true);
+  }
+  if (LK.medals) for (const y of [2.4, 4.4]) {   // ميداليات معينة على الجدران (غير الشرقي)
+    for (const sz of [-1, 1]) { const m = goldBx(0.8, 0.8, 0.06, 0, y, sz * 1.63); m.rotation.z = Math.PI / 4; }
+    const m = goldBx(0.06, 0.8, 0.8, -1.63, y, 0); m.rotation.x = Math.PI / 4;
+  }
+  if (LK.gold) for (const y of [0.9, 5.9]) put(g, GBOX, GOLD, 0, y, 0, 3.36, 0.1, 3.36, true);   // أحزمة ذهبية
   for (const s of [-1, 1]) for (const y of [2.4, 4.0, 5.6]) { bx(g, 0.14, 0.6, 0.34, 0x2a1d12, 1.65, y, s * 0.9); bx(g, 0.34, 0.6, 0.14, 0x2a1d12, s * 0.9, y, 1.65); bx(g, 0.34, 0.6, 0.14, 0x2a1d12, s * 0.9, y, -1.65); }   // فتحات ضيّقة
   // سطح الغرفة (مع فتحة السلم بالجهة الشرقية)
   const DH = 2.5, dy = F - 0.12;
@@ -89,8 +105,39 @@ function buildTower() {
   for (const sz of [-1, 1]) bx(g, 2 * CH + 0.16, 0.14, 0.16, wood, 0, F + WH - 0.07, sz * CH);
   for (const sx of [-1, 1]) bx(g, 0.16, 0.14, 2 * CH + 0.16, wood, sx * CH, F + WH - 0.07, 0);
   bx(g, 3.5, 0.05, 3.5, 0x7a5c38, 0, F + 0.03, 0);                           // أرضية خشب
-  const roof = put(g, GPYR, M(roofC), 0, F + WH + 0.55, 0, 3.3, 1.1, 3.3, true); roof.rotation.y = Math.PI / 4;
-  put(g, GCYL, M(0x3a2a1c), 0, F + WH + 1.15, 0, 0.05, 0.4, 0.05);
+  if (LK.corbels) for (let v = -DH + 0.3; v <= DH - 0.2; v += 0.65) {   // كوابيل تحت حافة السطح (W/N/S)
+    const cm = LK.gold ? GOLD : M(brickD);
+    put(g, GBOX, cm, v, F - 0.42, -DH + 0.12, 0.3, 0.36, 0.3, true); put(g, GBOX, cm, v, F - 0.42, DH - 0.12, 0.3, 0.36, 0.3, true);
+    put(g, GBOX, cm, -DH + 0.12, F - 0.42, v, 0.3, 0.36, 0.3, true);
+  }
+  if (LK.lanterns) for (const sx of [-1, 1]) for (const sz of [-1, 1]) {   // فوانيس مضيئة على زوايا الدرابزين
+    put(g, GBOX, LK.gold ? GOLD : M(0x2a2a2a), sx * DH, F + 0.98, sz * DH, 0.22, 0.05, 0.22);
+    put(g, GBOX, GLOW, sx * DH, F + 1.13, sz * DH, 0.16, 0.22, 0.16);
+    put(g, GBOX, LK.gold ? GOLD : M(0x2a2a2a), sx * DH, F + 1.28, sz * DH, 0.24, 0.05, 0.24);
+  }
+  if (LK.banners) for (const sz of [-1, 1]) for (const sx of [-1.3, 1.3]) {   // رايات طويلة معلّقة من السطح
+    put(g, GBOX, M(LK.accent, 0.8), sx, F - 1.9, sz * (DH + 0.04), 0.8, 2.6, 0.03, true);
+    put(g, GBOX, GOLD, sx, F - 0.55, sz * (DH + 0.05), 0.9, 0.07, 0.07, true); put(g, GBOX, GOLD, sx, F - 3.2, sz * (DH + 0.05), 0.5, 0.18, 0.05, true);
+  }
+  const roofMat = LK.roofKind === 'pyr' ? M(roofC) : new THREE.MeshStandardMaterial({ color: roofC, roughness: LK.gold ? 0.3 : 0.55, metalness: LK.gold ? 0.75 : 0.1 });
+  let topY = F + WH + 1.1;   // قمة السقف
+  if (LK.roofKind === 'pyr') {
+    const roof = put(g, GPYR, roofMat, 0, F + WH + 0.55, 0, 3.3, 1.1, 3.3 + 0, true); roof.rotation.y = Math.PI / 4;
+    if (LK.cupola) { bx(g, 0.9, 0.7, 0.9, wood, 0, topY + 0.25, 0); const cr = put(g, GPYR, roofMat, 0, topY + 0.9, 0, 1.3, 0.9, 1.3, true); cr.rotation.y = Math.PI / 4; topY += 1.35; }
+  } else {
+    const dm = new THREE.Mesh(new THREE.SphereGeometry(1, 28, 14, 0, Math.PI * 2, 0, Math.PI / 2), roofMat);
+    const R = 2.75, H = LK.roofKind === 'dome' ? 1.9 : 2.5;
+    dm.scale.set(R, H, R); dm.position.set(0, F + WH, 0); dm.castShadow = true; g.add(dm);
+    put(g, GCYL, LK.gold ? GOLD : M(brickD), 0, F + WH + 0.06, 0, R + 0.1, 0.12, R + 0.1);   // طوق القبة
+    topY = F + WH + H;
+    if (LK.roofKind === 'onion') { const tip = put(g, GCONE, roofMat, 0, topY + 0.35, 0, 0.55, 0.9, 0.55, true); topY += 0.7; void tip; }
+    if (LK.cupola) { put(g, GCYL, LK.gold ? GOLD : M(brickD), 0, topY + 0.05, 0, 0.7, 0.12, 0.7); put(g, GSPH, roofMat, 0, topY + 0.3, 0, 0.55, 0.55, 0.55, true); topY += 0.8; }
+  }
+  // سارية + كرة ذهبية + علم (الارتفاع الإضافي لكل مستوى)
+  const mastH = 0.4 + LK.spire;
+  put(g, GCYL, LK.gold ? GOLD : M(0x3a2a1c), 0, topY + mastH / 2, 0, 0.05, mastH, 0.05);
+  put(g, GSPH, GOLD, 0, topY + mastH + 0.05, 0, 0.11, 0.11, 0.11);
+  if (lv >= 1) { const fl = put(g, GBOX, M(LK.accent, 0.8), 0.45, topY + mastH - 0.28, 0, 0.9, 0.5, 0.03); fl.userData.flag = true; }
   // السلم الحديد (الجهة الشرقية)
   const LX = LAD.x;
   for (const s of [-1, 1]) bx(g, 0.06, F + 0.8, 0.06, steel, LX, (F + 0.8) / 2, s * 0.3, 0.5);
@@ -593,7 +640,7 @@ export class Hunting {
 
   constructor(d: Deps) {
     this.d = d;
-    this.tower = buildTower(); d.scene.add(this.tower.g);
+    this.tower = buildTower(this.lv); d.scene.add(this.tower.g);
     this.fx = new Fx(d.scene);
     const s = d.saved;
     if (s) {
@@ -612,6 +659,17 @@ export class Hunting {
 
   get busy() { return this.st !== 'ground'; }
   /** نقل البرج لمكان جديد (اللاعب ينقله من قائمة النقل). كل مواقع النظام تقرأ TOWER لحظياً */
+  private lv = 0;
+  /** مستوى البرج 0..6 (يعيد بناء شكله مع الحفاظ على حالة السلاح والمصباح) */
+  setLevel(lv: number) {
+    const n = clamp(Math.floor(lv) || 0, 0, TOWER_LOOKS.length - 1);
+    if (this.tower && n === this.lv) return;
+    this.lv = n;
+    if (!this.tower) return;
+    const old = this.tower, nt = buildTower(n);
+    nt.rifle.visible = old.rifle.visible; nt.crate.visible = old.crate.visible; nt.lamp.visible = old.lamp.visible;
+    this.d.scene.remove(old.g); this.tower = nt; this.d.scene.add(nt.g);
+  }
   setTowerPos(x: number, z: number) { TOWER.x = x; TOWER.z = z; this.tower.g.position.set(x, 0, z); }
   serialize(): HuntSave { return { ammo: this.ammo, mag: this.mag, kills: { ...this.kills } }; }
 
