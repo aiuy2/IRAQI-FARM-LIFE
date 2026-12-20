@@ -12,7 +12,7 @@ import { initSocial } from './systems/social';
 import { initProfile } from './systems/profile';
 import { Pavers, PAVERS, PAVER_BY_ID, PAVER_REFUND, paverThumb, PAVER_LIMIT, type PaverItem, type PaverResult } from './systems/pavers';
 import { Hunting, TOWER } from './systems/hunting';
-import { createWorker, WORKER_PRICE_GEMS, REST, type WorkerOps } from './systems/worker';
+import { createWorker, WORKER_PRICE_GEMS, type WorkerOps } from './systems/worker';
 import { towerThumb } from './systems/towerLevels';
 import { Atmosphere, QUALITY_NAMES, QUALITY_ORDER, getQuality, setQuality } from './systems/weather';
 import {
@@ -196,11 +196,28 @@ const workerOps: WorkerOps = {
   pay: n => { if (state.money < n) return false; state.money -= n; updateHud(); return true; }
 };
 const worker = createWorker(scene, workerOps, saved.worker);
-worker.setGotoHandler(() => { player.position.set(REST.x + 3.2, 0, REST.z + 3.2); message('وصلت لاستراحة العامل 🛖', 3000); });
+world.setRestOwned(worker.owned);
+world.onRestMove((x, z) => worker.moveTo(x, z));
+/** يدور أقرب مكان فاضي (بدون مباني أو محاصيل) للاعب حتى تنبني الاستراحة عليه */
+function placeRestFree() {
+  const px = player.position.x, pz = player.position.z; let best: [number, number] | null = null, bd = Infinity;
+  for (let x = -42; x <= 42; x += 3) for (let z = -42; z <= 42; z += 3) {
+    const c = world.clampTarget('rest', x, z); if (c.x !== x || c.z !== z) continue;
+    const d = Math.hypot(x - px, z - pz); if (d >= bd || d < 5) continue;
+    if (world.placeCheck('rest', x, z, (a, b, c2, d2) => farm.anyIn(a, b, c2, d2)).ok) { bd = d; best = [x, z]; }
+  }
+  if (best) world.setPosition('rest', best[0], best[1]);
+}
+setTimeout(() => {   // بعد ما تتهيأ الحظائر والمباني: إذا مكان الاستراحة محفوظ وصالح نخليه، وإلا ندوّر مكان فاضي
+  if (!worker.owned) return;
+  const sp = saved.places?.rest;
+  if (!sp || !world.placeCheck('rest', sp[0], sp[1], (a, b, c2, d2) => farm.anyIn(a, b, c2, d2)).ok) { placeRestFree(); save(false); }
+}, 0);
+worker.setGotoHandler(() => { const r = world.getPlaces().rest; player.position.set(r[0] + 3.2, 0, r[1] + 3.2); message('وصلت لاستراحة العامل 🛖', 3000); });
 worker.setBuyHandler(() => {
   if (worker.owned) return false;
   if (state.gems < WORKER_PRICE_GEMS) { message(`العامل سعره ${fmt(WORKER_PRICE_GEMS)} جوهرة 💎 وعندك ${fmt(state.gems)} بس. اشحن جواهر من المتجر.`, 4500); return false; }
-  state.gems -= WORKER_PRICE_GEMS; worker.hire(); save(false); updateHud(); return true;
+  state.gems -= WORKER_PRICE_GEMS; world.setRestOwned(true); placeRestFree(); worker.hire(); save(false); updateHud(); return true;
 });
 document.querySelector('[data-store="worker"]')?.addEventListener('click', () => { $('#store').classList.add('hidden'); worker.openCard(state.gems); });
 farm.mods.growth = 1;
@@ -1007,6 +1024,7 @@ const actions: Record<string, () => void> = {
       const k = b.dataset.move as EstateKind;
       if (PEN_KINDS.includes(k)) b.style.display = state.estate[k] >= 1 ? '' : 'none';
     });
+    document.querySelectorAll<HTMLButtonElement>('[data-move="rest"]').forEach(b => { b.style.display = worker.owned ? '' : 'none'; });
     $('#moveMenu').classList.toggle('hidden');
     message('اختر المبنى الذي تريد نقله.');
   },
@@ -1088,8 +1106,8 @@ $('#plantMenu').querySelectorAll<HTMLButtonElement>('[data-pm]').forEach(b => b.
 }));
 
 // ---------- نقل البيت / البئر / السوق ----------
-const MOVE_NAMES: Record<PlaceKind, string> = { house: 'البيت', well: 'البئر والمضخة', tank: 'خزان الماء', tower: 'برج القنص', market: 'السوق', coop: 'حظيرة الدجاج', goatpen: 'حظيرة الماعز', cowpen: 'حظيرة البقر' };
-const MOVE_DIST: Record<PlaceKind, number> = { house: 10, well: 7, tank: 7, tower: 8, market: 6, coop: 6, goatpen: 7, cowpen: 8 };
+const MOVE_NAMES: Record<PlaceKind, string> = { house: 'البيت', well: 'البئر والمضخة', tank: 'خزان الماء', tower: 'برج القنص', rest: 'استراحة العامل', market: 'السوق', coop: 'حظيرة الدجاج', goatpen: 'حظيرة الماعز', cowpen: 'حظيرة البقر' };
+const MOVE_DIST: Record<PlaceKind, number> = { house: 10, well: 7, tank: 7, tower: 8, rest: 6, market: 6, coop: 6, goatpen: 7, cowpen: 8 };
 let mv: { kind: PlaceKind; orig: [number, number]; x: number; z: number; ok: boolean; nx: number; nz: number; why?: PlaceKind | 'crops'; refund?: number; refundGems?: number; revert?: { lv: number; max: number } } | null = null;
 // ---------- نقل نبتة (نخلة أو أي شتلة) ----------
 let pm: { crop: Crop; ox: number; oz: number; ok: boolean } | null = null;

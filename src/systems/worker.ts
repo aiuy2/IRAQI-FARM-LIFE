@@ -344,6 +344,8 @@ export function createWorker(scene: THREE.Scene, ops: WorkerOps, saved?: Partial
     update(dt: number, player: THREE.Vector3, time01: number) { update(dt, player, time01); showButtons(player); },
     blocks: blocksRest,
     /** يربط شراء العامل: fn ترجع true إذا نجح الشراء (وتخصم الجواهر) */
+    /** نقل الجربايه والسقيفة لمكان جديد (من قائمة النقل) */
+    moveTo(x: number, z: number) { REST.set(x, 0, z); rest.position.set(x, 0, z); if (st === 'sleep') pos.set(x, 0, z); },
     setBuyHandler(fn: () => boolean) { onBuy = fn; },
     setGotoHandler(fn: () => void) { goto = fn; },
     openCard,

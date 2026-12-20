@@ -5,8 +5,8 @@ import { makeRealisticCow, setCowShadowOpacity } from './systems/cow';
 import { makeRealisticAnimal, setAnimalShadowOpacity } from './systems/animals';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
-export type PlaceKind = 'house' | 'well' | 'tank' | 'tower' | 'market' | 'coop' | 'goatpen' | 'cowpen';
-export const PLACE_KINDS: PlaceKind[] = ['house', 'well', 'tank', 'tower', 'market', 'coop', 'goatpen', 'cowpen'];
+export type PlaceKind = 'house' | 'well' | 'tank' | 'tower' | 'market' | 'coop' | 'goatpen' | 'cowpen' | 'rest';
+export const PLACE_KINDS: PlaceKind[] = ['house', 'well', 'tank', 'tower', 'market', 'coop', 'goatpen', 'cowpen', 'rest'];
 export type PenKind = 'coop' | 'goatpen' | 'cowpen';
 export const PEN_KINDS: PenKind[] = ['coop', 'goatpen', 'cowpen'];
 const isPen = (k: PlaceKind): k is PenKind => k === 'coop' || k === 'goatpen' || k === 'cowpen';
@@ -24,7 +24,8 @@ const EXT: Record<PlaceKind, { minX: number; maxX: number; minZ: number; maxZ: n
   market: { minX: -2.8, maxX: 2.8,  minZ: -1.4,  maxZ: 1.4 },
   coop:    { minX: -4,  maxX: 4,  minZ: -3,   maxZ: 3 },
   goatpen: { minX: -5,  maxX: 5,  minZ: -4,   maxZ: 4 },
-  cowpen:  { minX: -6,  maxX: 6,  minZ: -4.5, maxZ: 4.5 }
+  cowpen:  { minX: -6,  maxX: 6,  minZ: -4.5, maxZ: 4.5 },
+  rest:    { minX: -2.4, maxX: 2.6, minZ: -2.0, maxZ: 2.0 }   // استراحة العامل (جربايه + سقيفة)
 };
 const FIELD_LIMIT = 44.9;
 /** مقاس الحظيرة الفعلي الحالي (لإخفاء العشب تحتها بس) — بينما EXT للحظيرة = مساحة المستوى الأخير المحجوزة */
@@ -166,9 +167,11 @@ export function createWorld(scene: THREE.Scene) {
     tank: new THREE.Vector3(WELL_POS.x + 4, 0, WELL_POS.z),   // الخزان: قطعة مستقلة (الأصل بجنب البئر)
     tower: new THREE.Vector3(-40.5, 0, 10),   // نفس TOWER الافتراضي بـ systems/hunting.ts
 
-    coop: new THREE.Vector3(14, 0, -38), goatpen: new THREE.Vector3(27, 0, -38), cowpen: new THREE.Vector3(38, 0, -37) };
+    coop: new THREE.Vector3(14, 0, -38), goatpen: new THREE.Vector3(27, 0, -38), cowpen: new THREE.Vector3(38, 0, -37),
+    rest: new THREE.Vector3(-40, 0, -22) };
+  let restOwned = false, restCb: ((x: number, z: number) => void) | null = null;   // استراحة العامل: تظهر بس إذا اشترى العامل
   const penLv: Record<PenKind, number> = { coop: 0, goatpen: 0, cowpen: 0 };   // 0 = غير مبنية، 1..7 = مستوى الحظيرة
-  const placed = (k: PlaceKind) => !isPen(k) || penLv[k] >= 1;
+  const placed = (k: PlaceKind) => k === 'rest' ? restOwned : (!isPen(k) || penLv[k] >= 1);
   // h = ارتفاع العائق (تستعمله الكاميرا حتى تعرف تمرّ من فوق الجدران القصيرة)
   // الإحداثيات نسبة لمرساة المبنى
   const block = (kind: PlaceKind, dx: number, dz: number, hw: number, hd: number, active?: () => boolean, h = 3.4) =>
@@ -2454,7 +2457,7 @@ export function createWorld(scene: THREE.Scene) {
   };
 
   // ---------- نقل المباني ----------
-  const groups: Record<PlaceKind, THREE.Group> = { house, well: wellG, tank: tankRoot, tower: new THREE.Group() /* وهمي: البرج يتحرك عبر towerCb */, market, coop: penGroups.coop, goatpen: penGroups.goatpen, cowpen: penGroups.cowpen };
+  const groups: Record<PlaceKind, THREE.Group> = { house, well: wellG, tank: tankRoot, tower: new THREE.Group() /* وهمي: البرج يتحرك عبر towerCb */, market, rest: new THREE.Group() /* وهمي: الاستراحة تتحرك عبر restCb */, coop: penGroups.coop, goatpen: penGroups.goatpen, cowpen: penGroups.cowpen };
   const footprint = new THREE.Mesh(new THREE.PlaneGeometry(1, 1),
     new THREE.MeshBasicMaterial({ color: 0x33ff66, transparent: true, opacity: 0.35, depthWrite: false }));
   footprint.rotation.x = -Math.PI / 2; footprint.position.y = 0.06; footprint.visible = false; scene.add(footprint);
@@ -2472,6 +2475,7 @@ export function createWorld(scene: THREE.Scene) {
   const setPosition = (kind: PlaceKind, x: number, z: number) => {
     anchors[kind].set(x, 0, z);
     if (kind === 'tower') { towerCb?.(x, z); refreshGrass(); return; }
+    if (kind === 'rest') { restCb?.(x, z); refreshGrass(); return; }
     groups[kind].position.copy(anchors[kind]);
     if (kind === 'well') { PUMP_POS.set(x + 1.8, 0, z + 1.4); updateTankPipe(); }
     if (kind === 'tank') { TANK_POS.set(x + TANK_LOOK[tankLevel].r - 1.5, 0, z); updateTankPipe(); }
@@ -2783,7 +2787,7 @@ export function createWorld(scene: THREE.Scene) {
     },
     getPlaces(): Record<PlaceKind, [number, number]> {
       return { house: [HOUSE_POS.x, HOUSE_POS.z], well: [WELL_POS.x, WELL_POS.z], tank: [anchors.tank.x, anchors.tank.z], tower: [anchors.tower.x, anchors.tower.z], market: [MARKET_POS.x, MARKET_POS.z],
-        coop: [anchors.coop.x, anchors.coop.z], goatpen: [anchors.goatpen.x, anchors.goatpen.z], cowpen: [anchors.cowpen.x, anchors.cowpen.z] };
+        coop: [anchors.coop.x, anchors.coop.z], goatpen: [anchors.goatpen.x, anchors.goatpen.z], cowpen: [anchors.cowpen.x, anchors.cowpen.z], rest: [anchors.rest.x, anchors.rest.z] };
     },
     setPlaces(p: Partial<Record<string, [number, number]>> | undefined) {
       if (!p) return;
@@ -2799,6 +2803,9 @@ export function createWorld(scene: THREE.Scene) {
       }
     },
     /** يربط حركة البرج بنظام القنص؛ ويُستدعى فوراً بمكانه الحالي */
+    /** استراحة العامل: تفعيلها (عند الشراء) وربط حركتها بنظام العامل */
+    setRestOwned(v: boolean) { restOwned = v; },
+    onRestMove(cb: (x: number, z: number) => void) { restCb = cb; cb(anchors.rest.x, anchors.rest.z); },
     onTowerMove(cb: (x: number, z: number) => void) { towerCb = cb; cb(anchors.tower.x, anchors.tower.z); },
     /** يربط مستوى البرج بنظام القنص؛ ويُستدعى فوراً بالمستوى الحالي */
     onTowerLevel(cb: (lv: number) => void) { towerLvCb = cb; cb(towerLv); }
