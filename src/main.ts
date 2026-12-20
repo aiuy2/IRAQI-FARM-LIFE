@@ -330,9 +330,10 @@ const estateShop = (kind: EstateKind) => ({
     const cur = state.estate[kind], max = state.estateMax[kind];
     const base = { id: `${kind}:${lv}`, name: `${lv + 1}. ${t.name}`, emoji: ESTATE[kind].icon, bg: ESTATE[kind].bg, price: t.gems ? t.gems : t.cost, gem: !!t.gems, desc: t.desc };
     if (lv === cur) return { ...base, status: 'current' } as ShopRow;
+    if (PEN_KINDS.includes(kind) && lv < cur) return { ...base, status: 'owned', dim: true } as ShopRow;   // الحظائر: المستوى الأقل يطلع رمادي بدون زر (ما اكو رجوع)
     if (lv <= max) return { ...base, status: 'owned', btn: 'تفعيل' } as ShopRow;   // مملوك: تقدر ترجع له أو تبدّل بأي وقت
     return { ...base, status: lv === max + 1 ? 'available' : 'locked' } as ShopRow;
-  }).filter((_r, lv) => !(PEN_KINDS.includes(kind) && (lv === 0 || lv < state.estate[kind]))),   // الحظيرة: ما نعرض «غير مبنية» ولا المستويات الأقل من الحالي (ما اكو رجوع لمستوى أقل)
+  }).filter((_r, lv) => !(PEN_KINDS.includes(kind) && lv === 0)),   // الحظيرة: ما نعرض «غير مبنية»
   buy(id: string) {
     const lv = Number(id.split(':')[1]), t = ESTATE[kind].tiers[lv];
     if (!t) return;

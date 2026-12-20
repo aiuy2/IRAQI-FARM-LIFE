@@ -163,6 +163,7 @@ export interface ShopRow {
   label?: string;
   gem?: boolean;   // السعر بالجواهر 💎
   showPrice?: boolean;   // اعرض السعر حتى لو الصف فيه زر (منتج يتكرر شراؤه)
+  dim?: boolean;   // صف رمادي (مستوى أقل ما يمكن الرجوع له)
   btn?: string;   // زر فعّال حتى لو مملوك (مثل تشغيل/إيقاف التنقيط)
 }
 export interface TankStyle { color: number | null }
@@ -258,7 +259,7 @@ export function initStore(onPick: (name: string) => void = () => {}, shop?: Wate
     list.replaceChildren();
     src.rows().forEach(r => {
       const row = document.createElement('div');
-      row.className = 'store-tool' + (r.status === 'current' ? ' current' : '');
+      row.className = 'store-tool' + (r.status === 'current' ? ' current' : '') + (r.dim ? ' dim' : '');
       const th = document.createElement('span');
       th.className = 'store-thumb';
       th.style.background = `radial-gradient(circle at 35% 30%, #ffffff55, ${r.bg})`;

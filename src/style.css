@@ -469,3 +469,6 @@ body.visiting #hud, body.visiting #autoBtn { display: none !important; }
 #penMeter.low .bar i { background: #e53935; }
 @keyframes penPulse { 50% { box-shadow: 0 0 0 5px rgba(255, 213, 74, .35), 0 3px 12px rgba(0,0,0,.45); } }
 body.visiting #penBox { display: none !important; }
+
+/* مستويات الحظيرة الأقل من الحالي: رمادي */
+.store-tool.dim { opacity: .45; filter: grayscale(1); }
