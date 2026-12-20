@@ -14,15 +14,16 @@ export interface TowerLook {
   medals: boolean;               // ميداليات على الجدران
   banners: boolean;              // رايات معلّقة
   plinth: boolean;               // قاعدة أعرض
+  torches?: boolean;             // مشاعل نار على أعمدة بكل ركن
 }
 export const TOWER_LOOKS: TowerLook[] = [
   { name: 'لبن أصلي',      body: 0xb28b5c, belt: 0x8c6a42, base: 0x8d8a82, trim: 0x6b4a2b, roof: 0x8b4a2f, accent: 0xc0392b, roofKind: 'pyr',   spire: 0.0, cupola: false, buttress: false, corbels: false, lanterns: false, gold: false, medals: false, banners: false, plinth: false },
   { name: 'جص أبيض',       body: 0xe3d6b4, belt: 0xb59a6a, base: 0x9a968c, trim: 0x7a5230, roof: 0xb5532f, accent: 0xd9822b, roofKind: 'pyr',   spire: 1.0, cupola: false, buttress: true,  corbels: false, lanterns: false, gold: false, medals: false, banners: false, plinth: false },
   { name: 'طابوق بغدادي', body: 0xd9b45a, belt: 0x7a4a24, base: 0x7d786c, trim: 0x4a2f1b, roof: 0x7d2f22, accent: 0x2f7fa8, roofKind: 'pyr',   spire: 1.8, cupola: true,  buttress: true,  corbels: true,  lanterns: true,  gold: false, medals: false, banners: false, plinth: true  },
-  { name: 'حجر فيروزي',   body: 0xeee9dc, belt: 0x2f86a6, base: 0xb9b4a6, trim: 0x2c5d73, roof: 0x1f9fb3, accent: 0xe0b341, roofKind: 'dome',  spire: 2.4, cupola: true,  buttress: true,  corbels: true,  lanterns: true,  gold: false, medals: false, banners: false, plinth: true  },
-  { name: 'قاشاني أزرق',  body: 0x2a5fa0, belt: 0xe0b341, base: 0xcfc8b6, trim: 0xe0b341, roof: 0x1d8fa8, accent: 0xe0b341, roofKind: 'onion', spire: 3.0, cupola: true,  buttress: true,  corbels: true,  lanterns: true,  gold: true,  medals: true,  banners: false, plinth: true  },
-  { name: 'أسود وذهب',    body: 0x34363d, belt: 0xd9a93a, base: 0x55575e, trim: 0xd9a93a, roof: 0xd9a93a, accent: 0xb3202a, roofKind: 'onion', spire: 3.6, cupola: true,  buttress: true,  corbels: true,  lanterns: true,  gold: true,  medals: true,  banners: true,  plinth: true  },
-  { name: 'ملكي رخامي',   body: 0xf6f1e6, belt: 0xd9a93a, base: 0xe4ddca, trim: 0xd9a93a, roof: 0xe8b830, accent: 0x7b2fb0, roofKind: 'onion', spire: 4.4, cupola: true,  buttress: true,  corbels: true,  lanterns: true,  gold: true,  medals: true,  banners: true,  plinth: true  }
+  { name: 'حجر فيروزي',   body: 0xeee9dc, belt: 0x2f86a6, base: 0xb9b4a6, trim: 0x2c5d73, roof: 0x1f9fb3, accent: 0xe0b341, roofKind: 'pyr',   spire: 2.4, cupola: true,  buttress: true,  corbels: true,  lanterns: true,  gold: false, medals: false, banners: false, plinth: true  },
+  { name: 'قاشاني أزرق',  body: 0x2a5fa0, belt: 0xe0b341, base: 0xcfc8b6, trim: 0xe0b341, roof: 0x1d8fa8, accent: 0xe0b341, roofKind: 'pyr',   spire: 3.0, cupola: true,  buttress: true,  corbels: true,  lanterns: true,  gold: true,  medals: true,  banners: false, plinth: true  },
+  { name: 'أسود وذهب',    body: 0x34363d, belt: 0xd9a93a, base: 0x55575e, trim: 0xd9a93a, roof: 0xc99a2a, accent: 0xb3202a, roofKind: 'pyr',   spire: 3.4, cupola: true,  buttress: true,  corbels: true,  lanterns: true,  gold: true,  medals: true,  banners: true,  plinth: true  },
+  { name: 'حجر ذهبي ونار', body: 0xe0ad45, belt: 0x9c6a14, base: 0xc59a3c, trim: 0xf2c94c, roof: 0xc8961e, accent: 0xd2401e, roofKind: 'pyr',   spire: 3.8, cupola: true,  buttress: true,  corbels: true,  lanterns: false, gold: true,  medals: true,  banners: true,  plinth: true, torches: true }
 ];
 export const TOWER_MAX_LV = TOWER_LOOKS.length;   // 7
 
@@ -50,6 +51,7 @@ export function towerThumb(lv: number): string {
   s += `<rect x="30" y="36" width="4" height="17" fill="${trimC}"/><rect x="66" y="36" width="4" height="17" fill="${trimC}"/>`;
   s += `<rect x="32" y="40" width="36" height="12" fill="#1c2a33" opacity=".55"/>`;
   if (L.lanterns) s += `<circle cx="28" cy="50" r="2.6" fill="#ffd77a"/><circle cx="72" cy="50" r="2.6" fill="#ffd77a"/>`;
+  if (L.torches) for (const x of [24, 76]) s += `<rect x="${x - 1}" y="36" width="2" height="15" fill="${gold}"/><path d="M${x} 24 Q${x - 5} 31 ${x} 36 Q${x + 5} 31 ${x} 24Z" fill="#ff7a1a"/><path d="M${x} 29 Q${x - 2.5} 33 ${x} 36 Q${x + 2.5} 33 ${x} 29Z" fill="#ffe27a"/>`;
   // السقف
   if (L.roofKind === 'pyr') s += `<path d="M24 38 L50 ${L.cupola ? 20 : 22} L76 38 Z" fill="${roofC}"/>`;
   else if (L.roofKind === 'dome') s += `<path d="M26 38 Q50 ${6} 74 38 Z" fill="${roofC}"/>`;

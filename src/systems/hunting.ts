@@ -115,6 +115,21 @@ function buildTower(lv = 0) {
     put(g, GBOX, GLOW, sx * DH, F + 1.13, sz * DH, 0.16, 0.22, 0.16);
     put(g, GBOX, LK.gold ? GOLD : M(0x2a2a2a), sx * DH, F + 1.28, sz * DH, 0.24, 0.05, 0.24);
   }
+  const flames: THREE.Mesh[] = [];
+  if (LK.torches) {   // مشاعل نار على أعمدة ذهبية: بزوايا السطح وزوايا القاعدة
+    const FL1 = new THREE.MeshStandardMaterial({ color: 0xff6a00, emissive: 0xff5a00, emissiveIntensity: 1.7, transparent: true, opacity: 0.93 });
+    const FL2 = new THREE.MeshStandardMaterial({ color: 0xffd23a, emissive: 0xffc01a, emissiveIntensity: 2.0, transparent: true, opacity: 0.95 });
+    const torch = (x: number, y0: number, z: number, h: number, k: number) => {
+      put(g, GBOX, GOLD, x, y0 + 0.06, z, 0.34 * k, 0.12, 0.34 * k, true);                  // قاعدة العمود
+      put(g, GCYL, GOLD, x, y0 + h / 2, z, 0.09 * k, h, 0.09 * k, true);                    // العمود
+      put(g, GCYL, GOLD, x, y0 + h + 0.07, z, 0.22 * k, 0.16, 0.22 * k, true);              // طاسة النار
+      const f1 = put(g, GCONE, FL1, x, y0 + h + 0.4 * k, z, 0.19 * k, 0.62 * k, 0.19 * k); // الشعلة الخارجية
+      const f2 = put(g, GCONE, FL2, x, y0 + h + 0.3 * k, z, 0.1 * k, 0.4 * k, 0.1 * k);    // اللب الأصفر
+      f1.userData.base = f1.scale.y; f2.userData.base = f2.scale.y; flames.push(f1, f2);
+    };
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) torch(sx * DH, F + 0.0, sz * DH, 1.5, 1);
+    for (const x of [-2.3, 2.1]) for (const sz of [-1, 1]) torch(x, 0.2, sz * 2.3, 1.3, 0.85);
+  }
   if (LK.banners) for (const sz of [-1, 1]) for (const sx of [-1.3, 1.3]) {   // رايات طويلة معلّقة من السطح
     put(g, GBOX, M(LK.accent, 0.8), sx, F - 1.9, sz * (DH + 0.04), 0.8, 2.6, 0.03, true);
     put(g, GBOX, GOLD, sx, F - 0.55, sz * (DH + 0.05), 0.9, 0.07, 0.07, true); put(g, GBOX, GOLD, sx, F - 3.2, sz * (DH + 0.05), 0.5, 0.18, 0.05, true);
@@ -152,7 +167,7 @@ function buildTower(lv = 0) {
   bx(crate, 0.6, 0.36, 0.4, 0x3d5a3a, 0, 0.18, 0); bx(crate, 0.62, 0.04, 0.42, 0x2c4329, 0, 0.38, 0);
   crate.visible = false;
   const lamp = new THREE.PointLight(0xffe2b0, 0.9, 7); lamp.position.set(0, F + 2.1, 0); lamp.visible = false; g.add(lamp);
-  return { g, rifle, crate, lamp };
+  return { g, rifle, crate, lamp, flames };
 }
 
 
@@ -660,6 +675,7 @@ export class Hunting {
   get busy() { return this.st !== 'ground'; }
   /** نقل البرج لمكان جديد (اللاعب ينقله من قائمة النقل). كل مواقع النظام تقرأ TOWER لحظياً */
   private lv = 0;
+  private flameT = 0;
   /** مستوى البرج 0..6 (يعيد بناء شكله مع الحفاظ على حالة السلاح والمصباح) */
   setLevel(lv: number) {
     const n = clamp(Math.floor(lv) || 0, 0, TOWER_LOOKS.length - 1);
@@ -1067,6 +1083,8 @@ export class Hunting {
   private lookAngle = 0; private uiT = 0;
   /** يرجع true إذا اللاعب بالبرج (الكاميرا بإيد هذا الموديل) */
   update(dt: number, move: THREE.Vector3, camAngle: number, camPitch: number): boolean {
+    this.flameT += dt;   // رفرفة لهب مشاعل البرج (المستوى 7)
+    this.tower.flames.forEach((f, i) => { const b = f.userData.base as number; f.scale.y = b * (1 + 0.22 * Math.sin(this.flameT * 13 + i * 1.9) + 0.08 * Math.sin(this.flameT * 29 + i)); });
     this.lookAngle = camAngle;
     this.fx.update(dt);
     this.updateAnimals(dt);
