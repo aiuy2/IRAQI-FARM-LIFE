@@ -1847,7 +1847,7 @@ export function createWorld(scene: THREE.Scene) {
       const bxL = bx + shw / 2 + 0.6, bxR = hx - 0.45;
       const cow = k === 'cowpen', bw = Math.min(cow ? 4.6 : 3.6, bxR - bxL), bd = Math.min(cow ? 3.6 : 2.8, d - 2.2);
       if (bw >= 2.2 && bd >= 1.8) {
-        const cx = bxR - bw / 2, cz = -hz + bd / 2 + 0.4, wh = cow ? 2.2 : 1.7, rh = cow ? 1.2 : 0.95, dw = cow ? 1.9 : 1.5, dh = wh - 0.3;
+        const cx = bxR - bw / 2, cz = -hz + bd / 2 + 0.4, wh = cow ? 2.2 : 1.7, rh = cow ? 1.2 : 0.95, dw = Math.min(cow ? 2.6 : 2.0, bw - 0.8), dh = wh - 0.3;
         const wallC = 0xa8794a;
         inner.add(box(bw, wh, 0.14, wallC, cx, wh / 2, cz - bd / 2));                 // الجدار الخلفي
         inner.add(box(0.14, wh, bd, wallC, cx - bw / 2, wh / 2, cz));                 // الجدار الأيسر
@@ -1921,7 +1921,7 @@ export function createWorld(scene: THREE.Scene) {
   // ---------- الحيوانات داخل الحظائر (تتمشى بحرية داخل السياج) ----------
   type AnimalKind = 'chicken' | 'goat' | 'cow';
   const ANIMAL_PEN: Record<AnimalKind, PenKind> = { chicken: 'coop', goat: 'goatpen', cow: 'cowpen' };
-  type Critter = { g: THREE.Group; tx: number; tz: number; wait: number; speed: number; ph: number; rad: number; turn: number; hid?: boolean; sheltered?: boolean; asleep?: boolean; sleepGo?: boolean; sleepPh?: number; sleepT?: number; turning?: boolean; lx?: number; lz?: number; stuck?: number; leaving?: boolean; v?: number; av?: number; px?: number; pz?: number; vx?: number; vz?: number };
+  type Critter = { g: THREE.Group; tx: number; tz: number; wait: number; speed: number; ph: number; rad: number; turn: number; hid?: boolean; sheltered?: boolean; asleep?: boolean; sleepGo?: boolean; sleepPh?: number; sleepT?: number; turning?: boolean; lx?: number; lz?: number; stuck?: number; leaving?: boolean; v?: number; av?: number; px?: number; pz?: number; vx?: number; vz?: number; bd?: number; bt?: number; tkey?: number };
   const feeding: Partial<Record<PenKind, { x: number; z: number; t: number }>> = {};   // مكان رمي العلف ومدة الأكل
   const grainGeo = new THREE.SphereGeometry(0.05, 6, 4), grainMat = new THREE.MeshStandardMaterial({ color: 0xe6c04a, roughness: 1 });
   const hayGeo = new THREE.BoxGeometry(0.42, 0.12, 0.2), hayMat = new THREE.MeshStandardMaterial({ color: 0xcdb560, roughness: 1 }), hayGreenMat = new THREE.MeshStandardMaterial({ color: 0x7fae4a, roughness: 1 });
@@ -2041,9 +2041,12 @@ export function createWorld(scene: THREE.Scene) {
       const th = penRot[k] * Math.PI / 2, ux = Math.sin(th), uz = Math.cos(th), vx = Math.cos(th), vz = -Math.sin(th);
       let laneA = 3.2;   // بُعد نقطة الانتظار/الخروج برّه الباب (بحيث الجسم كله برّه الباب)، مقصوصة داخل الحظيرة
       if (barn) { for (; laneA > 1.6; laneA -= 0.1) { const x = barn.dx + ux * laneA, z = barn.dz + uz * laneA; if (x >= b.x0 && x <= b.x1 && z >= b.z0 && z <= b.z1) break; } }
-      const ZA = Math.min(3.0, laneA);   // طول منطقة ممنوعة قدّام الباب لغير اللي داخل/طالع
+      let laneFar = laneA;   // نقطة تجمّع بعيدة على محور الباب: منها يبدأ الدخول بمسار ناعم (مو لفّة بمكانه)
+      if (barn) { for (let a = 5.6; a > laneA; a -= 0.1) { const x = barn.dx + ux * a, z = barn.dz + uz * a; if (x >= b.x0 && x <= b.x1 && z >= b.z0 && z <= b.z1) { laneFar = a; break; } } }
+      const ZA = Math.min(2.8, laneA - 0.4);   // طول منطقة ممنوعة قدّام الباب لغير اللي داخل/طالع
+      const alongOf = (q: Critter) => barn ? (q.g.position.x - barn.dx) * ux + (q.g.position.z - barn.dz) * uz : 0;
       const isTransit = (q: Critter) => !!q.sleepGo || !!q.leaving;
-      let doorBusy = crowd.some(isTransit);   // الباب ممر بحيوان واحد بس بنفس الوقت (قفل)
+      let doorBusy = crowd.some(q => isTransit(q) && (!!q.leaving || alongOf(q) > -1.8));   // قفل الباب: ينفك أول ما الجسم كله يصير داخل الجملون (فالطابور يتحرك بسرعة)
       const blocked = (x: number, z: number, r: number) => {
         if (!barn) return false;
         const rx = x - barn.dx, rz = z - barn.dz, a = rx * ux + rz * uz, l = rx * vx + rz * vz;
@@ -2064,7 +2067,7 @@ export function createWorld(scene: THREE.Scene) {
             const dd = (q.g.position.x - barn.dx) ** 2 + (q.g.position.z - barn.dz) ** 2;
             if (dd < bd2) { bd2 = dd; best = q; }
           }
-          if (best) { best.sleepGo = true; best.sleepPh = 0; best.sleepT = 0; best.wait = 0; best.tx = barn.dx + ux * laneA; best.tz = barn.dz + uz * laneA; best.turning = false; doorBusy = true; }
+          if (best) { best.sleepGo = true; best.sleepPh = 0; best.sleepT = 0; best.wait = 0; best.tx = barn.dx + ux * laneFar; best.tz = barn.dz + uz * laneFar; best.turning = false; doorBusy = true; }
         }
       }
       const pick = (c: Critter) => {
@@ -2073,7 +2076,14 @@ export function createWorld(scene: THREE.Scene) {
           if (k === 'coop') { c.tx = ss.dx; c.tz = ss.dz; }   // الدجاج يدخل بيته من الباب
           else { c.tx = ss.cx + (Math.random() * 2 - 1) * Math.max(0.2, ss.hw - 0.7); c.tz = ss.cz + (Math.random() * 2 - 1) * Math.max(0.2, ss.hd - 0.6); }
         } else if (fd && fd.t > 0) { c.tx = fd.x + (Math.random() * 2 - 1) * 1.5; c.tz = fd.z + (Math.random() * 2 - 1) * 1.1; }   // وقت العلف: يتجمعون عند الأكل
-        else { c.tx = b.x0 + Math.random() * Math.max(0.1, b.x1 - b.x0); c.tz = b.z0 + Math.random() * Math.max(0.1, b.z1 - b.z0); }
+        else {
+          for (let tr = 0; tr < 7; tr++) {   // الكبار (بقر/ماعز) يفضّلون هدف قدّامهم، مو وراهم (حتى ما يلوفون بمكانهم)
+            c.tx = b.x0 + Math.random() * Math.max(0.1, b.x1 - b.x0); c.tz = b.z0 + Math.random() * Math.max(0.1, b.z1 - b.z0);
+            if (c.rad <= 0.5) break;
+            let a0 = Math.atan2(c.tx - c.g.position.x, c.tz - c.g.position.z) - c.g.rotation.y; a0 = Math.atan2(Math.sin(a0), Math.cos(a0));
+            if (Math.abs(a0) < 1.5 && Math.hypot(c.tx - c.g.position.x, c.tz - c.g.position.z) > 2) break;
+          }
+        }
         c.tx = Math.max(b.x0, Math.min(b.x1, c.tx)); c.tz = Math.max(b.z0, Math.min(b.z1, c.tz));
         for (let tr = 0; tr < 10 && (inBarn(c.tx, c.tz, c.rad + 0.5) || blocked(c.tx, c.tz, c.rad)); tr++) {   // لا تختار هدف قريب من جدران الجملون أو ممر الباب
           c.tx = b.x0 + Math.random() * Math.max(0.1, b.x1 - b.x0); c.tz = b.z0 + Math.random() * Math.max(0.1, b.z1 - b.z0);
@@ -2107,42 +2117,75 @@ export function createWorld(scene: THREE.Scene) {
           continue;
         }
         const dx = c.tx - p.x, dz = c.tz - p.z, d = Math.hypot(dx, dz);
-        if (c.sleepGo) {   // بالطريق للجملون: أول قدّام الباب، بعدين يدخل داخل
+        const big = c.rad > 0.5;   // بقر/ماعز: حركة واقعية (يمشي باتجاه رأسه ويلف بقوس) · دجاج: خفيف وسريع
+        if (c.sleepGo) {   // بالطريق للجملون: أول نقطة على محور الباب، بعدين يدخل داخل
           c.sleepT = (c.sleepT ?? 0) + dt;
-          if (c.sleepT > 20) { c.sleepGo = false; c.sleepPh = 0; c.wait = 0.3; pick(c); continue; }
+          if (c.sleepT > 25) { c.sleepGo = false; c.sleepPh = 0; c.wait = 0.3; pick(c); continue; }
         }
         if (c.leaving) {   // طالع من الباب: إذا طوّل لأي سبب، ينزل لنقطة الخروج
           c.sleepT = (c.sleepT ?? 0) + dt;
-          if (c.sleepT > 10) { p.set(c.tx, 0, c.tz); c.leaving = false; c.sleepT = 0; c.wait = 0.3; pick(c); continue; }
+          if (c.sleepT > 12) { p.set(c.tx, 0, c.tz); c.leaving = false; c.sleepT = 0; c.wait = 0.3; pick(c); continue; }
         }
-        // دخول الباب: لازم يتوجه بالضبط ويّا محور الباب قبل ما يتقدم (حتى جسمه ما يمسّ الجدار/الإطار)
-        const alongD = barn ? (p.x - barn.dx) * ux + (p.z - barn.dz) * uz : 0;
-        const strict = !!barn && !!c.sleepGo && c.sleepPh === 1 && alongD > 1.0;
-        if (d < (c.sleepGo ? 0.4 : c.leaving ? 0.15 : 0.15 + c.rad * 0.6)) {   // الكبار يكفيهم يوصلون قريب من الهدف (حتى ما يظلون يلفون حواليه)
+        const alongD = barn ? (p.x - barn.dx) * ux + (p.z - barn.dz) * uz : 0, latD = barn ? (p.x - barn.dx) * vx + (p.z - barn.dz) * vz : 0;
+        const inLane1 = !!barn && !!c.sleepGo && c.sleepPh === 1;
+        // كشف الدوران حول الهدف: إذا صار له 3 ثواني ما يقرّب، نعتبره وصل (حتى ما يظل يدور)
+        const tk = c.tx * 977 + c.tz;
+        if (c.tkey !== tk) { c.tkey = tk; c.bd = d; c.bt = 0; } else if (d < (c.bd ?? 1e9) - 0.05) { c.bd = d; c.bt = 0; } else c.bt = (c.bt ?? 0) + dt;
+        // قبل الباب بمتر ونص: إذا مو مصفوف على المحور، يرجع يعيد المحاولة بدل ما يضرب الإطار
+        if (inLane1 && alongD <= 1.4 && alongD > 0.9) {
+          let he = c.g.rotation.y - (th + Math.PI); he = Math.atan2(Math.sin(he), Math.cos(he));
+          if (Math.abs(latD) > 0.75 || Math.abs(he) > 0.55) { c.sleepPh = 0; c.tx = barn!.dx + ux * laneFar; c.tz = barn!.dz + uz * laneFar; continue; }
+        }
+        const thr = c.sleepGo ? (c.sleepPh ? 0.4 : big ? 0.9 : 0.4) : c.leaving ? 0.3 : 0.15 + c.rad * 0.6;
+        if (d < thr || (big && (c.bt ?? 0) > 3 && !c.leaving && !inLane1)) {   // الكبار يكفيهم يوصلون قريب من الهدف (حتى ما يظلون يلفون حواليه)
           c.turning = false; c.stuck = 0;
           if (c.leaving) c.leaving = false;   // وصل نقطة الخروج برّه الممر
           if (c.sleepGo && barn) {
             if (!c.sleepPh) { c.sleepPh = 1; c.tx = barn.ix; c.tz = barn.iz; continue; }
-            c.sleepGo = false; c.sleepPh = 0; c.asleep = true; c.sleepT = 8 + Math.random() * 10; c.g.visible = false; c.v = 0; continue;   // دخل ونام
+            c.sleepGo = false; c.sleepPh = 0; c.asleep = true; c.sleepT = 28 + Math.random() * 30; c.g.visible = false; c.v = 0; continue;   // دخل ونام
           }
           if (ss && k === 'coop') { c.hid = true; c.g.visible = false; continue; }   // دخل البيت
           c.wait = fd && fd.t > 0 && !ss ? 0.5 + Math.random() * 1.3 : (ss ? 2 : 1.5) + Math.random() * 4;
           pick(c);
           continue;
         }
-        const spd = c.speed * (ss ? 0.8 : 1) * (c.sleepGo ? 2.0 : 1);   // بالثلج أبطأ شوية، وللجملون أسرع (حتى ما تطوّل)
+        const spd = c.speed * (ss ? 0.8 : 1) * (c.sleepGo ? 1.8 : 1);   // بالثلج أبطأ شوية، وللجملون أسرع (حتى ما تطوّل)
         // إذا ما كدر يتقدم (زحمة/محشور) أكثر من ثانية ونص: يغيّر هدفه بدل ما يظل يتلوّى
-        if (c.lx !== undefined && Math.hypot(p.x - c.lx!, p.z - c.lz!) < spd * dt * 0.15 && !c.turning && !c.leaving) c.stuck = (c.stuck ?? 0) + dt; else c.stuck = 0;
+        if (c.lx !== undefined && Math.hypot(p.x - c.lx!, p.z - c.lz!) < spd * dt * 0.15 && !c.turning && !c.leaving && !inLane1) c.stuck = (c.stuck ?? 0) + dt; else c.stuck = 0;
         c.lx = p.x; c.lz = p.z;
-        if ((c.stuck ?? 0) > 1.5) { c.stuck = 0; if (c.sleepGo) { c.sleepGo = false; } c.wait = 0.3 + Math.random() * 1.0; pick(c); continue; }
-        // اللفّ: ناعم (تسارع وتباطؤ) وبثبات: يلف بمكانه إذا الهدف وراه، وما يغيّر اتجاهه إذا قريب من الهدف
+        if ((c.stuck ?? 0) > 1.5) { c.stuck = 0; if (c.sleepGo) { c.sleepGo = false; c.sleepPh = 0; } c.wait = 0.3 + Math.random() * 1.0; pick(c); continue; }
+        if (big) {
+          // ---- حركة واقعية: يمشي دايماً باتجاه رأسه ويلف بقوس (ما يوقف ويدور بمكانه، وما ينزلق للجنب) ----
+          let aimX = c.tx, aimZ = c.tz;
+          if (inLane1 && alongD > -0.6) {   // مسار الدخول: يتبع نقطة أمامية على محور الباب فيلتحم بالمحور بشكل ناعم
+            const ixA = (barn!.ix - barn!.dx) * ux + (barn!.iz - barn!.dz) * uz, ca = Math.max(ixA, alongD - 2.0);
+            aimX = barn!.dx + ux * ca; aimZ = barn!.dz + uz * ca;
+          }
+          const want = Math.atan2(aimX - p.x, aimZ - p.z); let da = want - c.g.rotation.y; da = Math.atan2(Math.sin(da), Math.cos(da));
+          const ang = Math.abs(da), rmin = c.rad > 0.8 ? 1.1 : 0.6;
+          const near = Math.min(1, 0.5 + d / 0.9), f = Math.max(0.4, 1 - ang / 1.4);   // يبطّئ بالمنعطفات بس ما يوقف
+          const wantV = spd * near * f * (inLane1 && alongD > -0.5 ? 0.75 : 1);
+          c.v += (wantV - c.v) * Math.min(1, dt * 3.5);
+          const wmax = Math.min(c.turn, c.v / rmin + 0.45);   // أقصى لفّة تتناسب مع السرعة (نصف قطر دوران)
+          const wantAv = Math.max(-wmax, Math.min(wmax, da * 3));
+          c.av += (wantAv - c.av) * Math.min(1, dt * 7);
+          c.g.rotation.y += c.av * dt; c.g.rotation.z = 0;
+          if (inLane1 && alongD < 1.0 && alongD > -0.6) {   // عند الباب نفسه: يتصفّف بنعومة على اتجاه المحور (جسمه ما يمسّ الإطار)
+            let he = (th + Math.PI) - c.g.rotation.y; he = Math.atan2(Math.sin(he), Math.cos(he)); c.g.rotation.y += he * Math.min(1, dt * 3);
+          }
+          const hd = c.g.rotation.y;
+          p.x += Math.sin(hd) * c.v * dt; p.z += Math.cos(hd) * c.v * dt;
+          c.ph += dt * c.v * (rig ? 6 : 9); p.y = rig ? 0 : Math.abs(Math.sin(c.ph)) * 0.05; rig?.(dt, true, c.ph);
+          continue;
+        }
+        // اللفّ (الدجاج): ناعم، يلف بمكانه إذا الهدف وراه
         const want = Math.atan2(dx, dz); let da = want - c.g.rotation.y; da = Math.atan2(Math.sin(da), Math.cos(da));
         const ang = d > 0.6 ? Math.abs(da) : 0;
         const wantAv = d > 0.6 ? Math.max(-c.turn, Math.min(c.turn, da * 3)) : 0;
         c.av += (wantAv - c.av) * Math.min(1, dt * 7);
         c.g.rotation.y += c.av * dt;
         c.g.rotation.z = 0;
-        if (c.turning) { if (ang < (strict ? 0.08 : 0.3)) c.turning = false; } else if (ang > (strict ? 0.12 : 1.1)) c.turning = true;   // يبدأ يلف بمكانه إذا الزاوية > 63° ويخلص لما تصير < 17°
+        if (c.turning) { if (ang < 0.3) c.turning = false; } else if (ang > 1.1) c.turning = true;
         const near = Math.min(1, 0.3 + d / 0.9);                                  // يبطّئ قبل الوصول
         const wantV = c.turning ? 0 : spd * near * (0.4 + 0.6 * Math.max(0, 1 - ang / 1.1));   // ويبطّئ بالمنعطفات
         c.v += (wantV - c.v) * Math.min(1, dt * 3.5);
@@ -2182,7 +2225,7 @@ export function createWorld(scene: THREE.Scene) {
         if (c.hid || c.asleep) continue;
         const p = c.g.position, rx = p.x - barn.dx, rz = p.z - barn.dz, along = rx * ux + rz * uz, lat = rx * vx + rz * vz;
         if (c.leaving || (c.sleepGo && c.sleepPh === 1)) {   // داخل/طالع من الباب: ينحصر على محور الباب (ما يلمس الجدار ولا الإطار)
-          const pull = Math.min(1, dt * 6); p.x -= vx * lat * pull; p.z -= vz * lat * pull;
+          if (c.leaving || along < 1.4) { const pull = Math.min(1, dt * 6); p.x -= vx * lat * pull; p.z -= vz * lat * pull; }
           if (c.leaving && along > laneA + 1) c.leaving = false;
           continue;
         }
