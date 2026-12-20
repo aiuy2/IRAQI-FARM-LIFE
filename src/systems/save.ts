@@ -37,6 +37,7 @@ export type SaveData = {
   places?: Record<string, [number, number]>; // أماكن البيت والبئر والسوق
   produce?: Record<string, number>;   // منتجات الحيوانات بالمخزن: egg · goatMilk · cowMilk
   hunt?: { ammo: number; mag: number; kills: Record<string, number> };   // برج القنص: الطلقات والمخزن وعدد الحيوانات المصطادة
+  worker?: { owned: boolean };   // العامل (مشتراه أو لا)
   care?: Record<string, { readyAt: number; pending: number; feed?: number; feedAt?: number }>;   // علف الحظائر: وقت جاهزية الإنتاج وعدد المنتجات
 };
 

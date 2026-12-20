@@ -2748,6 +2748,8 @@ export function createWorld(scene: THREE.Scene) {
       }
     },
     addAnimal, setAnimals, feedPen, nearPen, penCenter,
+    /** مكان وقوف العامل قدّام الحظيرة (بره السياج من جهة المزرعة) */
+    penSpot(k: PenKind) { const a = anchors[k], e = EXT[k]; return { x: a.x + (e.minX + e.maxX) / 2, z: a.z + e.maxZ + 1.3 }; },
     /** المنتج الجاهز للاستلام بكل حظيرة (0 = ما اكو): بيض بعدد الدجاج، وسطل حليب للماعز والبقر */
     /** مستوى العلف 0..1 لكل حظيرة (-1 = ما يظهر العداد) */
     setPenFeed(c: Record<string, number>) { for (const k of PEN_KINDS) feedLv[k] = k === 'coop' ? -1 : (Number.isFinite(c[k]) ? c[k] : -1); },

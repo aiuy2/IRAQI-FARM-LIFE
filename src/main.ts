@@ -12,6 +12,7 @@ import { initSocial } from './systems/social';
 import { initProfile } from './systems/profile';
 import { Pavers, PAVERS, PAVER_BY_ID, PAVER_REFUND, paverThumb, PAVER_LIMIT, type PaverItem, type PaverResult } from './systems/pavers';
 import { Hunting, TOWER } from './systems/hunting';
+import { createWorker, WORKER_PRICE_GEMS, type WorkerOps } from './systems/worker';
 import { towerThumb } from './systems/towerLevels';
 import { Atmosphere, QUALITY_NAMES, QUALITY_ORDER, getQuality, setQuality } from './systems/weather';
 import {
@@ -139,6 +140,68 @@ const tool = {
   sellBonus: () => (Date.now() < state.boostEnds ? BOOST_BONUS : 0),
   refundRate: () => REFUND_RATE
 };
+
+// ---------- 👷 العامل: يحصد ويسقي ويطعم الحيوانات (بدون تشغيل المضخة) ----------
+const farmCrops = () => farm['crops'] as Crop[];
+const penFeedCost = (id: string) => {
+  const a = ANIMAL_TYPES.find(t => t.id === id)!, n = animalCount[id], cr = care[id], cfg = ANIMAL_CARE[a.id];
+  if (a.id === 'chicken') return cr.pending > 0 ? 0 : cfg.feedCost * n;
+  return Math.ceil(cfg.feedCost * n * (1 - feedLevel(id)) / 10) * 10;
+};
+const workerOps: WorkerOps = {
+  ripe: () => farmCrops().filter(c => c.fruit >= 1 && !CROPS[c.type].decor).map(c => ({ x: c.x, z: c.z })),
+  thirsty: () => state.tank < 1 ? [] : farmCrops().filter(c => (1 - c.water) * CROPS[c.type].litres >= 1).map(c => ({ x: c.x, z: c.z })),
+  harvestAt(x, z) {
+    const got = farm.harvest(new THREE.Vector3(x, 0, z), 2.8), ym = tool.yieldMult(), parts: string[] = [];
+    for (const t of CROP_ORDER) { const raw = got[t]; if (raw) { const n = Math.max(raw, Math.round(raw * ym)); state.inventory[t] += n; parts.push(`${n} ${CROPS[t].product}`); } }
+    if (!parts.length) return null;
+    save(false); return `حصد ${parts.join('، ')} 🧺`;
+  },
+  waterAt(x, z) {
+    const wf = tool.waterFactor(), r = farm.irrigate(new THREE.Vector3(x, 0, z), 2.8, state.tank / wf);
+    if (!r.count) return null;
+    state.tank = Math.max(0, state.tank - Math.round(r.litres * wf)); world.setTankFraction(state.tank / tankCap());
+    return `سقى ${r.count} نبات 💧`;
+  },
+  penTask() {
+    const now = Date.now();
+    for (const a of ANIMAL_TYPES) if (animalCount[a.id] > 0 && care[a.id].pending > 0 && now >= care[a.id].readyAt) return { pen: a.pen, kind: 'collect' as const };
+    for (const a of ANIMAL_TYPES) {
+      const n = animalCount[a.id], cr = care[a.id]; if (n < 1) continue;
+      const need = a.id === 'chicken' ? cr.pending === 0 : (cr.pending === 0 || feedLevel(a.id) < 0.5);
+      if (need && state.money >= penFeedCost(a.id)) return { pen: a.pen, kind: 'feed' as const };
+    }
+    return null;
+  },
+  penSpot: pen => world.penSpot(pen),
+  doPen(pen, kind, x, z) {
+    const a = penAnimal(pen); if (!a) return null;
+    const n = animalCount[a.id], cr = care[a.id], cfg = ANIMAL_CARE[a.id]; if (n < 1) return null;
+    if (kind === 'collect') {
+      if (cr.pending < 1 || Date.now() < cr.readyAt) return null;
+      const k = cr.pending; produce[cfg.produce] += k; cr.pending = 0; save(false); updateHud();
+      return `استلم ${k} ${cfg.unit} ${cfg.emoji}`;
+    }
+    const cost = penFeedCost(a.id);
+    if (state.money < cost) return null;
+    state.money -= cost;
+    if (a.id !== 'chicken') { cr.feed = 1; cr.feedAt = Date.now(); }
+    if (cr.pending === 0) { cr.pending = n; cr.readyAt = Date.now() + PRODUCE_HOURS * 3600000; }
+    world.feedPen(pen, x, z); save(false); updateHud();
+    return `طعم ${animalNames[a.id]} ${a.id === 'chicken' ? '🌾' : '🌿'}${cost ? ` (دفع ${fmt(cost)})` : ''}`;
+  },
+  blocked: (x, z, fx, fz) => (world.isBlocked(x, z, 0.4) && !world.isBlocked(fx, fz, 0.4)) || farm.blockedAt(x, z, fx, fz),
+  say: t => message(t, 4200),
+  money: () => state.money,
+  pay: n => { if (state.money < n) return false; state.money -= n; updateHud(); return true; }
+};
+const worker = createWorker(scene, workerOps, saved.worker);
+worker.setBuyHandler(() => {
+  if (worker.owned) return false;
+  if (state.gems < WORKER_PRICE_GEMS) { message(`العامل سعره ${fmt(WORKER_PRICE_GEMS)} جوهرة 💎 وعندك ${fmt(state.gems)} بس. اشحن جواهر من المتجر.`, 4500); return false; }
+  state.gems -= WORKER_PRICE_GEMS; worker.hire(); save(false); updateHud(); return true;
+});
+document.querySelector('[data-store="worker"]')?.addEventListener('click', () => { $('#store').classList.add('hidden'); worker.openCard(state.gems); });
 farm.mods.growth = 1;
 farm.mods.treeRegrow = 1;
 const atm = new Atmosphere(scene, camera, renderer, hemi, sun, quality);
@@ -655,7 +718,7 @@ function collect(): SaveData {
     tankLevel: state.tankLevel, pumpLevel: state.pumpLevel, tankColor: state.tankColor,
     dripOwned: state.dripOwned, dripOn: state.dripOn, weather: atm.serialize(),
     time: state.time, day: state.day, estate: state.estate, estateMax: state.estateMax, marketName: world.marketName, animalNames: { ...animalNames }, animals: { ...animalCount }, flag: state.flag,
-    produce: { ...produce }, care: JSON.parse(JSON.stringify(care)), hunt: hunt.serialize()
+    produce: { ...produce }, care: JSON.parse(JSON.stringify(care)), hunt: hunt.serialize(), worker: worker.serialize()
   };
 }
 function save(manual: boolean) {
@@ -1122,7 +1185,7 @@ document.querySelectorAll<HTMLButtonElement>('[data-action]').forEach(btn => {
 // ---------- الحلقة الرئيسية ----------
 function tryMove(dx: number, dz: number) {
   const nx = player.position.x + dx, nz = player.position.z + dz;
-  if (world.isBlocked(nx, nz, 0.45) && !world.isBlocked(player.position.x, player.position.z, 0.45)) return;
+  if ((world.isBlocked(nx, nz, 0.45) && !world.isBlocked(player.position.x, player.position.z, 0.45)) || worker.blocks(nx, nz, 0.45)) return;
   player.position.x = nx; player.position.z = nz;
 }
 let sleepReady = false;
@@ -1198,7 +1261,7 @@ function animate() {
     const px = player.position.x, pz = player.position.z;
     if (auto) {
       const nx = px + move.x * step * 2, nz = pz + move.z * step * 2;   // نشوف قدامه شوية
-      if ((world.isBlocked(nx, nz, 0.5) && !world.isBlocked(px, pz, 0.5)) || farm.blockedAt(nx, nz, px, pz) || Math.abs(nx) > 60 || Math.abs(nz) > 60) {
+      if ((world.isBlocked(nx, nz, 0.5) && !world.isBlocked(px, pz, 0.5)) || worker.blocks(nx, nz, 0.5) || farm.blockedAt(nx, nz, px, pz) || Math.abs(nx) > 60 || Math.abs(nz) > 60) {
         autoOn = false;
       }
     }
@@ -1302,6 +1365,7 @@ function animate() {
   runPump(dt);
   runDrip(dt);
   farm.update(dt);
+  worker.update(dt, player.position, state.time);
 
   hudTimer += dt;
   if (hudTimer > 0.25) { hudTimer = 0; updateHud(); }
