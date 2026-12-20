@@ -1754,10 +1754,31 @@ export function createWorld(scene: THREE.Scene) {
   // الباب باتجاه اللاعب: المجموعة الداخلية مقلوبة 180° (الباب كان للخلف)
   /** مكان السقيفة/باب البيت لكل حظيرة (بإحداثيات الحظيرة المدوّرة) — الحيوانات تلجأ إله وقت الثلج */
   const shedSpot = {} as Record<PenKind, { cx: number; cz: number; hw: number; hd: number; dx: number; dz: number } | undefined>;
+  /** الجملون (مكان نوم البقر والماعز): بإحداثيات الحظيرة المدوّرة. dx,dz = أمام الباب · ix,iz = داخل الجملون */
+  const barnSpot = {} as Record<PenKind, { cx: number; cz: number; hw: number; hd: number; dx: number; dz: number; ix: number; iz: number } | undefined>;
+  // لوحة عدد الحيوانات فوق كل حظيرة
+  const SIGN_EMOJI: Record<PenKind, string> = { coop: '🐔', goatpen: '🐐', cowpen: '🐄' };
+  const penSign = {} as Record<PenKind, { cv: HTMLCanvasElement; tex: THREE.CanvasTexture; mat: THREE.MeshBasicMaterial; n: number; cap: number }>;
+  const drawSign = (k: PenKind) => {
+    const ps = penSign[k], ctx = ps.cv.getContext('2d')!, W = ps.cv.width, H = ps.cv.height, full = ps.cap > 0 && ps.n >= ps.cap;
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = '#4a3020'; ctx.beginPath(); ctx.roundRect(4, 4, W - 8, H - 8, 22); ctx.fill();
+    ctx.lineWidth = 7; ctx.strokeStyle = full ? '#ff9a7a' : '#e0b84a'; ctx.stroke();
+    ctx.fillStyle = full ? '#ffb8a0' : '#ffe9a0'; ctx.font = 'bold 62px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(SIGN_EMOJI[k] + ' ' + ps.n + '/' + ps.cap, W / 2, H / 2 + 4);
+    ps.tex.needsUpdate = true;
+  };
+  for (const k of PEN_KINDS) {
+    const cv = document.createElement('canvas'); cv.width = 300; cv.height = 112;
+    const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+    penSign[k] = { cv, tex, mat: new THREE.MeshBasicMaterial({ map: tex, transparent: true, side: THREE.DoubleSide, alphaTest: 0.05 }), n: 0, cap: 0 };
+    drawSign(k);
+  }
   const buildPen = (k: PenKind, lv: number) => {
     const g = penGroups[k];
     for (const c of [...g.children]) { g.remove(c); c.traverse(o => (o as THREE.Mesh).geometry?.dispose()); }
     for (let i = obstacles.length - 1; i >= 0; i--) if (obstacles[i].kind === k) obstacles.splice(i, 1);
+    barnSpot[k] = undefined;
     if (lv < 1) return;
     const rot = penRot[k], inner = new THREE.Group(); inner.rotation.y = rot * Math.PI / 2; g.add(inner);
     const on = () => penLv[k] >= 1;
@@ -1784,6 +1805,11 @@ export function createWorld(scene: THREE.Scene) {
     }
     inner.add(box(gap + 0.2, 0.12, 0.12, lv >= 6 ? 0xd8d0bb : 0x4a3020, 0, 1.6, hz));
     if (lv >= 7) inner.add(box(gap * 0.7, 0.4, 0.08, 0x6a4a28, 0, 1.95, hz));   // لوحة فوق الباب
+    {   // لوحة العدد: كم حيوان عندك من كم تتسع الحظيرة
+      for (const sx of [-1, 1]) inner.add(box(0.07, 0.5, 0.07, 0x4a3020, sx * 0.8, 1.9, hz));
+      const sign = new THREE.Mesh(new THREE.PlaneGeometry(2.1, 0.78), penSign[k].mat);
+      sign.position.set(0, (lv >= 7 ? 2.55 : 2.4), hz + 0.02); inner.add(sign);
+    }
     const sw = (hx - gap / 2) / 2, sc = (hx + gap / 2) / 2;
     blk(0, -hz, hx, 0.1, 1.2); blk(-hx, 0, 0.1, hz, 1.2); blk(hx, 0, 0.1, hz, 1.2);
     blk(-sc, hz, sw, 0.1, 1.2); blk(sc, hz, sw, 0.1, 1.2);
@@ -1812,6 +1838,39 @@ export function createWorld(scene: THREE.Scene) {
     const hh = (k === 'coop' ? 1.5 : k === 'goatpen' ? 2.0 : 2.5) + 0.05 * (lv - 1);
     shed(bx, bz, shw, shd, hh, k === 'coop');
     blk(bx, bz, shw / 2 + 0.1, shd / 2 + 0.1, hh + 0.4);
+    // جملون النوم (للبقر والماعز): بجنب السقيفة، الحيوانات تدخله وتطلع منه بالتناوب
+    let barnL: number | null = null;
+    if (k !== 'coop') {
+      const bxL = bx + shw / 2 + 0.6, bxR = hx - 0.45;
+      const cow = k === 'cowpen', bw = Math.min(cow ? 4.6 : 3.6, bxR - bxL), bd = Math.min(cow ? 3.6 : 2.8, d - 2.2);
+      if (bw >= 2.2 && bd >= 1.8) {
+        const cx = bxR - bw / 2, cz = -hz + bd / 2 + 0.4, wh = cow ? 2.2 : 1.7, rh = cow ? 1.2 : 0.95, dw = cow ? 1.9 : 1.5, dh = wh - 0.3;
+        const wallC = 0xa8794a;
+        inner.add(box(bw, wh, 0.14, wallC, cx, wh / 2, cz - bd / 2));                 // الجدار الخلفي
+        inner.add(box(0.14, wh, bd, wallC, cx - bw / 2, wh / 2, cz));                 // الجدار الأيسر
+        inner.add(box(0.14, wh, bd, wallC, cx + bw / 2, wh / 2, cz));                 // الجدار الأيمن
+        const fw = (bw - dw) / 2;
+        inner.add(box(fw, wh, 0.14, wallC, cx - dw / 2 - fw / 2, wh / 2, cz + bd / 2));   // الواجهة يسار الباب
+        inner.add(box(fw, wh, 0.14, wallC, cx + dw / 2 + fw / 2, wh / 2, cz + bd / 2));   // الواجهة يمين الباب
+        inner.add(box(dw, wh - dh, 0.14, 0x7a5430, cx, dh + (wh - dh) / 2, cz + bd / 2));  // عتبة الباب
+        inner.add(box(dw, dh, 0.05, 0x1c140c, cx, dh / 2, cz + bd / 2 - 0.35));            // ظلام داخل الجملون
+        for (const sx of [-1, 1]) inner.add(box(0.16, dh, 0.18, 0x5b3d22, cx + sx * dw / 2, dh / 2, cz + bd / 2 + 0.02));   // إطار الباب
+        const ang = Math.atan2(rh, bw / 2), sl = Math.hypot(bw / 2, rh) + 0.3;
+        for (const sgn of [-1, 1]) { const r = box(sl, 0.1, bd + 0.5, roofC, cx + sgn * bw / 4, wh + rh / 2 + 0.05, cz); r.rotation.z = -sgn * ang; inner.add(r); }
+        inner.add(box(0.2, 0.12, bd + 0.55, roofC, cx, wh + rh + 0.08, cz));            // عارضة السقف
+        for (const zz of [cz - bd / 2, cz + bd / 2]) {                                   // مثلثي الجملون (الواجهة والخلف)
+          const sh2 = new THREE.Shape(); sh2.moveTo(-bw / 2, 0); sh2.lineTo(bw / 2, 0); sh2.lineTo(0, rh); sh2.closePath();
+          const tri = new THREE.Mesh(new THREE.ExtrudeGeometry(sh2, { depth: 0.14, bevelEnabled: false }), material(wallC));
+          tri.position.set(cx, wh, zz - 0.07); inner.add(tri);
+        }
+        inner.add(box(1.0, 0.5, 0.55, 0xd8bd6b, cx + dw / 2 + 0.9, 0.25, cz + bd / 2 + 0.5));   // بالة تبن جنب الباب
+        blk(cx, cz, bw / 2 + 0.1, bd / 2 + 0.1, wh + rh);
+        const rp2 = (x: number, z: number): [number, number] => rot === 0 ? [x, z] : rot === 1 ? [z, -x] : rot === 2 ? [-x, -z] : [-z, x];
+        const [wcx, wcz] = rp2(cx, cz), [wdx, wdz] = rp2(cx, cz + bd / 2 + 0.55), [wix, wiz] = rp2(cx, cz + bd / 2 - 0.5);
+        barnSpot[k] = { cx: wcx, cz: wcz, hw: (odd ? bd : bw) / 2, hd: (odd ? bw : bd) / 2, dx: wdx, dz: wdz, ix: wix, iz: wiz };
+        barnL = cx - bw / 2;
+      }
+    }
     if (k !== 'coop') trough(bx, bz + shd / 2 - 0.7, Math.min(shw - 1, 3.2));   // معلف تحت السقيفة
     if (k !== 'coop') hay(bx - shw / 2 + 0.7, bz - shd / 2 + 0.6, 0.2);
     // حظيرة الدجاج: علف حبوب بصحون صغيرة ومشارب ماي صغيرة (مو تبن وأحواض كبيرة)
@@ -1819,14 +1878,14 @@ export function createWorld(scene: THREE.Scene) {
     const drinker = (x: number, z: number) => { inner.add(box(0.5, 0.2, 0.5, 0x7a7f86, x, 0.13, z)); inner.add(box(0.36, 0.05, 0.36, 0x2f7fa8, x, 0.24, z)); };
     if (k === 'coop') inner.add(box(1.4, 0.04, 0.9, 0xd8bd6b, bx, 0.05, bz + shd / 2 + 0.8));   // فرشة قش قدّام باب البيت
     // مخزن علف ثاني بالزاوية الثانية (المستوى 6+)
-    if (lv >= 6) {
+    if (lv >= 6 && k === 'coop') {
       const sx2 = hx - 1.8 - 0.3, sz2 = -hz + 1.5;
       shed(sx2, sz2, 3.2, 2.2, 1.9, false);
       for (let i = 0; i < 4; i++) hay(sx2 - 0.9 + (i % 2) * 1.2, sz2 - 0.3 + Math.floor(i / 2) * 0.55, 0.1 * i, 0.28 + Math.floor(i / 2) * 0.5);
       blk(sx2, sz2, 1.7, 1.2, 2.0);
     }
     // معالف مرتبة بصف على الجدار الخلفي (تزيد مع المستوى)
-    const free0 = bx + shw / 2 + 1.2, free1 = (lv >= 6 ? hx - 4.4 : hx - 1.0);
+    const free0 = bx + shw / 2 + 1.2, free1 = (k !== 'coop' && barnL !== null ? barnL - 0.8 : lv >= 6 ? hx - 4.4 : hx - 1.0);
     const nTr = Math.min(1 + Math.floor(lv / 2), Math.max(0, Math.floor((free1 - free0) / 2.2) + 1));
     if (k === 'coop') {
       const nF = Math.max(1, Math.min(1 + lv, Math.floor((free1 - free0) / 0.9) + 1));
@@ -1859,7 +1918,7 @@ export function createWorld(scene: THREE.Scene) {
   // ---------- الحيوانات داخل الحظائر (تتمشى بحرية داخل السياج) ----------
   type AnimalKind = 'chicken' | 'goat' | 'cow';
   const ANIMAL_PEN: Record<AnimalKind, PenKind> = { chicken: 'coop', goat: 'goatpen', cow: 'cowpen' };
-  type Critter = { g: THREE.Group; tx: number; tz: number; wait: number; speed: number; ph: number; rad: number; turn: number; hid?: boolean; sheltered?: boolean };
+  type Critter = { g: THREE.Group; tx: number; tz: number; wait: number; speed: number; ph: number; rad: number; turn: number; hid?: boolean; sheltered?: boolean; asleep?: boolean; sleepGo?: boolean; sleepPh?: number; sleepT?: number };
   const feeding: Partial<Record<PenKind, { x: number; z: number; t: number }>> = {};   // مكان رمي العلف ومدة الأكل
   const grainGeo = new THREE.SphereGeometry(0.05, 6, 4), grainMat = new THREE.MeshStandardMaterial({ color: 0xe6c04a, roughness: 1 });
   const hayGeo = new THREE.BoxGeometry(0.42, 0.12, 0.2), hayMat = new THREE.MeshStandardMaterial({ color: 0xcdb560, roughness: 1 }), hayGreenMat = new THREE.MeshStandardMaterial({ color: 0x7fae4a, roughness: 1 });
@@ -1914,6 +1973,13 @@ export function createWorld(scene: THREE.Scene) {
       while (critters[k].length < want) addAnimal(a);
     }
   };
+  /** يطلّع الحيوان النايم من الجملون (يظهر قدّام الباب) */
+  const wakeCritter = (k: PenKind, c: Critter) => {
+    const bs = barnSpot[k], p = c.g.position;
+    c.asleep = false; c.sleepGo = false; c.sleepPh = 0; c.g.visible = true;
+    if (bs) { p.set(bs.dx, 0, bs.dz); c.g.rotation.y = penRot[k] * Math.PI / 2; }
+    c.tx = p.x; c.tz = p.z; c.wait = 0.3 + Math.random() * 1.5;
+  };
   /** رمي العلف: حبوب تنتثر عند أقرب نقطة للاعب، والحيوانات تركض لها وتاكل */
   const feedPen = (k: PenKind, wx: number, wz: number) => {
     if (penLv[k] < 1) return;
@@ -1927,6 +1993,8 @@ export function createWorld(scene: THREE.Scene) {
     });
     for (const c of critters[k]) {
       if (c.hid) continue;
+      if (c.asleep) wakeCritter(k, c);   // النايمين يطلعون ياكلون
+      c.sleepGo = false;
       c.tx = Math.max(b.x0, Math.min(b.x1, x + (Math.random() * 2 - 1) * 1.5)); c.tz = Math.max(b.z0, Math.min(b.z1, z + (Math.random() * 2 - 1) * 1.1));
       c.wait = Math.random() * 1.1;
     }
@@ -1955,16 +2023,30 @@ export function createWorld(scene: THREE.Scene) {
         gs.forEach((m, i) => { if (m.visible) m.scale.setScalar(Math.max(0.01, Math.min(1, fd.t / 2.5)) * (k === 'coop' ? 0.9 + (i % 3) * 0.12 : 1.2 + (i % 3) * 0.15)); });
         if (fd.t <= 0) gs.forEach(m => { m.visible = false; });
       }
+      const barn = barnSpot[k], crowd = critters[k];
+      let sleepers = 0; for (const q of crowd) if (q.asleep || q.sleepGo) sleepers++;
+      const maxIn = crowd.length < 2 ? 0 : Math.max(1, Math.floor(crowd.length * 0.4));   // أقصى عدد داخل الجملون بنفس الوقت
+      const inBarn = (x: number, z: number, m: number) => !!barn && Math.abs(x - barn.cx) < barn.hw + m && Math.abs(z - barn.cz) < barn.hd + m;
       const pick = (c: Critter) => {
+        c.sleepGo = false; c.sleepPh = 0;
         if (ss) {
           if (k === 'coop') { c.tx = ss.dx; c.tz = ss.dz; }   // الدجاج يدخل بيته من الباب
           else { c.tx = ss.cx + (Math.random() * 2 - 1) * Math.max(0.2, ss.hw - 0.7); c.tz = ss.cz + (Math.random() * 2 - 1) * Math.max(0.2, ss.hd - 0.6); }
         } else if (fd && fd.t > 0) { c.tx = fd.x + (Math.random() * 2 - 1) * 1.5; c.tz = fd.z + (Math.random() * 2 - 1) * 1.1; }   // وقت العلف: يتجمعون عند الأكل
+        else if (barn && sleepers < maxIn && Math.random() < 0.3) { c.sleepGo = true; c.sleepPh = 0; c.sleepT = 0; sleepers++; c.tx = barn.dx; c.tz = barn.dz; return; }   // روح نام بالجملون
         else { c.tx = b.x0 + Math.random() * Math.max(0.1, b.x1 - b.x0); c.tz = b.z0 + Math.random() * Math.max(0.1, b.z1 - b.z0); }
         c.tx = Math.max(b.x0, Math.min(b.x1, c.tx)); c.tz = Math.max(b.z0, Math.min(b.z1, c.tz));
+        for (let tr = 0; tr < 6 && inBarn(c.tx, c.tz, 0.7); tr++) {   // لا تختار هدف داخل جدران الجملون
+          c.tx = b.x0 + Math.random() * Math.max(0.1, b.x1 - b.x0); c.tz = b.z0 + Math.random() * Math.max(0.1, b.z1 - b.z0);
+        }
       };
       for (const c of critters[k]) {
         const p = c.g.position;
+        if (c.asleep) {   // نايم بالجملون: يظل مخفي لين يخلص وقته
+          c.sleepT = (c.sleepT ?? 0) - dt;
+          if (c.sleepT <= 0 || !barn) wakeCritter(k, c); else continue;
+        }
+        if (c.sleepGo && !barn) c.sleepGo = false;
         if (!ss && c.hid) {   // وقف الثلج: الدجاج يطلع من البيت
           c.hid = false; c.g.visible = true;
           if (spot) p.set(spot.dx, 0, spot.dz);
@@ -1981,7 +2063,15 @@ export function createWorld(scene: THREE.Scene) {
           continue;
         }
         const dx = c.tx - p.x, dz = c.tz - p.z, d = Math.hypot(dx, dz);
-        if (d < 0.15) {
+        if (c.sleepGo) {   // بالطريق للجملون: أول قدّام الباب، بعدين يدخل داخل
+          c.sleepT = (c.sleepT ?? 0) + dt;
+          if (c.sleepT > 25) { c.sleepGo = false; c.wait = 0.5; pick(c); continue; }
+        }
+        if (d < (c.sleepGo ? 0.45 : 0.15)) {
+          if (c.sleepGo && barn) {
+            if (!c.sleepPh) { c.sleepPh = 1; c.tx = barn.ix; c.tz = barn.iz; continue; }
+            c.sleepGo = false; c.sleepPh = 0; c.asleep = true; c.sleepT = 10 + Math.random() * 16; c.g.visible = false; continue;   // دخل ونام
+          }
           if (ss && k === 'coop') { c.hid = true; c.g.visible = false; continue; }   // دخل البيت
           c.wait = fd && fd.t > 0 && !ss ? 0.5 + Math.random() * 1.3 : (ss ? 2 : 1.5) + Math.random() * 4;
           pick(c);
@@ -2005,13 +2095,19 @@ export function createWorld(scene: THREE.Scene) {
       }
       // تباعد: حجم التباعد يتناسب مع المساحة المتاحة وعدد الحيوانات (حتى ما يتكدسون بزاوية إذا الحظيرة زحمة)
       const list = critters[k], n = list.length;
-      if (n > 1) {
-        const area = Math.max(1, (b.x1 - b.x0) * (b.z1 - b.z0)), fit = 0.8 * Math.sqrt(area / (n * Math.PI));
+      if (barn) for (const c of list) {   // ما يدخلون جدران الجملون إلا من الباب
+        if (c.hid || c.asleep || c.sleepGo) continue;
+        const p = c.g.position, ddx = p.x - barn.cx, ddz = p.z - barn.cz, px = barn.hw + 0.35 - Math.abs(ddx), pz = barn.hd + 0.35 - Math.abs(ddz);
+        if (px > 0 && pz > 0) { if (px < pz) p.x += (ddx >= 0 ? 1 : -1) * px; else p.z += (ddz >= 0 ? 1 : -1) * pz; }
+      }
+      const nv = list.reduce((q, c) => q + (c.hid || c.asleep ? 0 : 1), 0);
+      if (nv > 1) {
+        const area = Math.max(1, (b.x1 - b.x0) * (b.z1 - b.z0) - (barn ? 2.4 * barn.hw * barn.hd : 0)), fit = 0.8 * Math.sqrt(area / (nv * Math.PI));
         for (let it = 0; it < 2; it++) {
           for (let i = 0; i < n; i++) {
-            const a = list[i]; if (a.hid) continue;
+            const a = list[i]; if (a.hid || a.asleep) continue;
             for (let j = i + 1; j < n; j++) {
-              const o = list[j]; if (o.hid) continue;
+              const o = list[j]; if (o.hid || o.asleep) continue;
               const ox = o.g.position.x - a.g.position.x, oz = o.g.position.z - a.g.position.z;
               const min = Math.min(a.rad, fit) + Math.min(o.rad, fit), d2 = ox * ox + oz * oz;
               if (d2 >= min * min) continue;
@@ -2303,6 +2399,13 @@ export function createWorld(scene: THREE.Scene) {
     endMove() { moving = null; footprint.visible = false; },
     clampTarget,
     setPenRot,
+    /** تحديث لوحات العدد فوق الحظائر: counts/caps حسب اسم الحيوان (chicken/goat/cow) */
+    setPenSigns(counts: Record<string, number>, caps: Record<string, number>) {
+      for (const a of Object.keys(ANIMAL_PEN) as AnimalKind[]) {
+        const ps = penSign[ANIMAL_PEN[a]], n = Math.max(0, Math.floor(counts[a] ?? 0)), cap = Math.max(0, Math.floor(caps[a] ?? 0));
+        if (ps.n !== n || ps.cap !== cap) { ps.n = n; ps.cap = cap; drawSign(ANIMAL_PEN[a]); }
+      }
+    },
     addAnimal, setAnimals, feedPen, nearPen, penCenter,
     getPenRots(): Record<string, number> { return { ...penRot }; },
     setPenRots(r: Record<string, number> | undefined) { if (r) for (const k of PEN_KINDS) if (Number.isFinite(r[k])) { penRot[k] = ((Math.round(r[k]) % 4) + 4) % 4; if (penLv[k] >= 1) buildPen(k, penLv[k]); } },

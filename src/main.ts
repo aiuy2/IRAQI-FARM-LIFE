@@ -138,8 +138,10 @@ farm.mods.growth = 1;
 farm.mods.treeRegrow = 1;
 const atm = new Atmosphere(scene, camera, renderer, hemi, sun, quality);
 atm.restore(saved.weather);
+let penSignsReady = false;   // لوحات العدد فوق الحظائر (تتفعل بعد تعريف penCap)
 const applyEstate = (k: EstateKind) => {
   world.setEstate(k, state.estate[k]);
+  if (penSignsReady) refreshPenSigns();
   if (k === 'gate') { flagPole.setFlag(state.flag); flagPole.setUnlocked(state.estateMax.gate >= FLAG_UNLOCK_GATE_LEVEL); }
 };
 ESTATE_KINDS.forEach(applyEstate);
@@ -360,7 +362,14 @@ const estateShop = (kind: EstateKind) => ({
 
 
 // ---------- شراء الحيوانات: كل حيوان يدخل حظيرته مباشرة ----------
-const penCap = (a: typeof ANIMAL_TYPES[number]) => state.estate[a.pen] >= 1 ? a.capBase + a.capPerLv * (state.estate[a.pen] - 1) : 0;
+const penCap = (a: typeof ANIMAL_TYPES[number]) => state.estate[a.pen] >= 1 ? Math.floor(a.capBase + a.capPerLv * (state.estate[a.pen] - 1)) : 0;
+/** لوحة عدد الحيوانات فوق كل حظيرة: العدد الحقيقي / السعة حسب مستوى الحظيرة */
+function refreshPenSigns() {
+  const caps: Record<string, number> = {};
+  for (const a of ANIMAL_TYPES) caps[a.id] = penCap(a);
+  world.setPenSigns(animalCount, caps);
+}
+penSignsReady = true; refreshPenSigns();
 const animalShop = {
   money: () => state.money,
   rows: (): ShopRow[] => {
@@ -385,7 +394,7 @@ const animalShop = {
     if (state.estate[a.pen] < 1) { message(`ابني ${ESTATE[a.pen].name} أول، وبعدها اشتري الحيوان 🏗️`); estateShop(a.pen).buy(`${a.pen}:1`); return; }
     if (animalCount[a.id] >= penCap(a)) return message(`${ESTATE[a.pen].name} ممتلئة. طوّرها لتزيد السعة.`);
     if (state.money < a.price) return message(`سعر ${a.name} ${fmt(a.price)} د.ع، رصيدك ما يكفي.`);
-    state.money -= a.price; animalCount[a.id]++; world.addAnimal(a.id);
+    state.money -= a.price; animalCount[a.id]++; world.addAnimal(a.id); refreshPenSigns();
     save(false); updateHud();
     message(`اشتريت ${a.name} ${a.emoji} ودخلت مباشرة لـ${ESTATE[a.pen].name} ✅`);
   },
