@@ -160,44 +160,132 @@ function zonesFor(p: P): Zone[] {
 }
 const ZONE_CACHE: Record<Kind, Zone[]> = { pig: zonesFor(PARAMS.pig), wolf: zonesFor(PARAMS.wolf), jackal: zonesFor(PARAMS.jackal) };
 
+// ----- فرو واقعي: نسيج مولّد بالكود (خطوط شعر فاتحة وغامقة) -----
+type Fur = [number, number, number];   // [الأساس، فاتح، غامق]
+interface Pal { coat: Fur; belly: Fur; accent: Fur; tail: Fur; tip: number; eye: number; sock?: boolean }
+const PAL: Record<Kind, Pal> = {
+  pig:    { coat: [0x4b4036, 0x7b6b58, 0x211a14], belly: [0x65554a, 0x8d7c6a, 0x3a2e25], accent: [0x2a211a, 0x4a3b30, 0x120d09], tail: [0x3a3028, 0x5a4a3c, 0x1a130e], tip: 0x1f1813, eye: 0x120d09 },
+  wolf:   { coat: [0x7a756c, 0xb9b1a0, 0x3d3a36], belly: [0xbab4a5, 0xdcd6c6, 0x8a8478], accent: [0x4b4843, 0x6d6962, 0x24221f], tail: [0x6b675f, 0x9a9486, 0x33312d], tip: 0x24221f, eye: 0xc9921c },
+  jackal: { coat: [0xb77b3d, 0xe3ad66, 0x6b4220], belly: [0xefe5d0, 0xffffff, 0xcdbfa4], accent: [0x2c2018, 0x4a3426, 0x120c08], tail: [0xb77b3d, 0xe3ad66, 0x6b4220], tip: 0xf4efe2, eye: 0xd9a21f, sock: true }
+};
+const hex6 = (n: number) => '#' + n.toString(16).padStart(6, '0');
+const furCache = new Map<string, THREE.MeshStandardMaterial>();
+function fur(base: number, hi: number, lo: number): THREE.MeshStandardMaterial {
+  const k = `${base}-${hi}-${lo}`; let m = furCache.get(k); if (m) return m;
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const g = c.getContext('2d')!;
+  g.fillStyle = hex6(base); g.fillRect(0, 0, 128, 128);
+  for (let i = 0; i < 1500; i++) {
+    const x = Math.random() * 128, y = Math.random() * 128, len = 3 + Math.random() * 8, an = Math.PI / 2 + (Math.random() - 0.5) * 0.7;
+    g.strokeStyle = hex6(Math.random() < 0.55 ? hi : lo); g.globalAlpha = 0.12 + Math.random() * 0.28; g.lineWidth = 0.6 + Math.random();
+    g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(an) * len, y + Math.sin(an) * len); g.stroke();
+  }
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace;
+  m = new THREE.MeshStandardMaterial({ color: 0xffffff, map: t, roughness: 1 }); furCache.set(k, m); return m;
+}
+const ASPH = new THREE.SphereGeometry(1, 18, 14);
+const ACONE = new THREE.ConeGeometry(1, 1, 14);
+const AMUZ = new THREE.CylinderGeometry(0.6, 1, 1, 14);   // خطم: مقدمته أدق من مؤخرته
+const taperCache = new Map<string, THREE.CylinderGeometry>();
+const taper = (rt: number, rb: number, h: number) => { const k = `${rt.toFixed(3)}-${rb.toFixed(3)}-${h.toFixed(3)}`; let g = taperCache.get(k); if (!g) { g = new THREE.CylinderGeometry(rt, rb, h, 10); taperCache.set(k, g); } return g; };
+let shadowMat: THREE.MeshBasicMaterial | null = null;
+function blobShadow() {
+  if (!shadowMat) {
+    const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d')!;
+    const gr = g.createRadialGradient(32, 32, 2, 32, 32, 31); gr.addColorStop(0, 'rgba(0,0,0,.75)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+    shadowMat = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  }
+  return shadowMat;
+}
+
 function buildAnimal(kind: Kind) {
-  const p = PARAMS[kind];
+  const p = PARAMS[kind], pal = PAL[kind];
   const root = new THREE.Group(), bodyG = new THREE.Group(); root.add(bodyG);
-  const coat = M(p.coat, 1), belly = M(p.belly, 1), dark = M(p.dark, 0.8), snoutM = M(p.snoutC, 0.9);
-  put(bodyG, GSPH, coat, 0, p.bodyY, 0, p.body[0], p.body[1], p.body[2]);
-  put(bodyG, GSPH, coat, 0, p.bodyY + 0.03, p.chest[3], p.chest[0], p.chest[1], p.chest[2]);
-  put(bodyG, GSPH, coat, 0, p.bodyY, p.rump[3], p.rump[0], p.rump[1], p.rump[2]);
-  put(bodyG, GSPH, belly, 0, p.bodyY - p.body[1] * 0.55, 0.02, p.body[0] * 0.85, p.body[1] * 0.55, p.body[2] * 0.9);
-  if (p.mane) put(bodyG, GBOX, dark, 0, p.bodyY + p.body[1] + 0.02, 0.1, 0.05, 0.1, p.body[2] * 1.2);
-  // الأرجل (كل رجل مفصل عند الورك)
+  const coat = fur(...pal.coat), belly = fur(...pal.belly), acc = fur(...pal.accent), tailM = fur(...pal.tail);
+  const dark = M(p.dark, 0.8), nose = M(0x0d0b0a, 0.35);
+  const snoutF = kind === 'pig' ? fur(0x66554a, 0x8a786a, 0x3a2e26) : coat;
+  const pig = kind === 'pig';
+  // ظل ناعم تحت الحيوان (يثبّته ع الأرض)
+  const sh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), blobShadow());
+  sh.rotation.x = -Math.PI / 2; sh.position.set(0, 0.095, 0); sh.scale.set(p.legX * 2 + 0.5, (p.legF - p.legB) + 0.95, 1); root.add(sh);
+
+  // ----- الجسم: صدر + بطن + كفل + عضلات الكتف والفخذ -----
+  put(bodyG, ASPH, coat, 0, p.bodyY, 0, p.body[0], p.body[1], p.body[2]);
+  put(bodyG, ASPH, coat, 0, p.bodyY + 0.03, p.chest[3], p.chest[0], p.chest[1], p.chest[2]);
+  put(bodyG, ASPH, coat, 0, p.bodyY, p.rump[3], p.rump[0], p.rump[1], p.rump[2]);
+  put(bodyG, ASPH, belly, 0, p.bodyY - p.body[1] * 0.55, 0.02, p.body[0] * 0.85, p.body[1] * 0.55, p.body[2] * 0.9);
+  for (const sx of [-1, 1]) {
+    put(bodyG, ASPH, coat, sx * p.chest[0] * 0.72, p.bodyY - 0.02, p.legF - 0.02, p.chest[0] * 0.42, p.chest[1] * 0.62, p.chest[2] * 0.55);   // كتف
+    put(bodyG, ASPH, coat, sx * p.rump[0] * 0.78, p.bodyY - 0.03, p.legB + 0.03, p.rump[0] * 0.5, p.rump[1] * 0.78, p.rump[2] * 0.7);       // فخذ
+  }
+  const ell = (cy: number, ry: number, cz: number, rz: number, z: number) => { const t = (z - cz) / rz; return Math.abs(t) >= 1 ? -9 : cy + ry * Math.sqrt(1 - t * t); };
+  const topAt = (z: number) => Math.max(ell(p.bodyY, p.body[1], 0, p.body[2], z), ell(p.bodyY + 0.03, p.chest[1], p.chest[3], p.chest[2], z), ell(p.bodyY, p.rump[1], p.rump[3], p.rump[2], z));
+  if (pig) {
+    put(bodyG, ASPH, coat, 0, p.bodyY + 0.09, p.chest[3] - 0.02, p.chest[0] * 0.8, p.chest[1] * 0.62, p.chest[2] * 0.85);   // سنام الكتف
+    const N = 11;   // عرف شعر خشن على الظهر
+    for (let i = 0; i < N; i++) {
+      const u = i / (N - 1), z = p.chest[3] + p.chest[2] * 0.7 - u * (p.chest[3] - p.rump[3] + p.chest[2] * 0.7 - p.rump[2] * 0.3), h = 0.13 - u * 0.07;
+      const c = put(bodyG, ACONE, acc, 0, topAt(z) + h * 0.35, z, 0.024, h, 0.024); c.rotation.x = -0.35;
+    }
+  }
+  if (kind === 'wolf') put(bodyG, ASPH, acc, 0, p.bodyY + p.body[1] * 0.55, 0.02, p.body[0] * 0.8, p.body[1] * 0.58, p.body[2] * 0.8);   // سرج غامق ع الظهر
+
+  // ----- الأرجل: فخذ + ساق بمفصل ركبة + مخلب/ظلف -----
   const legs: THREE.Group[] = [];
+  const upper = p.legTop * 0.48, lower = p.legTop - upper - 0.025;
+  const lowerM = pig ? acc : kind === 'wolf' ? acc : M(0x241a12, 0.9);
   for (const sz of [p.legF, p.legB]) for (const sx of [-1, 1]) {
     const l = new THREE.Group(); l.position.set(sx * p.legX, p.legTop, sz); bodyG.add(l);
-    put(l, GCYL, coat, 0, -p.legTop / 2, 0, p.legR, p.legTop, p.legR);
-    put(l, GBOX, dark, 0, -p.legTop + 0.025, 0.01, p.legR * 1.5, 0.05, p.legR * 2.2);
+    put(l, taper(p.legR * 1.45, p.legR * 0.95, upper), coat, 0, -upper / 2, 0);
+    const shin = new THREE.Group(); shin.position.set(0, -upper, 0); l.add(shin);
+    put(shin, taper(p.legR * 0.85, p.legR * 0.62, lower), lowerM, 0, -lower / 2, 0);
+    if (pig) put(shin, GBOX, M(0x17110d, 0.6), 0, -lower - 0.012, 0.012, p.legR * 1.35, 0.045, p.legR * 2.0);
+    else put(shin, ASPH, lowerM, 0, -lower - 0.005, 0.02, p.legR * 0.95, 0.03, p.legR * 1.9);
+    l.userData.shin = shin;
     legs.push(l);   // 0: أمامي يسار · 1: أمامي يمين · 2: خلفي يسار · 3: خلفي يمين
   }
-  // الراس والرقبة (مفصل عند الكتف)
+
+  // ----- الراس والرقبة -----
   const headG = new THREE.Group(); headG.position.set(p.neck[0], p.neck[1], p.neck[2]); bodyG.add(headG);
-  const neckM = put(headG, GSPH, coat, 0, -0.02, p.neckLen * 0.4, p.head[0] * 0.95, p.head[1] * 1.0, p.neckLen * 0.9);
-  neckM.rotation.x = 0.0;
-  put(headG, GSPH, coat, 0, -0.02, p.headZ, p.head[0], p.head[1], p.head[2]);
-  const sn = put(headG, GCYL, snoutM, 0, -0.045, p.headZ + p.head[2] * 0.8 + p.snoutLen / 2 - 0.02, p.snoutR, p.snoutLen, p.snoutR * 0.85); sn.rotation.x = Math.PI / 2;
-  put(headG, GSPH, dark, 0, -0.035, p.headZ + p.head[2] * 0.8 + p.snoutLen - 0.01, p.snoutR * 0.7, p.snoutR * 0.55, p.snoutR * 0.55);
-  for (const sx of [-1, 1]) {
-    put(headG, GSPH, M(0x0d0d0d, 0.3), sx * p.head[0] * 0.62, 0.025, p.headZ + p.head[2] * 0.55, 0.018, 0.018, 0.018);
-    const e = put(headG, GCONE, sx > 0 ? coat : coat, sx * p.ear[2], p.ear[3], p.ear[4], p.ear[0], p.ear[1], p.ear[0] * 0.6); e.rotation.z = -sx * 0.25;
-    if (p.tusks) { const t = put(headG, GCONE, M(0xe8e2cf, 0.5), sx * 0.085, -0.075, p.headZ + p.head[2] * 0.85 + 0.05, 0.016, 0.1, 0.016); t.rotation.x = 0.6; }
-  }
-  // الذيل
-  const tailG = new THREE.Group(); tailG.position.set(0, p.tail[1], p.tail[3] + 0.02); bodyG.add(tailG);
-  if (p.bushy) {
-    const tl = put(tailG, GSPH, kind === 'wolf' ? M(0x6b675f, 1) : M(0xa57a42, 1), 0, -p.tail[2] * 0.22, -p.tail[2] * 0.28, p.tail[0] * 0.9, p.tail[2] * 0.42, p.tail[0] * 0.9);
-    tl.rotation.x = -0.55; tailG.rotation.x = 0.1;
+  put(headG, ASPH, coat, 0, -0.02, p.neckLen * 0.4, p.head[0] * 0.95, p.head[1], p.neckLen * 0.9);
+  if (!pig) put(headG, ASPH, belly, 0, -0.065, p.neckLen * 0.35, p.head[0] * 0.8, p.head[1] * 0.85, p.neckLen * 0.7);   // لبدة/صدر فاتح
+  put(headG, ASPH, coat, 0, -0.02, p.headZ, p.head[0], p.head[1], p.head[2]);
+  const mz = p.headZ + p.head[2] * 0.8;
+  put(headG, AMUZ, snoutF, 0, -0.045, mz + p.snoutLen / 2 - 0.02, p.snoutR, p.snoutLen, p.snoutR * 0.85).rotation.x = Math.PI / 2;
+  if (!pig) {
+    put(headG, AMUZ, belly, 0, -0.045 - p.snoutR * 0.55, mz + p.snoutLen * 0.42, p.snoutR * 0.75, p.snoutLen * 0.85, p.snoutR * 0.5).rotation.x = Math.PI / 2;   // فك سفلي فاتح
+    put(headG, ASPH, nose, 0, -0.035, mz + p.snoutLen - 0.012, p.snoutR * 0.66, p.snoutR * 0.5, p.snoutR * 0.5);
+    for (const sx of [-1, 1]) put(headG, ASPH, belly, sx * p.head[0] * 0.6, -0.06, p.headZ - 0.01, p.head[0] * 0.45, p.head[1] * 0.55, p.head[2] * 0.55);   // خدود
   } else {
-    const tl = put(tailG, GCYL, coat, 0, -0.05, -0.07, p.tail[0] * 0.7, 0.2, p.tail[0] * 0.7); tl.rotation.x = -0.9;
+    put(headG, GCYL, M(0x86706a, 0.7), 0, -0.04, mz + p.snoutLen, p.snoutR * 1.15, 0.03, p.snoutR).rotation.x = Math.PI / 2;   // قرص الخطم
+    for (const sx of [-1, 1]) put(headG, ASPH, nose, sx * p.snoutR * 0.4, -0.04, mz + p.snoutLen + 0.018, 0.014, 0.014, 0.01);
   }
-  return { root, bodyG, legs, headG, tailG };
+  for (const sx of [-1, 1]) {
+    // عيون ع سطح الجمجمة
+    const ex = sx * p.head[0] * 0.64, ey = -0.02 + p.head[1] * 0.32, ez = p.headZ + p.head[2] * 0.7;
+    if (pig) put(headG, ASPH, M(0x0d0b0a, 0.3), ex, ey, ez, 0.016, 0.016, 0.016);
+    else { put(headG, ASPH, M(pal.eye, 0.35), ex, ey, ez, 0.022, 0.02, 0.022); put(headG, ASPH, nose, ex + sx * 0.008, ey, ez + 0.007, 0.011, 0.015, 0.011); }
+    // الأذن + باطنها
+    const earM = kind === 'jackal' ? acc : coat;
+    const e = put(headG, ACONE, earM, sx * p.ear[2], p.ear[3], p.ear[4], p.ear[0], p.ear[1], p.ear[0] * 0.35); e.rotation.z = -sx * 0.22;
+    const ei = put(headG, ACONE, M(0x3a2a22, 0.9), sx * p.ear[2], p.ear[3] - 0.005, p.ear[4] + 0.012, p.ear[0] * 0.6, p.ear[1] * 0.8, p.ear[0] * 0.2); ei.rotation.z = -sx * 0.22;
+    if (pig) { const t = put(headG, GCONE, M(0xe8e2cf, 0.5), sx * 0.085, -0.075, p.headZ + p.head[2] * 0.85 + 0.05, 0.016, 0.1, 0.016); t.rotation.x = 0.6; }   // الأنياب
+  }
+
+  // ----- الذيل (متدلي): كثيف بطرف مميز للذيب والواوي، رفيع بخصلة للخنزير -----
+  const tailG = new THREE.Group(); tailG.position.set(0, p.tail[1], p.tail[3] + 0.02); bodyG.add(tailG);
+  const TL = p.tail[2] * 0.55, r = p.tail[0];
+  const tg = new THREE.Group(); tg.rotation.x = pig ? -1.1 : -0.75; tailG.add(tg);
+  if (p.bushy) {
+    put(tg, ASPH, tailM, 0, 0, -TL * 0.3, r, r, TL * 0.32);
+    put(tg, ASPH, tailM, 0, 0, -TL * 0.62, r * 1.05, r * 1.05, TL * 0.3);
+    put(tg, ASPH, M(pal.tip, 0.9), 0, 0, -TL * 0.9, r * 0.9, r * 0.9, TL * 0.2);
+  } else {
+    put(tg, GCYL, tailM, 0, 0, -0.09, p.tail[0] * 0.7, 0.2, p.tail[0] * 0.7).rotation.x = Math.PI / 2;
+    put(tg, ASPH, acc, 0, 0, -0.2, p.tail[0] * 1.2, p.tail[0] * 1.2, 0.05);
+  }
+  return { root, bodyG, legs, headG, tailG, shadow: sh };
 }
 
 // ====================================================================
@@ -295,16 +383,18 @@ class Animal {
     const diff = wrapPi(target - this.yaw); this.yaw += clamp(diff, -rate * dt, rate * dt); this.g.rotation.y = this.yaw;
   }
   pose(dt: number) {
-    const { legs, headG, tailG, bodyG } = this.parts;
+    const { legs, headG, tailG, bodyG, shadow } = this.parts;
     if (this.state === 'dead') {
       const k = this.lieT;
       this.g.rotation.z = this.side * 1.45 * k; this.g.position.y = -0.09 + 0.18 * k;
-      legs.forEach((l, i) => { l.rotation.x = 0.35 * k * (i % 2 ? 1 : -1); });
-      headG.rotation.x = 0.15 * k; return;
+      legs.forEach((l, i) => { l.rotation.x = 0.35 * k * (i % 2 ? 1 : -1); (l.userData.shin as THREE.Group).rotation.x = 0.5 * k; });
+      shadow.visible = false; headG.rotation.x = 0.15 * k; return;
     }
     const amp = clamp(this.sp / 6, 0, 1) * 0.85 + (this.sp > 0.05 ? 0.12 : 0), s = Math.sin(this.phase);
     legs[0].rotation.x = s * amp; legs[3].rotation.x = s * amp; legs[1].rotation.x = -s * amp; legs[2].rotation.x = -s * amp;
     if (this.limp > 0) legs[2].rotation.x *= 0.3;
+    for (const l of legs) (l.userData.shin as THREE.Group).rotation.x = clamp(-l.rotation.x, 0, 1.2) * 0.9 + 0.05;   // الركبة تنثني وقت رفع الرجل
+    shadow.visible = true; bodyG.scale.y = 1 + Math.sin(this.time * 2.2) * 0.012;   // تنفّس
     bodyG.position.y = Math.abs(Math.cos(this.phase)) * 0.03 * amp - this.limp * 0.02 * Math.sin(this.phase * 2);
     bodyG.rotation.z = this.limp * 0.05 * Math.sin(this.phase);
     const running = this.sp > 4;
@@ -597,7 +687,10 @@ export class Hunting {
   private fire() {
     if (this.st !== 'scope') return;
     if (this.reload > 0 || this.bolt > 0) return;
-    if (this.mag <= 0) { this.click(1500, 0.05); this.flash(this.ammo > 0 ? 'المخزن فاضي — اضغط تعمير 🔄' : 'خلصت الطلقات — اشتر علبة 🛒', 'miss'); return; }
+    if (this.mag <= 0) {
+      if (this.ammo > 0) { this.startReload(); return; }   // المخزن فاضي وعندك احتياط: يعمّر لحاله
+      this.click(1500, 0.05); this.flash('خلصت الطلقات — اشتر علبة 🛒', 'miss'); return;
+    }
     this.mag--; this.bolt = CFG.boltTime;
     this.boom(); navigator.vibrate?.(35);
     // اتجاه الطلقة = منتصف السكوب (مع انتشار صغير جداً)
@@ -816,7 +909,7 @@ export class Hunting {
     const A = CFG.sway * calm, t = this.swayT;
     const sy = A * (Math.sin(t * 1.3) + 0.6 * Math.sin(t * 2.9 + 1)), sp = A * (Math.cos(t * 1.1) + 0.5 * Math.sin(t * 3.3) + 0.35 * Math.sin(t * 7.1));
     this.recoilP *= Math.exp(-dt * 4.5); this.recoilY *= Math.exp(-dt * 4.5);
-    if (this.bolt > 0) { this.bolt -= dt; if (this.bolt <= 0) { this.refreshScope(); } }
+    if (this.bolt > 0) { this.bolt -= dt; if (this.bolt <= 0) { if (this.mag === 0 && this.ammo > 0) this.startReload(); this.refreshScope(); } }   // تعمير تلقائي بعد آخر طلقة
     if (this.reload > 0) {
       this.reload -= dt;
       if (this.reload <= 0) { this.click(1000, 0.06); this.mag += this.reloadN; this.ammo -= this.reloadN; this.reloadN = 0; this.d.onChange(); this.refreshScope(); }
