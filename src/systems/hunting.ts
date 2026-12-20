@@ -39,6 +39,10 @@ const SPEC: Record<Kind, { ar: string; emoji: string; hp: number; walk: number; 
 const POP: Kind[] = ['wolf', 'wolf', 'pig', 'pig', 'pig', 'jackal', 'jackal'];   // العدد الكلي للحيوانات البرية
 // مناطق الحيوانات البرية (برّه السور): [x0, x1, z0, z1]
 const ZONES: [number, number, number, number][] = [[-125, -57, -70, 38], [-45, 60, -100, -58]];
+// السلم: x نسبة لمركز البرج (برّه حافة السطح، مقابل فتحة الدرابزين) · العتبات كل 36 سم
+const LAD = { x: 2.62, behind: 0.33, r0: 0.4, pitch: 0.36, steps: 18 };
+// التحكم بالسكوب: gain = سرعة السحب · accel = تسارع خفيف للسحبة السريعة · smooth = نعومة الحركة (أكبر = أسرع استجابة)
+const AIM = { gain: 1.3, accel: 0.45, smooth: 20, zoomSmooth: 14 };
 const UP = new THREE.Vector3(0, 1, 0);
 const clamp = THREE.MathUtils.clamp;
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
@@ -88,10 +92,10 @@ function buildTower() {
   const roof = put(g, GPYR, M(roofC), 0, F + WH + 0.55, 0, 3.3, 1.1, 3.3, true); roof.rotation.y = Math.PI / 4;
   put(g, GCYL, M(0x3a2a1c), 0, F + WH + 1.15, 0, 0.05, 0.4, 0.05);
   // السلم الحديد (الجهة الشرقية)
-  const LX = 2.05;
+  const LX = LAD.x;
   for (const s of [-1, 1]) bx(g, 0.06, F + 0.8, 0.06, steel, LX, (F + 0.8) / 2, s * 0.3, 0.5);
   for (let y = 0.4; y < F + 0.9; y += 0.36) put(g, GCYL, M(steel, 0.5), LX, y, 0, 0.025, 0.6, 0.025).rotation.x = Math.PI / 2;
-  for (const y of [1.2, 3.4, 5.6]) bx(g, 0.5, 0.05, 0.05, steel, LX - 0.25, y, 0.3), bx(g, 0.5, 0.05, 0.05, steel, LX - 0.25, y, -0.3);
+  for (const y of [1.2, 3.4, 5.6]) for (const s of [-1, 1]) bx(g, LX - 1.64, 0.05, 0.05, steel, (LX + 1.64) / 2, y, s * 0.3);   // مسامير تربط السلم بجدار البرج
   // طاولة وبرميل بالغرفة
   bx(g, 0.9, 0.06, 0.6, wood, -1.25, F + 0.72, -1.25); for (const sx of [-1, 1]) for (const sz of [-1, 1]) bx(g, 0.06, 0.7, 0.06, wood, -1.25 + sx * 0.4, F + 0.37, -1.25 + sz * 0.25);
   // السلاح: يظهر فقط لمن اللاعب يصعد
@@ -456,7 +460,11 @@ const SCOPE_SVG = `<svg viewBox="0 0 100 100" class="h-ret" preserveAspectRatio=
 interface Deps {
   scene: THREE.Scene; camera: THREE.PerspectiveCamera;
   world: { setExtraBlock(fn: ((x: number, z: number, r: number, y?: number) => boolean) | null): void };
-  player: { group: THREE.Group; position: THREE.Vector3; turn(d: THREE.Vector3, dt: number): void; animate(dt: number, speed: number): void };
+  player: {
+    group: THREE.Group; position: THREE.Vector3; turn(d: THREE.Vector3, dt: number): void; animate(dt: number, speed: number): void;
+    climbPose(o: { footL: [number, number]; footR: [number, number]; handL: THREE.Vector3; handR: THREE.Vector3; lean: number; look: number; sway: number }): void;
+    resetPose(): void;
+  };
   visiting: boolean;
   getMoney(): number; setMoney(v: number): void;
   message(t: string, ms?: number): void; fmt(n: number): string;
@@ -481,6 +489,8 @@ export class Hunting {
   private ay = 0; private ap = 0; private zoomI = 1; private swayT = 0;
   private recoilP = 0; private recoilY = 0; private bolt = 0; private reload = 0; private reloadN = 0;
   private breath = 0; private breathCool = 0; private msgT = 0;
+  private tay = 0; private tap = 0;          // هدف التصويب (السحب يغيّره، والكاميرا تلحقه بنعومة)
+  private btnT = 0;
   private ac: AudioContext | null = null;
   private el: Record<string, HTMLElement> = {};
   private ray = new THREE.Vector3(); private ro = new THREE.Vector3();
@@ -572,16 +582,18 @@ export class Hunting {
     press('hFire2', () => this.fire());
     press('hReload', () => this.startReload());
     press('hBreath', () => this.holdBreath());
-    press('hZoom', () => { this.zoomI = (this.zoomI + 1) % CFG.zoom.length; this.applyFov(); });
-    // السحب للتصويب
-    const pad = this.el.aimPad; let pid = -1, lx = 0, ly = 0;
-    pad.addEventListener('pointerdown', e => { if (pid !== -1) return; pid = e.pointerId; lx = e.clientX; ly = e.clientY; pad.setPointerCapture(e.pointerId); });
+    press('hZoom', () => { this.zoomI = (this.zoomI + 1) % CFG.zoom.length; this.refreshScope(); });
+    // السحب للتصويب: يحرّك الهدف، والكاميرا تلحقه بنعومة (updateScope) · تسارع خفيف للسحبات السريعة، والبطيئة دقيقة
+    const pad = this.el.aimPad; let pid = -1, lx = 0, ly = 0, lt = 0;
+    pad.addEventListener('pointerdown', e => { if (pid !== -1) return; pid = e.pointerId; lx = e.clientX; ly = e.clientY; lt = performance.now(); pad.setPointerCapture(e.pointerId); });
     pad.addEventListener('pointermove', e => {
       if (e.pointerId !== pid) return;
-      const k = 0.0052 * Math.tan(this.vfov() / 2) / Math.tan(THREE.MathUtils.degToRad(32.5));
-      this.ay = wrapPi(this.ay - (e.clientX - lx) * k);   // دوران حر 360°
-      this.ap = clamp(this.ap - (e.clientY - ly) * k, CFG.minPitch, CFG.maxPitch);
-      lx = e.clientX; ly = e.clientY;
+      const dx = e.clientX - lx, dy = e.clientY - ly; lx = e.clientX; ly = e.clientY;
+      const now = performance.now(), dtm = Math.max(4, now - lt); lt = now;
+      const k = AIM.gain * 0.0052 * Math.tan(this.vfov() / 2) / Math.tan(THREE.MathUtils.degToRad(32.5));
+      const acc = 1 + Math.min(AIM.accel, Math.hypot(dx, dy) / dtm * 0.3);
+      this.tay = wrapPi(this.tay - dx * k * acc);   // دوران حر 360°
+      this.tap = clamp(this.tap - dy * k * acc, CFG.minPitch, CFG.maxPitch);
     });
     for (const ev of ['pointerup', 'pointercancel'] as const) pad.addEventListener(ev, e => { if (e.pointerId === pid) pid = -1; });
     this.refreshTop();
@@ -609,7 +621,7 @@ export class Hunting {
   }
 
   // ---------------- التنقل: صعود / نزول ----------------
-  private baseX() { return TOWER.x + 2.95; }
+  private baseX() { return TOWER.x + LAD.x + LAD.behind; }   // وقفة اللاعب خلف السلم (يواجه البرج)
   private startClimb() {
     if (this.st !== 'ground' || !this.d.canUse()) return;
     this.d.stopAuto();
@@ -626,17 +638,71 @@ export class Hunting {
     const p = this.d.player; p.group.visible = true; this.tower.rifle.visible = false; this.tower.crate.visible = false; this.tower.lamp.visible = false;
     this.d.camera.fov = 65; this.d.camera.updateProjectionMatrix();
   }
-  private pathAt(u: number) { return TOWER.floor * (u * u * (3 - 2 * u)); }
-  private towerCam(dt: number, y: number) {
-    const c = this.d.camera; c.position.set(TOWER.x + 8, y + 2.2, TOWER.z + 3.2); c.lookAt(TOWER.x + 2.4, y + 0.9, TOWER.z); void dt;
+  private towerCam(y: number) {
+    const c = this.d.camera;
+    c.position.set(TOWER.x + 6.4, y + 2.0, TOWER.z + 4.4);          // من الجنب حتى تبين الأيدي والأرجل على العتبات
+    c.lookAt(TOWER.x + LAD.x + 0.2, y + 1.15, TOWER.z);
   }
   private endClimbUp() {
-    const p = this.d.player; p.group.visible = false; this.st = 'top'; this.setBody('hunt-top');
+    const p = this.d.player; p.resetPose(); p.group.visible = false; this.st = 'top'; this.setBody('hunt-top');
     this.px = 1.0; this.pz = 0; this.tower.rifle.visible = true; this.tower.crate.visible = true; this.tower.lamp.visible = true;
     this.d.setLook(Math.PI / 2, 0.55);   // يطل ع الشباك الغربي
     this.d.camera.fov = 75; this.d.camera.updateProjectionMatrix();
     this.el.huntTop.classList.remove('hidden'); this.refreshTop();
     this.d.message('وصلت فوق 🎯 — السلاح جاهز. اشتر طلقات وافتح السكوب.', 4200);
+  }
+
+  /**
+   * وضعية اللاعب على السلم. sig = تقدّم التسلق: كل 1 = خطوة (عتبة) وحدة، من 0 إلى steps (التسلق) ثم +1 (الطلوع فوق السطح).
+   * wb = مزج من وقفة عادية (0) إلى الإمساك بالسلم (1).
+   * التبادل: الرجل اليسار ثابتة + اليمين تطلع (وبالعكس) واليد المعاكسة تمسك العتبة اللي فوق، والجسم يرتفع بعد ما تستقر الرجل.
+   */
+  private ladderFrame(sig: number, wb: number) {
+    const p = this.d.player, PI = LAD.pitch, TOP = LAD.steps, F = TOWER.floor;
+    const lx = TOWER.x + LAD.x, hz = TOWER.z;
+    const sc = (x: number) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
+    const m = clamp(sig - TOP, 0, 1);                       // مرحلة الصعود من السلم للسطح
+    const sg = Math.min(sig, TOP), j = Math.min(Math.floor(sg), TOP - 1), fr = sg - j;
+    const yTop = -0.02 + PI * TOP;
+    const y = sig <= TOP ? -0.02 + PI * (j + sc((fr - 0.2) / 0.8)) : yTop + (F - yTop) * sc(m);
+    const bx = lx + LAD.behind - 0.7 * sc(m);
+    const hipY = y + 0.92, ankle = 0.06;
+    p.group.position.set(bx, y, hz); p.group.rotation.y = -Math.PI / 2;   // يواجه السلم/البرج (-x)
+
+    // ---- الأرجل (x,y بالعالم ثم نحوّلها لإحداثيات الورك)
+    let fl: [number, number], fr2: [number, number];
+    const even = j % 2 === 0;                                // زوجي: اليسار ثابتة واليمين تتحرك
+    if (sig <= TOP) {
+      const S = LAD.r0 + PI * j, ef = sc(fr / 0.7);
+      const sup: [number, number] = [lx + ankle, S];
+      const swg: [number, number] = [lx + ankle + 0.1 * Math.sin(Math.PI * ef), S - PI + 2 * PI * ef];
+      fl = even ? sup : swg; fr2 = even ? swg : sup;
+    } else {
+      const r18 = LAD.r0 + PI * TOP, r17 = r18 - PI, plat = F + 0.005;
+      const tl = sc(m * 1.3), tr = sc((m - 0.15) / 0.85);
+      fl = [lx + ankle + ((bx - 0.05 + ankle) - (lx + ankle)) * tl, r18 + (plat - r18) * tl];
+      fr2 = [lx + ankle + ((bx + 0.05 + ankle) - (lx + ankle)) * tr, r17 + (plat - r17) * tr + 0.14 * Math.sin(Math.PI * tr)];
+    }
+    const stand: [number, number] = [0, -(0.44 + 0.4775) * 0.999];
+    const rel = (f: [number, number]): [number, number] => [stand[0] + (bx - f[0] - stand[0]) * wb, stand[1] + (f[1] - hipY - stand[1]) * wb];
+
+    // ---- الأيدي: العتبة اللي فوق الكتف، واليد المعاكسة للرجل المتحركة هي اللي تنتقل
+    const railTop = F + 0.7, zz = 0.27;
+    const hv = (side: number, h: number, push: number) => {
+      const rail = new THREE.Vector3(lx + 0.03 + push, Math.min(h, railTop), hz + side * zz);
+      const rest = new THREE.Vector3(bx - 0.05, y + 0.82, hz + side * 0.3);
+      if (sig > TOP) rail.lerp(rest, sc(m));
+      return rest.lerp(rail, wb);
+    };
+    let hl: THREE.Vector3, hr: THREE.Vector3;
+    if (sig <= TOP) {
+      const Hs = LAD.r0 + PI * (j + 4), eh = sc(fr / 0.8);
+      const swH = Hs - PI + 2 * PI * eh, push = 0.05 * Math.sin(Math.PI * eh);
+      hl = hv(-1, even ? swH : Hs, even ? push : 0); hr = hv(1, even ? Hs : swH, even ? 0 : push);
+    } else { hl = hv(-1, railTop, 0); hr = hv(1, railTop, 0); }
+
+    p.climbPose({ footL: rel(fl), footR: rel(fr2), handL: hl, handR: hr, lean: 0.12 * wb * (1 - m), look: 0.28 * wb * (1 - m), sway: 0.035 * wb * Math.sin(sig * Math.PI) });
+    return y;
   }
 
   // ---------------- السكوب ----------------
@@ -645,7 +711,7 @@ export class Hunting {
   private enterScope() {
     if (this.st !== 'top') return;
     // يبدي التصويب من نفس اتجاه النظر الحالي
-    this.ay = wrapPi(this.lookAngle + Math.PI); this.ap = -0.02; this.recoilP = this.recoilY = 0;
+    this.ay = wrapPi(this.lookAngle + Math.PI); this.ap = -0.02; this.tay = this.ay; this.tap = this.ap; this.recoilP = this.recoilY = 0;
     this.st = 'scope'; this.setBody('hunt-scope');
     this.el.huntTop.classList.add('hidden'); this.el.huntScope.classList.remove('hidden');
     this.tower.rifle.visible = false;
@@ -855,30 +921,44 @@ export class Hunting {
         const free = !this.d.visiting && this.d.canUse();
         const near = free && Math.hypot(p.position.x - (TOWER.x + 2.7), p.position.z - TOWER.z) < 2.6;
         this.el.towerBtn.classList.toggle('hidden', !near);
+        if (near && (this.btnT -= dt) <= 0) { this.btnT = 0.12; this.placeTowerBtn(); }
         return false;
       }
       case 'approach': {
-        this.t += dt; const u = clamp(this.t / 0.55, 0, 1);
-        const x = this.from.x + (TOWER.x + 2.2 - this.from.x) * u, z = this.from.y + (TOWER.z - this.from.y) * u;
-        p.group.position.set(x, 0, z); p.turn(new THREE.Vector3(-1, 0, 0), dt); p.animate(dt, 0.7);
-        this.towerCam(dt, 0);
-        if (u >= 1) { this.st = 'climb'; this.t = 0; }
+        // يمشي لقاعدة السلم ويواجه البرج
+        const bx = this.baseX(), dist = Math.hypot(bx - this.from.x, TOWER.z - this.from.y), dur = clamp(dist / 3.0, 0.5, 1.4);
+        this.t += dt; const u = clamp(this.t / dur, 0, 1), e = u * u * (3 - 2 * u);
+        const x = this.from.x + (bx - this.from.x) * e, z = this.from.y + (TOWER.z - this.from.y) * e;
+        p.group.position.set(x, 0, z);
+        const dir = u < 0.8 && dist > 0.3 ? new THREE.Vector3(bx - this.from.x, 0, TOWER.z - this.from.y) : new THREE.Vector3(-1, 0, 0);
+        p.turn(dir, dt); p.animate(dt, u < 1 ? 0.7 : 0);
+        this.towerCam(0);
+        if (u >= 1) { this.st = 'climb'; this.t = 0; p.group.rotation.y = -Math.PI / 2; }
         return true;
       }
       case 'climb': {
-        this.t += dt; const u = clamp(this.t / 3.4, 0, 1), y = this.pathAt(u);
-        p.group.position.set(TOWER.x + 2.2, y, TOWER.z); p.turn(new THREE.Vector3(-1, 0, 0), dt); p.animate(dt, 0.45);
-        this.towerCam(dt, y);
-        if (u >= 1) this.endClimbUp();
+        // 0.4 ث يمسك السلم → يتسلق خطوة كل 0.34 ث → يطلع فوق السطح بـ 0.9 ث
+        const PREP = 0.4, STEP = 0.34, MOUNT = 0.9, tClimb = LAD.steps * STEP;
+        this.t += dt; const wb = clamp(this.t / PREP, 0, 1), u = Math.max(0, this.t - PREP);
+        const sig = u < tClimb ? u / STEP : LAD.steps + clamp((u - tClimb) / MOUNT, 0, 1);
+        const y = this.ladderFrame(sig, wb * wb * (3 - 2 * wb));
+        this.towerCam(y);
+        if (u >= tClimb + MOUNT) this.endClimbUp();
         return true;
       }
       case 'descend': {
-        this.t += dt; const u = clamp(this.t / 3.0, 0, 1), y = TOWER.floor - this.pathAt(u);
-        p.group.visible = true; p.group.position.set(TOWER.x + 2.2, y, TOWER.z); p.turn(new THREE.Vector3(-1, 0, 0), dt); p.animate(dt, 0.45);
-        this.towerCam(dt, y);
-        if (u >= 1) {
-          this.st = 'ground'; this.setBody(null);
+        // يطلع من السطح للسلم (0.9 ث) → ينزل خطوة كل 0.3 ث → يفلت السلم (0.4 ث)
+        const MOUNT = 0.9, STEP = 0.3, REL = 0.4, tDown = LAD.steps * STEP;
+        this.t += dt; const t = this.t;
+        const sig = t < MOUNT ? LAD.steps + 1 - t / MOUNT : Math.max(0, LAD.steps - (t - MOUNT) / STEP);
+        const rel = clamp((t - MOUNT - tDown) / REL, 0, 1), wb = 1 - rel * rel * (3 - 2 * rel);
+        p.group.visible = true;
+        const y = this.ladderFrame(sig, wb);
+        this.towerCam(y);
+        if (rel >= 1) {
+          this.st = 'ground'; this.setBody(null); p.resetPose();
           p.group.position.set(this.baseX(), 0, TOWER.z); p.position.set(this.baseX(), 0, TOWER.z);
+          p.group.rotation.y = -Math.PI / 2;
           this.d.setLook(Math.PI / 2, 0.55);
           this.d.onChange(); return false;
         }
@@ -900,6 +980,12 @@ export class Hunting {
     }
     return false;
   }
+  /** زر الصعود يطلع فوق أزرار الحظيرة (علف/استلام) إذا ظاهرة، حتى ما يتراكب عليها */
+  private placeTowerBtn() {
+    const btn = this.el.towerBtn, pen = document.getElementById('penBox');
+    const r = pen && !pen.classList.contains('hidden') ? pen.getBoundingClientRect() : null;
+    btn.style.bottom = r && r.height > 0 ? `${Math.round(window.innerHeight - r.top + 14)}px` : '';
+  }
   private updateScope(dt: number) {
     const c = this.d.camera;
     this.swayT += dt;
@@ -914,6 +1000,12 @@ export class Hunting {
       this.reload -= dt;
       if (this.reload <= 0) { this.click(1000, 0.06); this.mag += this.reloadN; this.ammo -= this.reloadN; this.reloadN = 0; this.d.onChange(); this.refreshScope(); }
     }
+    // نعومة التصويب: الاتجاه الفعلي يلحق الهدف (مستقل عن معدل الإطارات)
+    const sa = 1 - Math.exp(-dt * AIM.smooth);
+    this.ay = wrapPi(this.ay + wrapPi(this.tay - this.ay) * sa);
+    this.ap += (this.tap - this.ap) * sa;
+    const tf = THREE.MathUtils.radToDeg(this.vfov());   // تبديل التكبير بنعومة
+    if (Math.abs(c.fov - tf) > 0.01) { c.fov += (tf - c.fov) * (1 - Math.exp(-dt * AIM.zoomSmooth)); c.updateProjectionMatrix(); }
     const psi = this.ay + sy + this.recoilY, phi = this.ap + sp + this.recoilP;
     const dx = Math.sin(psi) * Math.cos(phi), dy = Math.sin(phi), dz = Math.cos(psi) * Math.cos(phi);
     c.position.set(TOWER.x + this.px, TOWER.floor + 1.6, TOWER.z + this.pz);

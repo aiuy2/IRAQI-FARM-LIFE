@@ -153,6 +153,23 @@ export function createPlayer(scene: THREE.Scene) {
 
   const actions = createActions({ group, torso, head, skirt, armL, armR, legL, legR, reachArm });
 
+  // ---- تسلق السلم: IK للرجلين بالمستوى الجانبي (أمام/تحت) + الأيدي تمسك العتبات بإحداثيات العالم ----
+  const LEG1 = 0.44, LEG2 = 0.4775;   // الفخذ، والساق لحد باطن القدم
+  const legIK = (l: { hip: THREE.Object3D; knee: THREE.Object3D }, dz: number, dy: number) => {
+    // dz: أمام الورك (+)، dy: فوق/تحت الورك (السالب = تحت)
+    let d = Math.hypot(dz, dy);
+    const lim = (LEG1 + LEG2) * 0.999;
+    if (d > lim) { dz *= lim / d; dy *= lim / d; d = lim; }
+    d = Math.max(d, 0.25);
+    const gam = Math.atan2(dz, -dy);
+    const A = Math.acos(THREE.MathUtils.clamp((LEG1 * LEG1 + d * d - LEG2 * LEG2) / (2 * LEG1 * d), -1, 1));
+    const phi = gam + A;                                   // الفخذ للأمام (الركبة تطلع قدّام)
+    const kz = LEG1 * Math.sin(phi), ky = -LEG1 * Math.cos(phi);
+    const psi = Math.atan2(dz - kz, -(dy - ky));           // اتجاه الساق
+    l.hip.rotation.set(-phi, 0, 0);
+    l.knee.rotation.set(phi - psi, 0, 0);
+  };
+
   return {
     group, position, facing,
     /** حركة تفاعلية (زرع/سقي/حصاد) — بصرية فقط */
@@ -179,6 +196,23 @@ export function createPlayer(scene: THREE.Scene) {
     holdWheel(left: THREE.Vector3, right: THREE.Vector3) {
       group.updateMatrixWorld(true);
       reachArm(armL, -1, left); reachArm(armR, 1, right);
+    },
+    /** وضعية تسلق السلم: footL/footR = [أمام، ارتفاع] نسبة للورك · handL/handR = أهداف الأيدي بإحداثيات العالم */
+    climbPose(o: { footL: [number, number]; footR: [number, number]; handL: THREE.Vector3; handR: THREE.Vector3; lean: number; look: number; sway: number }) {
+      actions.stop();
+      torso.position.y = 0; torso.rotation.set(o.lean, 0, o.sway);
+      head.rotation.set(-o.look, 0, 0); skirt.rotation.set(0, 0, 0); skirt.scale.x = 1;
+      legIK(legL, o.footL[0], o.footL[1]); legIK(legR, o.footR[0], o.footR[1]);
+      group.updateMatrixWorld(true);
+      reachArm(armL, -1, o.handL); reachArm(armR, 1, o.handR);
+    },
+    /** يرجّع كل المفاصل لوضع الوقوف الطبيعي (بعد السلم) */
+    resetPose() {
+      legL.hip.rotation.set(0, 0, 0); legR.hip.rotation.set(0, 0, 0);
+      legL.knee.rotation.set(0, 0, 0); legR.knee.rotation.set(0, 0, 0);
+      armL.shoulder.rotation.set(0, 0, -0.08); armR.shoulder.rotation.set(0, 0, 0.08);
+      armL.elbow.rotation.set(0, 0, 0); armR.elbow.rotation.set(0, 0, 0);
+      torso.rotation.set(0, 0, 0); torso.position.y = 0; head.rotation.set(0, 0, 0); skirt.rotation.set(0, 0, 0); skirt.scale.x = 1;
     },
     /** يتمدد على الجربايه (الرأس باتجاه الوسادة -x) أو يقوم واقفاً */
     setSleeping(on: boolean, bedX = 0, bedZ = 0) {
