@@ -1859,7 +1859,7 @@ export function createWorld(scene: THREE.Scene) {
   // ---------- الحيوانات داخل الحظائر (تتمشى بحرية داخل السياج) ----------
   type AnimalKind = 'chicken' | 'goat' | 'cow';
   const ANIMAL_PEN: Record<AnimalKind, PenKind> = { chicken: 'coop', goat: 'goatpen', cow: 'cowpen' };
-  type Critter = { g: THREE.Group; tx: number; tz: number; wait: number; speed: number; ph: number; hid?: boolean; sheltered?: boolean };
+  type Critter = { g: THREE.Group; tx: number; tz: number; wait: number; speed: number; ph: number; rad: number; turn: number; hid?: boolean; sheltered?: boolean };
   const feeding: Partial<Record<PenKind, { x: number; z: number; t: number }>> = {};   // مكان رمي العلف ومدة الأكل
   const grainGeo = new THREE.SphereGeometry(0.05, 6, 4), grainMat = new THREE.MeshStandardMaterial({ color: 0xe6c04a, roughness: 1 });
   const hayGeo = new THREE.BoxGeometry(0.42, 0.12, 0.2), hayMat = new THREE.MeshStandardMaterial({ color: 0xcdb560, roughness: 1 }), hayGreenMat = new THREE.MeshStandardMaterial({ color: 0x7fae4a, roughness: 1 });
@@ -1903,7 +1903,9 @@ export function createWorld(scene: THREE.Scene) {
     const x = b.x0 + Math.random() * Math.max(0.1, b.x1 - b.x0), z = b.z0 + Math.random() * Math.max(0.1, b.z1 - b.z0);
     g.position.set(x, 0, z); g.rotation.y = Math.random() * Math.PI * 2;
     animalRoot[k].add(g);
-    critters[k].push({ g, tx: x, tz: z, wait: Math.random() * 3, speed: a === 'chicken' ? 0.9 : a === 'goat' ? 0.7 : 0.5, ph: Math.random() * 6 });
+    critters[k].push({ g, tx: x, tz: z, wait: Math.random() * 3, speed: a === 'chicken' ? 0.9 : a === 'goat' ? 0.7 : 0.5, ph: Math.random() * 6,
+      rad: a === 'chicken' ? 0.28 : a === 'goat' ? 0.55 : 0.85,      // نصف قطر الجسم: حتى ما يدخلون ببعض
+      turn: a === 'chicken' ? 5 : a === 'goat' ? 3 : 2 });             // أقصى سرعة لفّ (راديان/ثانية)
   };
   const setAnimals = (counts: Record<string, number> | undefined) => {
     for (const a of Object.keys(ANIMAL_PEN) as AnimalKind[]) {
@@ -1986,12 +1988,38 @@ export function createWorld(scene: THREE.Scene) {
           continue;
         }
         const spd = c.speed * (ss ? 0.8 : 1);   // بالثلج أبطأ شوية
-        const st = Math.min(d, spd * dt);
-        p.x += dx / d * st; p.z += dz / d * st;
+        // اللفّ: بسرعة محدودة، والحيوان يلف بمكانه أول، وبس لما يصير وجهه باتجاه الهدف يمشي (مو يمشي ووجهه للجهة الثانية)
         const want = Math.atan2(dx, dz); let da = want - c.g.rotation.y; da = Math.atan2(Math.sin(da), Math.cos(da));
-        c.g.rotation.y += da * Math.min(1, dt * 6);
+        const maxTurn = c.turn * dt;
+        c.g.rotation.y += Math.max(-maxTurn, Math.min(maxTurn, da));
         c.g.rotation.z = 0;
-        c.ph += dt * spd * (rig ? 6 : 9); p.y = rig ? 0 : Math.abs(Math.sin(c.ph)) * 0.05; rig?.(dt, true, c.ph);
+        const left = Math.abs(da) - maxTurn;                       // الزاوية المتبقية بعد لفّة هالفريم
+        const align = Math.max(0, Math.min(1, 1 - (left - 0.25) / 0.9));   // 1 = وجهه للهدف، 0 = مدار بالكامل
+        if (align < 0.05) {                                         // يلف بمكانه، بدون مشي
+          p.y = 0; rig?.(dt, false, c.ph);
+        } else {
+          const st = Math.min(d, spd * align * dt);
+          p.x += dx / d * st; p.z += dz / d * st;
+          c.ph += dt * spd * align * (rig ? 6 : 9); p.y = rig ? 0 : Math.abs(Math.sin(c.ph)) * 0.05; rig?.(dt, true, c.ph);
+        }
+      }
+      // تباعد: إذا اثنين قريبين من بعض ينزاحون عن بعض بنعومة (ما يدخلون ببعض)
+      const list = critters[k];
+      for (let i = 0; i < list.length; i++) {
+        const a = list[i]; if (a.hid) continue;
+        for (let j = i + 1; j < list.length; j++) {
+          const o = list[j]; if (o.hid) continue;
+          const ox = o.g.position.x - a.g.position.x, oz = o.g.position.z - a.g.position.z;
+          const min = (a.rad + o.rad) * 0.9, d2 = ox * ox + oz * oz;
+          if (d2 >= min * min) continue;
+          const dd = Math.sqrt(d2) || 0.001, push = Math.min((min - dd) * 0.5, 2.5 * dt);
+          const nx = d2 > 1e-6 ? ox / dd : Math.cos(i * 2.4), nz = d2 > 1e-6 ? oz / dd : Math.sin(i * 2.4);
+          a.g.position.x -= nx * push; a.g.position.z -= nz * push;
+          o.g.position.x += nx * push; o.g.position.z += nz * push;
+        }
+      }
+      for (const c of list) {   // رجّعهم داخل السياج بعد الدفع
+        c.g.position.x = Math.max(b.x0, Math.min(b.x1, c.g.position.x)); c.g.position.z = Math.max(b.z0, Math.min(b.z1, c.g.position.z));
       }
     }
   };
