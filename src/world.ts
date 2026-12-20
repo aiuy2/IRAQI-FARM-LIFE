@@ -2003,23 +2003,28 @@ export function createWorld(scene: THREE.Scene) {
           c.ph += dt * spd * align * (rig ? 6 : 9); p.y = rig ? 0 : Math.abs(Math.sin(c.ph)) * 0.05; rig?.(dt, true, c.ph);
         }
       }
-      // تباعد: إذا اثنين قريبين من بعض ينزاحون عن بعض بنعومة (ما يدخلون ببعض)
-      const list = critters[k];
-      for (let i = 0; i < list.length; i++) {
-        const a = list[i]; if (a.hid) continue;
-        for (let j = i + 1; j < list.length; j++) {
-          const o = list[j]; if (o.hid) continue;
-          const ox = o.g.position.x - a.g.position.x, oz = o.g.position.z - a.g.position.z;
-          const min = (a.rad + o.rad) * 0.9, d2 = ox * ox + oz * oz;
-          if (d2 >= min * min) continue;
-          const dd = Math.sqrt(d2) || 0.001, push = Math.min((min - dd) * 0.5, 2.5 * dt);
-          const nx = d2 > 1e-6 ? ox / dd : Math.cos(i * 2.4), nz = d2 > 1e-6 ? oz / dd : Math.sin(i * 2.4);
-          a.g.position.x -= nx * push; a.g.position.z -= nz * push;
-          o.g.position.x += nx * push; o.g.position.z += nz * push;
+      // تباعد: حجم التباعد يتناسب مع المساحة المتاحة وعدد الحيوانات (حتى ما يتكدسون بزاوية إذا الحظيرة زحمة)
+      const list = critters[k], n = list.length;
+      if (n > 1) {
+        const area = Math.max(1, (b.x1 - b.x0) * (b.z1 - b.z0)), fit = 0.8 * Math.sqrt(area / (n * Math.PI));
+        for (let it = 0; it < 2; it++) {
+          for (let i = 0; i < n; i++) {
+            const a = list[i]; if (a.hid) continue;
+            for (let j = i + 1; j < n; j++) {
+              const o = list[j]; if (o.hid) continue;
+              const ox = o.g.position.x - a.g.position.x, oz = o.g.position.z - a.g.position.z;
+              const min = Math.min(a.rad, fit) + Math.min(o.rad, fit), d2 = ox * ox + oz * oz;
+              if (d2 >= min * min) continue;
+              const dd = Math.sqrt(d2) || 0.001, push = Math.min((min - dd) * 0.5, 0.06);
+              const nx = d2 > 1e-6 ? ox / dd : Math.cos(i * 2.4), nz = d2 > 1e-6 ? oz / dd : Math.sin(i * 2.4);
+              a.g.position.x -= nx * push; a.g.position.z -= nz * push;
+              o.g.position.x += nx * push; o.g.position.z += nz * push;
+            }
+          }
         }
-      }
-      for (const c of list) {   // رجّعهم داخل السياج بعد الدفع
-        c.g.position.x = Math.max(b.x0, Math.min(b.x1, c.g.position.x)); c.g.position.z = Math.max(b.z0, Math.min(b.z1, c.g.position.z));
+        for (const c of list) {   // رجّعهم داخل السياج بعد الدفع
+          c.g.position.x = Math.max(b.x0, Math.min(b.x1, c.g.position.x)); c.g.position.z = Math.max(b.z0, Math.min(b.z1, c.g.position.z));
+        }
       }
     }
   };
