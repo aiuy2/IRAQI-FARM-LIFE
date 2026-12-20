@@ -99,18 +99,114 @@ function buildTower() {
   // طاولة وبرميل بالغرفة
   bx(g, 0.9, 0.06, 0.6, wood, -1.25, F + 0.72, -1.25); for (const sx of [-1, 1]) for (const sz of [-1, 1]) bx(g, 0.06, 0.7, 0.06, wood, -1.25 + sx * 0.4, F + 0.37, -1.25 + sz * 0.25);
   // السلاح: يظهر فقط لمن اللاعب يصعد
-  const rifle = new THREE.Group(); rifle.position.set(-1.25, F + 0.78, -1.25); g.add(rifle);
-  const rm = M(0x2b2b2b, 0.5), rw = M(0x5a3a22, 0.7);
-  put(rifle, GCYL, rm, 0, 0, 0.05, 0.022, 0.55, 0.022).rotation.x = Math.PI / 2;
-  put(rifle, GBOX, rw, 0, -0.01, -0.28, 0.05, 0.08, 0.34);
-  put(rifle, GBOX, rm, 0, 0.0, 0.0, 0.05, 0.06, 0.3);
-  put(rifle, GCYL, rm, 0, 0.07, 0.0, 0.03, 0.2, 0.03).rotation.x = Math.PI / 2;
-  rifle.rotation.y = 0.5; rifle.visible = false;
+  const rifle = buildRifle(); rifle.position.set(-1.25, F + 0.75 + 0.084, -1.25); g.add(rifle);   // مستلقية على الطاولة (القاعدة الثنائية + المؤخرة)
+  rifle.rotation.y = 0.98; rifle.visible = false;   // بمحاذاة قطر الطاولة
   const crate = new THREE.Group(); crate.position.set(-1.35, F + 0.05, 1.2); g.add(crate);
   bx(crate, 0.6, 0.36, 0.4, 0x3d5a3a, 0, 0.18, 0); bx(crate, 0.62, 0.04, 0.42, 0x2c4329, 0, 0.38, 0);
   crate.visible = false;
   const lamp = new THREE.PointLight(0xffe2b0, 0.9, 7); lamp.position.set(0, F + 2.1, 0); lamp.visible = false; g.add(lamp);
   return { g, rifle, crate, lamp };
+}
+
+
+/** قناصة ترباس واقعية (بنمط Remington 700 / AWM): مؤخرة خشب + سكوب بعدسات + مصبّ فوهة + قاعدة ثنائية. الفوهة باتجاه +z، المحور y=0 */
+function buildRifle() {
+  const root = new THREE.Group(), r = new THREE.Group(); r.scale.setScalar(0.78); root.add(r);
+  r.position.z = -0.12;   // مركز الثقل قريب من نقطة الأصل
+  const mm = (c: number, rough: number, metal: number, emis = 0) => new THREE.MeshStandardMaterial({ color: c, roughness: rough, metalness: metal, emissive: emis, emissiveIntensity: emis ? 0.5 : 0 });
+  const steel = mm(0x2a2d31, 0.38, 0.75), blued = mm(0x15171a, 0.32, 0.8), wood = mm(0x5b3a22, 0.62, 0.05), woodD = mm(0x452b18, 0.7, 0.05);
+  const rubber = mm(0x0e0e0e, 0.95, 0), brass = mm(0xb08d3c, 0.35, 0.85), glass = mm(0x17324f, 0.05, 0.95, 0x0a1d33), glass2 = mm(0x3a2a55, 0.05, 0.95, 0x1a0f2e), alu = mm(0x3a3d42, 0.45, 0.7);
+  const box = (m: THREE.Material, w: number, h: number, d: number, x: number, y: number, z: number, rx = 0) => {
+    const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); o.rotation.x = rx; o.castShadow = true; r.add(o); return o;
+  };
+  // أسطوانة باتجاه z (rTop عند الأمام)
+  const cz = (m: THREE.Material, rT: number, rB: number, len: number, x: number, y: number, z: number, seg = 18) => {
+    const o = new THREE.Mesh(new THREE.CylinderGeometry(rT, rB, len, seg), m); o.rotation.x = Math.PI / 2; o.position.set(x, y, z); o.castShadow = true; r.add(o); return o;
+  };
+  const cy = (m: THREE.Material, rT: number, rB: number, h: number, x: number, y: number, z: number, seg = 14) => {
+    const o = new THREE.Mesh(new THREE.CylinderGeometry(rT, rB, h, seg), m); o.position.set(x, y, z); o.castShadow = true; r.add(o); return o;
+  };
+
+  // ---------- الماسورة ----------
+  cz(blued, 0.0105, 0.0138, 0.56, 0, 0.012, 0.50);                         // ماسورة ثقيلة مستدقّة
+  cz(steel, 0.0145, 0.0145, 0.03, 0, 0.012, 0.215);                         // حلقة الماسورة عند المستقبِل
+  cz(steel, 0.012, 0.012, 0.05, 0, 0.012, 0.795);                           // سن لولبي قبل مصبّ الفوهة
+  // مصبّ فوهة (muzzle brake) بفتحات
+  cz(blued, 0.0185, 0.0185, 0.085, 0, 0.012, 0.855, 20);
+  cz(rubber, 0.0095, 0.0095, 0.09, 0, 0.012, 0.855, 12);                    // فتحة الفوهة السوداء
+  for (let i = 0; i < 3; i++) for (const sx of [-1, 1]) box(rubber, 0.006, 0.026, 0.012, sx * 0.0185, 0.012, 0.832 + i * 0.022);   // فتحات جانبية
+  cz(steel, 0.0195, 0.0195, 0.008, 0, 0.012, 0.9);                          // حلقة الطرف
+
+  // ---------- المستقبِل (receiver) ----------
+  cz(steel, 0.0255, 0.0255, 0.27, 0, 0.026, 0.045, 20);                    // جسم أسطواني
+  box(steel, 0.046, 0.03, 0.27, 0, 0.002, 0.045);                           // الجزء السفلي المسطح
+  box(rubber, 0.004, 0.016, 0.075, 0.0245, 0.03, 0.08);                     // نافذة طرد الظرف (يمين)
+  cz(blued, 0.0165, 0.0165, 0.08, 0, 0.022, -0.115);                        // غطاء الترباس الخلفي
+  cz(steel, 0.0125, 0.0125, 0.03, 0, 0.022, -0.165);                        // مؤخرة الترباس
+  box(steel, 0.016, 0.014, 0.026, 0, 0.036, -0.157);                        // ذراع الأمان
+  // مقبض الترباس (يمين) بكرة
+  const bh = cy(steel, 0.0065, 0.0065, 0.075, 0.062, 0.03, -0.048); bh.rotation.z = Math.PI / 2 - 0.35;
+  const bk = new THREE.Mesh(new THREE.SphereGeometry(0.0155, 14, 12), blued); bk.position.set(0.098, 0.005, -0.048); bk.castShadow = true; r.add(bk);
+  // سكة بيكاتيني + شقوق
+  box(alu, 0.022, 0.007, 0.28, 0, 0.0545, 0.045);
+  for (let i = 0; i < 12; i++) box(rubber, 0.024, 0.0035, 0.007, 0, 0.0555, -0.082 + i * 0.0235);
+
+  // ---------- السكوب ----------
+  const sy = 0.092;
+  cz(blued, 0.0165, 0.0165, 0.30, 0, sy, 0.04, 22);                         // الأنبوب الرئيسي
+  cz(blued, 0.0275, 0.019, 0.075, 0, sy, 0.2, 22);                          // جرس العدسة الأمامية
+  cz(blued, 0.0285, 0.0285, 0.07, 0, sy, 0.265, 22);                        // ظلّة العدسة
+  cz(glass, 0.0255, 0.0255, 0.004, 0, sy, 0.3, 24);                         // عدسة أمامية (عاكسة)
+  cz(blued, 0.0215, 0.0185, 0.06, 0, sy, -0.14, 22);                        // العدسة العينية
+  cz(rubber, 0.0245, 0.0245, 0.018, 0, sy, -0.185, 22);                     // مطاط العين
+  cz(glass2, 0.0185, 0.0185, 0.004, 0, sy, -0.195, 20);                     // عدسة العين
+  cz(steel, 0.0205, 0.0205, 0.012, 0, sy, -0.095, 22);                      // حلقة التكبير
+  for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2; box(rubber, 0.003, 0.004, 0.01, Math.cos(a) * 0.0208, sy + Math.sin(a) * 0.0208, -0.095); }
+  // أبراج الضبط: ارتفاع (فوق) · اتجاه (يمين) · بُعد (يسار)
+  cy(steel, 0.0125, 0.0125, 0.03, 0, sy + 0.0245, 0.07);
+  cy(alu, 0.0135, 0.0135, 0.008, 0, sy + 0.0415, 0.07);
+  for (let i = 0; i < 14; i++) { const a = i / 14 * Math.PI * 2; box(rubber, 0.002, 0.008, 0.002, Math.cos(a) * 0.0135, sy + 0.0415, 0.07 + Math.sin(a) * 0.0135); }
+  const tr = cy(steel, 0.0105, 0.0105, 0.026, 0.0245, sy, 0.07); tr.rotation.z = Math.PI / 2;
+  const tl = cy(steel, 0.0105, 0.0105, 0.026, -0.0245, sy, 0.07); tl.rotation.z = Math.PI / 2;
+  const tcap = cy(alu, 0.0115, 0.0115, 0.007, 0.0395, sy, 0.07); tcap.rotation.z = Math.PI / 2;
+  // حلقات التثبيت
+  for (const z of [-0.03, 0.12]) { cz(steel, 0.0215, 0.0215, 0.026, 0, sy, z, 20); box(steel, 0.03, 0.026, 0.03, 0, 0.066, z); }
+
+  // ---------- الغطاء الخشبي (المؤخرة والقبضة والمقدمة) ----------
+  box(wood, 0.052, 0.07, 0.17, 0, -0.002, 0.355);                           // المقدمة (تحت الماسورة)
+  box(woodD, 0.056, 0.012, 0.17, 0, -0.04, 0.355);                          // حافة المقدمة السفلية
+  box(wood, 0.05, 0.078, 0.2, 0, 0.0, -0.18);                               // جسم المؤخرة الأمامي
+  box(wood, 0.046, 0.098, 0.24, 0, 0.004, -0.36, 0.05);                     // المؤخرة
+  box(wood, 0.04, 0.036, 0.2, 0, 0.065, -0.36, 0.05);                       // وسادة الخد (cheek riser)
+  box(rubber, 0.05, 0.13, 0.026, 0, -0.004, -0.495, 0.05);                  // نعل ارتداد مطاطي
+  // قبضة المسدس (pistol grip) مائلة
+  box(wood, 0.04, 0.075, 0.05, 0, -0.058, -0.085, -0.38);
+  box(woodD, 0.043, 0.012, 0.055, 0, -0.1, -0.094, -0.38);                // نهاية القبضة
+  // حماية الزناد + الزناد
+  box(steel, 0.008, 0.008, 0.095, 0, -0.055, -0.013);
+  box(steel, 0.008, 0.045, 0.008, 0, -0.035, 0.0345);
+  box(steel, 0.008, 0.04, 0.008, 0, -0.037, -0.058);
+  box(blued, 0.006, 0.026, 0.008, 0, -0.026, -0.0135, 0.25);                // الزناد
+  // مخزن صندوقي قصير
+  box(blued, 0.034, 0.05, 0.08, 0, -0.06, 0.075);
+  box(steel, 0.036, 0.008, 0.082, 0, -0.087, 0.075);
+  // دبابيس الحزام
+  cy(steel, 0.005, 0.005, 0.014, 0, -0.06, -0.38).rotation.z = Math.PI / 2;
+  cy(steel, 0.005, 0.005, 0.014, 0, -0.045, 0.43).rotation.z = Math.PI / 2;
+  // مسمار بلوك الفوهة والترباس الأمامي
+  for (const z of [0.3, 0.42]) cy(brass, 0.006, 0.006, 0.006, 0, -0.037, z);
+
+  // ---------- القاعدة الثنائية (bipod) مفتوحة ----------
+  const bz = 0.43;
+  box(blued, 0.05, 0.016, 0.028, 0, -0.042, bz);
+  for (const sx of [-1, 1]) {
+    const leg = box(alu, 0.01, 0.058, 0.012, sx * 0.036, -0.074, bz); leg.rotation.z = sx * 0.28;
+    box(rubber, 0.016, 0.012, 0.022, sx * 0.046, -0.106, bz);                 // قدم مطاط
+    cy(steel, 0.006, 0.006, 0.014, sx * 0.02, -0.046, bz).rotation.z = Math.PI / 2;
+  }
+  // ملحق خرطوشة نحاسية صغيرة جنب القاعدة (تفصيل واقعي)
+  const sh = cy(brass, 0.0055, 0.0065, 0.03, 0.07, -0.088, 0.12); sh.rotation.z = Math.PI / 2 - 0.15;
+  return root;
 }
 
 // ----- الحيوانات البرية (مجسم رباعي بالكود) -----
