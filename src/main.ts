@@ -12,7 +12,7 @@ import { initSocial } from './systems/social';
 import { initProfile } from './systems/profile';
 import { Pavers, PAVERS, PAVER_BY_ID, PAVER_REFUND, paverThumb, PAVER_LIMIT, type PaverItem, type PaverResult } from './systems/pavers';
 import { Hunting, TOWER } from './systems/hunting';
-import { createWorker, WORKER_PRICE_GEMS, type WorkerOps } from './systems/worker';
+import { createWorker, WORKER_PRICE_GEMS, REST, type WorkerOps } from './systems/worker';
 import { towerThumb } from './systems/towerLevels';
 import { Atmosphere, QUALITY_NAMES, QUALITY_ORDER, getQuality, setQuality } from './systems/weather';
 import {
@@ -196,6 +196,7 @@ const workerOps: WorkerOps = {
   pay: n => { if (state.money < n) return false; state.money -= n; updateHud(); return true; }
 };
 const worker = createWorker(scene, workerOps, saved.worker);
+worker.setGotoHandler(() => { player.position.set(REST.x + 3.2, 0, REST.z + 3.2); message('وصلت لاستراحة العامل 🛖', 3000); });
 worker.setBuyHandler(() => {
   if (worker.owned) return false;
   if (state.gems < WORKER_PRICE_GEMS) { message(`العامل سعره ${fmt(WORKER_PRICE_GEMS)} جوهرة 💎 وعندك ${fmt(state.gems)} بس. اشحن جواهر من المتجر.`, 4500); return false; }

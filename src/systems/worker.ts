@@ -131,6 +131,7 @@ export function createWorker(scene: THREE.Scene, ops: WorkerOps, saved?: Partial
   ball(cat, 0.14, M(0xd9873a, 0.9), 0, 0.04, 0, 1.3, 0.8, 1); ball(cat, 0.08, M(0xd9873a, 0.9), 0.17, 0.08, 0.02);
   const catZ = makeSprite(0.6); rest.add(catZ); catZ.position.set(0.3, 1.45, 0.9); catZ.material.map = bubbleTex('مياو.. zzz', '#fff', '#444'); catZ.visible = false;
 
+  const label = makeSprite(4.2); label.material.map = bubbleTex('🛖 استراحة العامل', '#fff3c4', '#3a2410', true); label.position.set(0, 4.3, 0); label.visible = true; rest.add(label);
   // ================= الشخصية =================
   const w = new THREE.Group(); w.visible = owned; scene.add(w);
   const skin = M(0xa87048, 0.75), shirt = M(0x7a8f4a, 0.95), pants = M(0x4a4a52), hatM = M(0xe2c46b, 1), dark = M(0x1c1512), boot = M(0x3a2a1a);
@@ -310,14 +311,16 @@ export function createWorker(scene: THREE.Scene, ops: WorkerOps, saved?: Partial
   document.body.appendChild(boxEl);
   const card = document.createElement('div'); card.id = 'workerCard'; card.className = 'hidden'; document.body.appendChild(card);
   let onBuy: (() => boolean) | null = null;
+  let goto: (() => void) | null = null;
   function openCard(gems: number) {
     card.classList.remove('hidden');
     card.innerHTML = `<div class="wc"><div style="font-size:54px">👷</div><h2>العامل الشغيل</h2>
       <p>يشتغل عنك بالمزرعة كلها: يحصد <b>النخيل والحمضيات والخضروات</b>، يسقيها من الخزان، ويطعم <b>الدجاج والماعز والبقر</b> ويستلم البيض والحليب.<br>ما يشغّل المضخة (هذي شغلتك 😉).</p>
       <p>🛖 ينام بالجربايه تحت السقيفة، ولو وصلت يمّه وهو نايم... شوف شنو يصير 😂</p>
-      ${owned ? '<p style="color:#9f9"><b>✅ عندك عامل شغّال</b></p>' : `<button class="wbtn ${gems >= WORKER_PRICE_GEMS ? '' : 'off'}" id="wBuy">اشتري العامل · ${WORKER_PRICE_GEMS.toLocaleString('en-US')} 💎</button>`}
+      ${owned ? '<p style="color:#9f9"><b>✅ عندك عامل شغّال</b></p><button class="wbtn" id="wGo" style="background:#2e7d32">📍 خذني للجربايه</button>' : `<button class="wbtn ${gems >= WORKER_PRICE_GEMS ? '' : 'off'}" id="wBuy">اشتري العامل · ${WORKER_PRICE_GEMS.toLocaleString('en-US')} 💎</button>`}
       <button class="wx" id="wClose">إغلاق</button></div>`;
     card.querySelector('#wClose')!.addEventListener('click', () => card.classList.add('hidden'));
+    card.querySelector('#wGo')?.addEventListener('click', () => { card.classList.add('hidden'); goto?.(); });
     card.querySelector('#wBuy')?.addEventListener('click', () => { if (onBuy?.()) card.classList.add('hidden'); });
   }
   card.addEventListener('pointerdown', e => { if (e.target === card) card.classList.add('hidden'); });
@@ -342,10 +345,11 @@ export function createWorker(scene: THREE.Scene, ops: WorkerOps, saved?: Partial
     blocks: blocksRest,
     /** يربط شراء العامل: fn ترجع true إذا نجح الشراء (وتخصم الجواهر) */
     setBuyHandler(fn: () => boolean) { onBuy = fn; },
+    setGotoHandler(fn: () => void) { goto = fn; },
     openCard,
     /** يُستدعى بعد الشراء الناجح */
     hire() {
-      owned = true; rest.visible = w.visible = true; pos.set(REST.x, 0, REST.z); fallAsleep();
+      owned = true; rest.visible = w.visible = true; pos.set(REST.x, 0, REST.z); fallAsleep(); goto?.();
       ops.say('👷 وصل العامل! ... وطبعاً أول شي نام من التعب 😂 اقترب من الجربايه وشوفه');
     },
     serialize(): WorkerSave { return { owned }; }
