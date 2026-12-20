@@ -1918,7 +1918,7 @@ export function createWorld(scene: THREE.Scene) {
   // ---------- الحيوانات داخل الحظائر (تتمشى بحرية داخل السياج) ----------
   type AnimalKind = 'chicken' | 'goat' | 'cow';
   const ANIMAL_PEN: Record<AnimalKind, PenKind> = { chicken: 'coop', goat: 'goatpen', cow: 'cowpen' };
-  type Critter = { g: THREE.Group; tx: number; tz: number; wait: number; speed: number; ph: number; rad: number; turn: number; hid?: boolean; sheltered?: boolean; asleep?: boolean; sleepGo?: boolean; sleepPh?: number; sleepT?: number };
+  type Critter = { g: THREE.Group; tx: number; tz: number; wait: number; speed: number; ph: number; rad: number; turn: number; hid?: boolean; sheltered?: boolean; asleep?: boolean; sleepGo?: boolean; sleepPh?: number; sleepT?: number; turning?: boolean; lx?: number; lz?: number; stuck?: number };
   const feeding: Partial<Record<PenKind, { x: number; z: number; t: number }>> = {};   // مكان رمي العلف ومدة الأكل
   const grainGeo = new THREE.SphereGeometry(0.05, 6, 4), grainMat = new THREE.MeshStandardMaterial({ color: 0xe6c04a, roughness: 1 });
   const hayGeo = new THREE.BoxGeometry(0.42, 0.12, 0.2), hayMat = new THREE.MeshStandardMaterial({ color: 0xcdb560, roughness: 1 }), hayGreenMat = new THREE.MeshStandardMaterial({ color: 0x7fae4a, roughness: 1 });
@@ -2067,7 +2067,8 @@ export function createWorld(scene: THREE.Scene) {
           c.sleepT = (c.sleepT ?? 0) + dt;
           if (c.sleepT > 25) { c.sleepGo = false; c.wait = 0.5; pick(c); continue; }
         }
-        if (d < (c.sleepGo ? 0.45 : 0.15)) {
+        if (d < (c.sleepGo ? 0.45 : 0.15 + c.rad * 0.6)) {   // الكبار يكفيهم يوصلون قريب من الهدف (حتى ما يظلون يلفون حواليه)
+          c.turning = false; c.stuck = 0;
           if (c.sleepGo && barn) {
             if (!c.sleepPh) { c.sleepPh = 1; c.tx = barn.ix; c.tz = barn.iz; continue; }
             c.sleepGo = false; c.sleepPh = 0; c.asleep = true; c.sleepT = 10 + Math.random() * 16; c.g.visible = false; continue;   // دخل ونام
@@ -2078,19 +2079,24 @@ export function createWorld(scene: THREE.Scene) {
           continue;
         }
         const spd = c.speed * (ss ? 0.8 : 1);   // بالثلج أبطأ شوية
-        // اللفّ: بسرعة محدودة، والحيوان يلف بمكانه أول، وبس لما يصير وجهه باتجاه الهدف يمشي (مو يمشي ووجهه للجهة الثانية)
+        // إذا ما كدر يتقدم (زحمة/محشور) أكثر من ثانية ونص: يغيّر هدفه بدل ما يظل يتلوّى
+        if (c.lx !== undefined && Math.hypot(p.x - c.lx!, p.z - c.lz!) < spd * dt * 0.2 && !c.turning) c.stuck = (c.stuck ?? 0) + dt; else c.stuck = 0;
+        c.lx = p.x; c.lz = p.z;
+        if ((c.stuck ?? 0) > 1.5) { c.stuck = 0; c.wait = 0.4 + Math.random() * 1.2; if (!c.sleepGo) pick(c); continue; }
+        // اللفّ: بسرعة محدودة وبثبات (hysteresis): يلف بمكانه إذا الهدف وراه، ويظل ماشي لين يوصل، وما يغيّر اتجاهه إذا قريب من الهدف
         const want = Math.atan2(dx, dz); let da = want - c.g.rotation.y; da = Math.atan2(Math.sin(da), Math.cos(da));
         const maxTurn = c.turn * dt;
-        c.g.rotation.y += Math.max(-maxTurn, Math.min(maxTurn, da));
+        if (d > 0.6) c.g.rotation.y += Math.max(-maxTurn, Math.min(maxTurn, da));
         c.g.rotation.z = 0;
-        const left = Math.abs(da) - maxTurn;                       // الزاوية المتبقية بعد لفّة هالفريم
-        const align = Math.max(0, Math.min(1, 1 - (left - 0.25) / 0.9));   // 1 = وجهه للهدف، 0 = مدار بالكامل
-        if (align < 0.05) {                                         // يلف بمكانه، بدون مشي
+        const ang = d > 0.6 ? Math.abs(da) : 0;
+        if (c.turning) { if (ang < 0.3) c.turning = false; } else if (ang > 1.0) c.turning = true;   // يبدأ يلف بمكانه إذا الزاوية > 57° ويخلص لما تصير < 17°
+        if (c.turning) {                                            // يلف بمكانه، بدون مشي
           p.y = 0; rig?.(dt, false, c.ph);
         } else {
-          const st = Math.min(d, spd * align * dt);
+          const sp = spd * (0.45 + 0.55 * Math.max(0, 1 - ang / 1.0));   // يبطّئ إذا الزاوية كبيرة
+          const st = Math.min(d, sp * dt);
           p.x += dx / d * st; p.z += dz / d * st;
-          c.ph += dt * spd * align * (rig ? 6 : 9); p.y = rig ? 0 : Math.abs(Math.sin(c.ph)) * 0.05; rig?.(dt, true, c.ph);
+          c.ph += dt * sp * (rig ? 6 : 9); p.y = rig ? 0 : Math.abs(Math.sin(c.ph)) * 0.05; rig?.(dt, true, c.ph);
         }
       }
       // تباعد: حجم التباعد يتناسب مع المساحة المتاحة وعدد الحيوانات (حتى ما يتكدسون بزاوية إذا الحظيرة زحمة)
@@ -2111,7 +2117,7 @@ export function createWorld(scene: THREE.Scene) {
               const ox = o.g.position.x - a.g.position.x, oz = o.g.position.z - a.g.position.z;
               const min = Math.min(a.rad, fit) + Math.min(o.rad, fit), d2 = ox * ox + oz * oz;
               if (d2 >= min * min) continue;
-              const dd = Math.sqrt(d2) || 0.001, push = Math.min((min - dd) * 0.5, 0.06);
+              const dd = Math.sqrt(d2) || 0.001, push = Math.min((min - dd) * 0.35, 1.2 * dt);
               const nx = d2 > 1e-6 ? ox / dd : Math.cos(i * 2.4), nz = d2 > 1e-6 ? oz / dd : Math.sin(i * 2.4);
               a.g.position.x -= nx * push; a.g.position.z -= nz * push;
               o.g.position.x += nx * push; o.g.position.z += nz * push;
