@@ -36,6 +36,7 @@ export type SaveData = {
   penRot?: Record<string, number>; // اتجاه أبواب الحظائر (أرباع دورة)
   places?: Record<string, [number, number]>; // أماكن البيت والبئر والسوق
   produce?: Record<string, number>;   // منتجات الحيوانات بالمخزن: egg · goatMilk · cowMilk
+  hunt?: { ammo: number; mag: number; kills: Record<string, number> };   // برج القنص: الطلقات والمخزن وعدد الحيوانات المصطادة
   care?: Record<string, { readyAt: number; pending: number; feed?: number; feedAt?: number }>;   // علف الحظائر: وقت جاهزية الإنتاج وعدد المنتجات
 };
 

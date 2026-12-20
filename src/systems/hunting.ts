@@ -1,0 +1,821 @@
+import * as THREE from 'three';
+
+/**
+ * برج القنص 🎯
+ * - برج عالي بالمزرعة (الجدار الغربي) بغرفة فوق بأربع شبابيك.
+ * - السلاح (قناصة) ما يطلع إلا لمن اللاعب يصعد لفوق.
+ * - من فوق: يشتري علبة 20 طلقة بالعملة، يفتح السكوب ويصيد حيوانات برية (خنزير · ذيب · واوي) برّه السور.
+ * - إصابات واقعية: راس = قتل فوري · صدر/رقبة = إصابة بالغة (يركض شوية ويطيح) · بطن/كفل = متوسطة (تحتاج طلقة ثانية) · رجل = يعرج.
+ */
+
+export type HuntSave = { ammo: number; mag: number; kills: Record<string, number> };
+type Kind = 'pig' | 'wolf' | 'jackal';
+type ZoneName = 'head' | 'neck' | 'vital' | 'body' | 'leg';
+
+// ====================================================================
+//  الإعدادات (غيّر الأرقام هنا حتى تضبط اللعبة)
+// ====================================================================
+export const TOWER = { x: -40.5, z: 10, floor: 6.85 };
+const CFG = {
+  boxRounds: 20,          // عدد الطلقات بالعلبة
+  boxPrice: 6000,         // سعر العلبة (د.ع)
+  maxAmmo: 100,           // أكثر عدد طلقات يشيلها اللاعب
+  magSize: 5,             // سعة المخزن
+  boltTime: 1.25,         // ثواني بين طلقة وطلقة (سحب الترباس)
+  reloadBase: 0.7, reloadPerRound: 0.45,
+  zoom: [3, 6, 10],       // مستويات التكبير
+  hFov: 60,               // الزاوية الأفقية بدون تكبير (درجة)
+  maxYaw: 0.75, minPitch: -0.6, maxPitch: 0.4,
+  sway: 0.0013,           // اهتزاز اليد (راديان)
+  breathTime: 3.5,        // مدة حبس النفس
+  rewardOn: true          // مكافأة مالية على كل حيوان مقتول (اجعلها false لإلغائها)
+};
+const SPEC: Record<Kind, { ar: string; emoji: string; hp: number; walk: number; run: number; reward: number; fatal: number; fatalSec: [number, number] }> = {
+  pig:    { ar: 'الخنزير البري', emoji: '🐗', hp: 120, walk: 1.0, run: 6.8, reward: 5000, fatal: 0.70, fatalSec: [6, 11] },
+  wolf:   { ar: 'الذيب',         emoji: '🐺', hp: 65,  walk: 1.3, run: 9.0, reward: 8000, fatal: 0.92, fatalSec: [3, 6] },
+  jackal: { ar: 'الواوي',        emoji: '🦊', hp: 40,  walk: 1.2, run: 8.0, reward: 3500, fatal: 0.95, fatalSec: [2.5, 5] }
+};
+const POP: Kind[] = ['wolf', 'wolf', 'pig', 'pig', 'pig', 'jackal', 'jackal'];   // العدد الكلي للحيوانات البرية
+// مناطق الحيوانات البرية (برّه السور): [x0, x1, z0, z1]
+const ZONES: [number, number, number, number][] = [[-125, -57, -70, 38], [-45, 60, -100, -58]];
+const WINDOWS = [
+  { name: 'الغرب', psi: -Math.PI / 2 }, { name: 'الشمال', psi: Math.PI },
+  { name: 'الشرق', psi: Math.PI / 2 }, { name: 'الجنوب', psi: 0 }
+];
+const UP = new THREE.Vector3(0, 1, 0);
+const clamp = THREE.MathUtils.clamp;
+const rand = (a: number, b: number) => a + Math.random() * (b - a);
+const wrapPi = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+
+// ====================================================================
+//  المجسمات
+// ====================================================================
+const mats = new Map<number, THREE.MeshStandardMaterial>();
+const M = (c: number, rough = 0.9) => { const k = c * 10 + Math.round(rough * 9); let m = mats.get(k); if (!m) { m = new THREE.MeshStandardMaterial({ color: c, roughness: rough }); mats.set(k, m); } return m; };
+const GBOX = new THREE.BoxGeometry(1, 1, 1);
+const GSPH = new THREE.SphereGeometry(1, 12, 10);
+const GCYL = new THREE.CylinderGeometry(1, 1, 1, 8);
+const GCONE = new THREE.ConeGeometry(1, 1, 6);
+const GPYR = new THREE.ConeGeometry(1, 1, 4);
+function put(parent: THREE.Object3D, geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number, sx = 1, sy = 1, sz = 1, shadow = false) {
+  const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.scale.set(sx, sy, sz);
+  if (shadow) { m.castShadow = true; m.receiveShadow = true; }
+  parent.add(m); return m;
+}
+const bx = (p: THREE.Object3D, w: number, h: number, d: number, c: number, x: number, y: number, z: number, rough = 0.95) => put(p, GBOX, M(c, rough), x, y, z, w, h, d, true);
+
+/** البرج: عمود لبن + سطح + غرفة بأربع شبابيك + سلم حديد */
+function buildTower() {
+  const g = new THREE.Group(); g.position.set(TOWER.x, 0, TOWER.z);
+  const brick = 0xb28b5c, brickD = 0x8c6a42, stone = 0x8d8a82, wood = 0x6b4a2b, roofC = 0x8b4a2f, steel = 0x4b4f55;
+  const F = TOWER.floor;
+  bx(g, 3.9, 0.35, 3.9, stone, 0, 0.17, 0);                     // أساس
+  bx(g, 3.2, F - 0.45, 3.2, brick, 0, 0.35 + (F - 0.45) / 2, 0); // الجسم
+  for (const y of [1.6, 3.2, 4.8]) bx(g, 3.32, 0.12, 3.32, brickD, 0, y, 0);   // أحزمة
+  for (const s of [-1, 1]) for (const y of [2.4, 4.0, 5.6]) { bx(g, 0.14, 0.6, 0.34, 0x2a1d12, 1.65, y, s * 0.9); bx(g, 0.34, 0.6, 0.14, 0x2a1d12, s * 0.9, y, 1.65); bx(g, 0.34, 0.6, 0.14, 0x2a1d12, s * 0.9, y, -1.65); }   // فتحات ضيّقة
+  // سطح الغرفة (مع فتحة السلم بالجهة الشرقية)
+  const DH = 2.5, dy = F - 0.12;
+  bx(g, 2 * DH, 0.25, 2 * DH, 0x6e5a40, 0, dy, 0);
+  // درابزين حول السطح
+  const post = (x: number, z: number) => bx(g, 0.07, 0.9, 0.07, wood, x, F + 0.45, z);
+  for (let i = -3; i <= 3; i++) { const v = (i / 3) * DH; post(v, -DH); post(v, DH); post(-DH, v); if (Math.abs(v) > 0.5) post(DH, v); }
+  bx(g, 2 * DH, 0.06, 0.06, wood, 0, F + 0.88, -DH); bx(g, 2 * DH, 0.06, 0.06, wood, 0, F + 0.88, DH);
+  bx(g, 0.06, 0.06, 2 * DH, wood, -DH, F + 0.88, 0);
+  bx(g, 0.06, 0.06, DH - 0.5, wood, DH, F + 0.88, -(DH + 0.5) / 2); bx(g, 0.06, 0.06, DH - 0.5, wood, DH, F + 0.88, (DH + 0.5) / 2);
+  // الغرفة: جدار بكل جهة فيه شباك (فتحة 1.2م × 1م)
+  const CH = 1.9, WH = 2.5, TH = 0.2;
+  const wall = (psi: number) => {
+    const w = new THREE.Group(); w.rotation.y = psi; g.add(w);
+    const zc = CH - TH / 2, len = 2 * CH, side = (len - 1.2) / 2;
+    bx(w, len, 0.95, TH, brick, 0, F + 0.475, zc);                          // تحت الشباك
+    bx(w, len, WH - 1.95, TH, brick, 0, F + 1.95 + (WH - 1.95) / 2, zc);    // فوق الشباك
+    for (const s of [-1, 1]) bx(w, side, 1.0, TH, brick, s * (0.6 + side / 2), F + 1.45, zc);
+    bx(w, 1.36, 0.07, 0.34, wood, 0, F + 0.97, zc + 0.04);                  // عتبة الشباك
+    for (const s of [-1, 1]) bx(w, 0.07, 1.06, 0.26, wood, s * 0.63, F + 1.45, zc);
+    bx(w, 1.34, 0.07, 0.26, wood, 0, F + 1.98, zc);
+  };
+  for (const win of WINDOWS) wall(win.psi);
+  bx(g, 3.5, 0.05, 3.5, 0x7a5c38, 0, F + 0.03, 0);                           // أرضية خشب
+  const roof = put(g, GPYR, M(roofC), 0, F + WH + 0.55, 0, 3.3, 1.1, 3.3, true); roof.rotation.y = Math.PI / 4;
+  put(g, GCYL, M(0x3a2a1c), 0, F + WH + 1.15, 0, 0.05, 0.4, 0.05);
+  // السلم الحديد (الجهة الشرقية)
+  const LX = 2.05;
+  for (const s of [-1, 1]) bx(g, 0.06, F + 0.8, 0.06, steel, LX, (F + 0.8) / 2, s * 0.3, 0.5);
+  for (let y = 0.4; y < F + 0.9; y += 0.36) put(g, GCYL, M(steel, 0.5), LX, y, 0, 0.025, 0.6, 0.025).rotation.x = Math.PI / 2;
+  for (const y of [1.2, 3.4, 5.6]) bx(g, 0.5, 0.05, 0.05, steel, LX - 0.25, y, 0.3), bx(g, 0.5, 0.05, 0.05, steel, LX - 0.25, y, -0.3);
+  // طاولة وبرميل بالغرفة
+  bx(g, 0.9, 0.06, 0.6, wood, -1.25, F + 0.72, -1.25); for (const sx of [-1, 1]) for (const sz of [-1, 1]) bx(g, 0.06, 0.7, 0.06, wood, -1.25 + sx * 0.4, F + 0.37, -1.25 + sz * 0.25);
+  // السلاح: يظهر فقط لمن اللاعب يصعد
+  const rifle = new THREE.Group(); rifle.position.set(-1.25, F + 0.78, -1.25); g.add(rifle);
+  const rm = M(0x2b2b2b, 0.5), rw = M(0x5a3a22, 0.7);
+  put(rifle, GCYL, rm, 0, 0, 0.05, 0.022, 0.55, 0.022).rotation.x = Math.PI / 2;
+  put(rifle, GBOX, rw, 0, -0.01, -0.28, 0.05, 0.08, 0.34);
+  put(rifle, GBOX, rm, 0, 0.0, 0.0, 0.05, 0.06, 0.3);
+  put(rifle, GCYL, rm, 0, 0.07, 0.0, 0.03, 0.2, 0.03).rotation.x = Math.PI / 2;
+  rifle.rotation.y = 0.5; rifle.visible = false;
+  const crate = new THREE.Group(); crate.position.set(-1.35, F + 0.05, 1.2); g.add(crate);
+  bx(crate, 0.6, 0.36, 0.4, 0x3d5a3a, 0, 0.18, 0); bx(crate, 0.62, 0.04, 0.42, 0x2c4329, 0, 0.38, 0);
+  crate.visible = false;
+  const lamp = new THREE.PointLight(0xffe2b0, 0.9, 7); lamp.position.set(0, F + 2.1, 0); lamp.visible = false; g.add(lamp);
+  return { g, rifle, crate, lamp };
+}
+
+// ----- الحيوانات البرية (مجسم رباعي بالكود) -----
+interface P {
+  coat: number; belly: number; dark: number; snoutC: number;
+  bodyY: number; body: [number, number, number];
+  chest: [number, number, number, number]; rump: [number, number, number, number];
+  legTop: number; legR: number; legX: number; legF: number; legB: number;
+  neck: [number, number, number]; neckLen: number; head: [number, number, number]; headZ: number;
+  snoutLen: number; snoutR: number; ear: [number, number, number, number, number]; tail: [number, number, number, number];
+  tusks?: boolean; mane?: boolean; bushy?: boolean;
+}
+const PARAMS: Record<Kind, P> = {
+  pig: {
+    coat: 0x4b4036, belly: 0x5a4c40, dark: 0x1f1813, snoutC: 0x6e5c52,
+    bodyY: 0.66, body: [0.36, 0.36, 0.66], chest: [0.38, 0.4, 0.36, 0.3], rump: [0.34, 0.34, 0.38, -0.32],
+    legTop: 0.44, legR: 0.06, legX: 0.2, legF: 0.4, legB: -0.42,
+    neck: [0, 0.74, 0.56], neckLen: 0.3, head: [0.2, 0.2, 0.3], headZ: 0.42,
+    snoutLen: 0.26, snoutR: 0.1, ear: [0.07, 0.16, 0.11, 0.17, 0.3], tail: [0.04, 0.2, 0.6, -0.66],
+    tusks: true, mane: true
+  },
+  wolf: {
+    coat: 0x77736b, belly: 0xaaa497, dark: 0x1a1a1a, snoutC: 0x8a8478,
+    bodyY: 0.74, body: [0.19, 0.23, 0.5], chest: [0.2, 0.26, 0.28, 0.3], rump: [0.19, 0.22, 0.28, -0.28],
+    legTop: 0.52, legR: 0.045, legX: 0.11, legF: 0.3, legB: -0.34,
+    neck: [0, 0.84, 0.5], neckLen: 0.24, head: [0.14, 0.13, 0.17], headZ: 0.3,
+    snoutLen: 0.22, snoutR: 0.065, ear: [0.05, 0.15, 0.07, 0.15, 0.25], tail: [0.07, 0.5, 0.74, -0.52],
+    bushy: true
+  },
+  jackal: {
+    coat: 0xb88d4e, belly: 0xe0c895, dark: 0x1a1a1a, snoutC: 0xc9a468,
+    bodyY: 0.52, body: [0.14, 0.17, 0.38], chest: [0.15, 0.19, 0.2, 0.22], rump: [0.14, 0.16, 0.2, -0.2],
+    legTop: 0.36, legR: 0.032, legX: 0.08, legF: 0.22, legB: -0.25,
+    neck: [0, 0.6, 0.38], neckLen: 0.18, head: [0.1, 0.095, 0.13], headZ: 0.22,
+    snoutLen: 0.17, snoutR: 0.045, ear: [0.045, 0.17, 0.05, 0.12, 0.19], tail: [0.06, 0.36, 0.52, -0.4],
+    bushy: true
+  }
+};
+type Zone = { z: ZoneName; c: THREE.Vector3; r: number };
+function zonesFor(p: P): Zone[] {
+  const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+  const hr = Math.max(...p.head) * 1.15;
+  const zs: Zone[] = [
+    { z: 'head', c: v(0, p.neck[1] - 0.02, p.neck[2] + p.headZ), r: hr },
+    { z: 'neck', c: v(0, p.neck[1], p.neck[2] + p.neckLen * 0.35), r: Math.max(p.head[1] * 1.15, 0.12) },
+    { z: 'vital', c: v(0, p.bodyY, p.chest[3]), r: p.chest[1] * 1.08 },
+    { z: 'body', c: v(0, p.bodyY, p.rump[3]), r: p.rump[0] * 1.2 + 0.03 }
+  ];
+  for (const sx of [-1, 1]) for (const zz of [p.legF, p.legB]) zs.push({ z: 'leg', c: v(sx * p.legX, p.legTop * 0.5, zz), r: p.legR * 2.4 + 0.04 });
+  return zs;
+}
+const ZONE_CACHE: Record<Kind, Zone[]> = { pig: zonesFor(PARAMS.pig), wolf: zonesFor(PARAMS.wolf), jackal: zonesFor(PARAMS.jackal) };
+
+function buildAnimal(kind: Kind) {
+  const p = PARAMS[kind];
+  const root = new THREE.Group(), bodyG = new THREE.Group(); root.add(bodyG);
+  const coat = M(p.coat, 1), belly = M(p.belly, 1), dark = M(p.dark, 0.8), snoutM = M(p.snoutC, 0.9);
+  put(bodyG, GSPH, coat, 0, p.bodyY, 0, p.body[0], p.body[1], p.body[2]);
+  put(bodyG, GSPH, coat, 0, p.bodyY + 0.03, p.chest[3], p.chest[0], p.chest[1], p.chest[2]);
+  put(bodyG, GSPH, coat, 0, p.bodyY, p.rump[3], p.rump[0], p.rump[1], p.rump[2]);
+  put(bodyG, GSPH, belly, 0, p.bodyY - p.body[1] * 0.55, 0.02, p.body[0] * 0.85, p.body[1] * 0.55, p.body[2] * 0.9);
+  if (p.mane) put(bodyG, GBOX, dark, 0, p.bodyY + p.body[1] + 0.02, 0.1, 0.05, 0.1, p.body[2] * 1.2);
+  // الأرجل (كل رجل مفصل عند الورك)
+  const legs: THREE.Group[] = [];
+  for (const sz of [p.legF, p.legB]) for (const sx of [-1, 1]) {
+    const l = new THREE.Group(); l.position.set(sx * p.legX, p.legTop, sz); bodyG.add(l);
+    put(l, GCYL, coat, 0, -p.legTop / 2, 0, p.legR, p.legTop, p.legR);
+    put(l, GBOX, dark, 0, -p.legTop + 0.025, 0.01, p.legR * 1.5, 0.05, p.legR * 2.2);
+    legs.push(l);   // 0: أمامي يسار · 1: أمامي يمين · 2: خلفي يسار · 3: خلفي يمين
+  }
+  // الراس والرقبة (مفصل عند الكتف)
+  const headG = new THREE.Group(); headG.position.set(p.neck[0], p.neck[1], p.neck[2]); bodyG.add(headG);
+  const neckM = put(headG, GSPH, coat, 0, -0.02, p.neckLen * 0.4, p.head[0] * 0.95, p.head[1] * 1.0, p.neckLen * 0.9);
+  neckM.rotation.x = 0.0;
+  put(headG, GSPH, coat, 0, -0.02, p.headZ, p.head[0], p.head[1], p.head[2]);
+  const sn = put(headG, GCYL, snoutM, 0, -0.045, p.headZ + p.head[2] * 0.8 + p.snoutLen / 2 - 0.02, p.snoutR, p.snoutLen, p.snoutR * 0.85); sn.rotation.x = Math.PI / 2;
+  put(headG, GSPH, dark, 0, -0.035, p.headZ + p.head[2] * 0.8 + p.snoutLen - 0.01, p.snoutR * 0.7, p.snoutR * 0.55, p.snoutR * 0.55);
+  for (const sx of [-1, 1]) {
+    put(headG, GSPH, M(0x0d0d0d, 0.3), sx * p.head[0] * 0.62, 0.025, p.headZ + p.head[2] * 0.55, 0.018, 0.018, 0.018);
+    const e = put(headG, GCONE, sx > 0 ? coat : coat, sx * p.ear[2], p.ear[3], p.ear[4], p.ear[0], p.ear[1], p.ear[0] * 0.6); e.rotation.z = -sx * 0.25;
+    if (p.tusks) { const t = put(headG, GCONE, M(0xe8e2cf, 0.5), sx * 0.085, -0.075, p.headZ + p.head[2] * 0.85 + 0.05, 0.016, 0.1, 0.016); t.rotation.x = 0.6; }
+  }
+  // الذيل
+  const tailG = new THREE.Group(); tailG.position.set(0, p.tail[1], p.tail[3] + 0.02); bodyG.add(tailG);
+  if (p.bushy) {
+    const tl = put(tailG, GSPH, kind === 'wolf' ? M(0x6b675f, 1) : M(0xa57a42, 1), 0, -p.tail[2] * 0.22, -p.tail[2] * 0.28, p.tail[0] * 0.9, p.tail[2] * 0.42, p.tail[0] * 0.9);
+    tl.rotation.x = -0.55; tailG.rotation.x = 0.1;
+  } else {
+    const tl = put(tailG, GCYL, coat, 0, -0.05, -0.07, p.tail[0] * 0.7, 0.2, p.tail[0] * 0.7); tl.rotation.x = -0.9;
+  }
+  return { root, bodyG, legs, headG, tailG };
+}
+
+// ====================================================================
+//  الحيوان: حالة + ذكاء بسيط
+// ====================================================================
+type AState = 'idle' | 'walk' | 'alert' | 'flee' | 'dying' | 'dead';
+interface Rect { x0: number; x1: number; z0: number; z1: number }
+const inForbidden = (x: number, z: number) => x > -50 && x < 50 && z > -50 && z < 70;   // داخل المزرعة والشارع: ممنوع على الحيوانات
+
+class Animal {
+  g: THREE.Group; kind: Kind; spec: typeof SPEC[Kind];
+  parts: ReturnType<typeof buildAnimal>;
+  state: AState = 'idle'; t = rand(1, 4); hp: number; maxHp: number;
+  yaw = Math.random() * Math.PI * 2; sp = 0; phase = Math.random() * 6; time = Math.random() * 10;
+  tx = 0; tz = 0; home: Rect; limp = 0; fleeT = 0; fatalT = 0; startleIn = -1; startleFlee = true;
+  graze = 0; lieT = 0; side = 1; deadT = 0; bleedT = 0; wounded = false; zig = 0;
+  constructor(kind: Kind, home: Rect, x: number, z: number) {
+    this.kind = kind; this.spec = SPEC[kind]; this.hp = this.maxHp = this.spec.hp; this.home = home;
+    this.parts = buildAnimal(kind); this.g = this.parts.root; this.g.position.set(x, -0.09, z); this.g.rotation.y = this.yaw;
+    this.side = Math.random() < 0.5 ? 1 : -1; this.tx = x; this.tz = z;
+  }
+  get alive() { return this.state !== 'dead'; }
+  get x() { return this.g.position.x; } get z() { return this.g.position.z; }
+  pickTarget() {
+    for (let i = 0; i < 8; i++) {
+      const a = Math.random() * Math.PI * 2, d = rand(6, 22);
+      const x = clamp(this.x + Math.cos(a) * d, this.home.x0, this.home.x1), z = clamp(this.z + Math.sin(a) * d, this.home.z0, this.home.z1);
+      if (!inForbidden(x, z)) { this.tx = x; this.tz = z; return; }
+    }
+    this.tx = (this.home.x0 + this.home.x1) / 2; this.tz = (this.home.z0 + this.home.z1) / 2;
+  }
+  /** يستمع للطلقة */
+  startle(delay: number, flee: boolean) { if (this.alive && this.state !== 'dying' && this.startleIn < 0) { this.startleIn = delay; this.startleFlee = flee; } }
+  runFrom(px: number, pz: number, secs: number) {
+    this.state = 'flee'; this.fleeT = secs; this.zig = Math.random() * 6;
+    this.tx = this.x + (this.x - px); this.tz = this.z + (this.z - pz);
+  }
+  die() { this.state = 'dead'; this.deadT = 0; this.sp = 0; }
+  update(dt: number, px: number, pz: number) {
+    this.time += dt;
+    if (this.state === 'dead') { this.deadT += dt; this.lieT = Math.min(1, this.lieT + dt * 2.2); this.pose(dt); return; }
+    if (this.startleIn >= 0) {
+      this.startleIn -= dt;
+      if (this.startleIn < 0 && (this.state === 'idle' || this.state === 'walk')) { this.state = 'alert'; this.t = rand(0.7, 1.8); }
+      else if (this.startleIn < 0) this.startleIn = -1;
+    }
+    let want = 0, turn = 3;
+    switch (this.state) {
+      case 'idle':
+        this.graze += ((this.t > 1 ? 1 : 0) - this.graze) * Math.min(1, dt * 2);
+        this.t -= dt; if (this.t <= 0) { if (Math.random() < 0.65) { this.pickTarget(); this.state = 'walk'; } else this.t = rand(2, 6); }
+        break;
+      case 'walk': {
+        this.graze *= 0.9;
+        const dx = this.tx - this.x, dz = this.tz - this.z, d = Math.hypot(dx, dz);
+        if (d < 1.2) { this.state = 'idle'; this.t = rand(2, 7); break; }
+        this.steer(Math.atan2(dx, dz), dt, 2.2); want = this.spec.walk * (1 - 0.5 * this.limp);
+        break;
+      }
+      case 'alert':
+        this.graze *= 0.8; this.steer(Math.atan2(px - this.x, pz - this.z), dt, 3);
+        this.t -= dt; if (this.t <= 0) { if (this.startleFlee) this.runFrom(px, pz, rand(4, 7)); else { this.state = 'idle'; this.t = rand(2, 4); this.startleIn = -1; } }
+        break;
+      case 'flee': case 'dying': {
+        this.graze = 0; turn = 6;
+        const away = Math.atan2(this.x - px, this.z - pz) + Math.sin(this.time * 1.7 + this.zig) * 0.45;
+        this.steer(away, dt, turn); want = this.spec.run * (1 - 0.45 * this.limp) * (this.state === 'dying' ? 0.75 : 1);
+        if (this.state === 'flee') { this.fleeT -= dt; if (this.fleeT <= 0) { this.startleIn = -1; if (this.wounded) { this.state = 'walk'; this.pickTarget(); } else { this.state = 'idle'; this.t = rand(2, 5); } } }
+        else {
+          this.fatalT -= dt; this.bleedT -= dt;
+          if (this.fatalT <= 0) { this.die(); this.onDie?.(this); return; }
+        }
+        break;
+      }
+    }
+    this.sp += (want - this.sp) * Math.min(1, dt * 4);
+    // الحركة (ممنوع يدخل المزرعة)
+    if (this.sp > 0.02) {
+      const nx = this.x + Math.sin(this.yaw) * this.sp * dt, nz = this.z + Math.cos(this.yaw) * this.sp * dt;
+      if (!inForbidden(nx, nz)) this.g.position.set(nx, -0.09, Math.min(nz, 40));
+      else if (!inForbidden(nx, this.z)) this.g.position.x = nx;
+      else if (!inForbidden(this.x, nz)) this.g.position.z = Math.min(nz, 40);
+      else { this.yaw += Math.PI * 0.6; }
+    }
+    if (this.state === 'dying' && this.bleedT <= 0) { this.bleedT = 0.45; this.onDrip?.(this.x, this.z); }
+    this.phase += this.sp * dt * (this.kind === 'pig' ? 3.2 : 2.6);
+    this.pose(dt);
+  }
+  onDie?: (a: Animal) => void; onDrip?: (x: number, z: number) => void;
+  steer(target: number, dt: number, rate: number) {
+    const diff = wrapPi(target - this.yaw); this.yaw += clamp(diff, -rate * dt, rate * dt); this.g.rotation.y = this.yaw;
+  }
+  pose(dt: number) {
+    const { legs, headG, tailG, bodyG } = this.parts;
+    if (this.state === 'dead') {
+      const k = this.lieT;
+      this.g.rotation.z = this.side * 1.45 * k; this.g.position.y = -0.09 + 0.18 * k;
+      legs.forEach((l, i) => { l.rotation.x = 0.35 * k * (i % 2 ? 1 : -1); });
+      headG.rotation.x = 0.15 * k; return;
+    }
+    const amp = clamp(this.sp / 6, 0, 1) * 0.85 + (this.sp > 0.05 ? 0.12 : 0), s = Math.sin(this.phase);
+    legs[0].rotation.x = s * amp; legs[3].rotation.x = s * amp; legs[1].rotation.x = -s * amp; legs[2].rotation.x = -s * amp;
+    if (this.limp > 0) legs[2].rotation.x *= 0.3;
+    bodyG.position.y = Math.abs(Math.cos(this.phase)) * 0.03 * amp - this.limp * 0.02 * Math.sin(this.phase * 2);
+    bodyG.rotation.z = this.limp * 0.05 * Math.sin(this.phase);
+    const running = this.sp > 4;
+    headG.rotation.x = this.graze * 0.85 + (running ? -0.05 : 0) + Math.sin(this.time * 6) * 0.01;
+    headG.rotation.y = (this.state === 'idle' ? Math.sin(this.time * 0.6) * 0.5 * (1 - this.graze) : Math.sin(this.phase) * 0.06);
+    tailG.rotation.y = Math.sin(this.time * (running ? 9 : 2.5)) * 0.35;
+    this.g.rotation.z = 0; this.g.position.y = -0.09;
+  }
+}
+
+// ====================================================================
+//  الجسيمات (دم · تراب) وقطرات الدم على الأرض
+// ====================================================================
+class Fx {
+  parts: { m: THREE.Mesh; v: THREE.Vector3; life: number; g: number }[] = [];
+  drips: { m: THREE.Mesh; life: number }[] = [];
+  blood = new THREE.MeshBasicMaterial({ color: 0x8a0f12 }); dust = new THREE.MeshBasicMaterial({ color: 0xcdb58a, transparent: true, opacity: 0.8 });
+  dripM = new THREE.MeshBasicMaterial({ color: 0x5a0a0c, transparent: true, opacity: 0.9, depthWrite: false });
+  constructor(scene: THREE.Scene) {
+    const sg = new THREE.SphereGeometry(0.05, 6, 5), cg = new THREE.CircleGeometry(0.16, 8);
+    for (let i = 0; i < 48; i++) { const m = new THREE.Mesh(sg, this.blood); m.visible = false; scene.add(m); this.parts.push({ m, v: new THREE.Vector3(), life: 0, g: 9 }); }
+    for (let i = 0; i < 40; i++) { const m = new THREE.Mesh(cg, this.dripM); m.rotation.x = -Math.PI / 2; m.visible = false; scene.add(m); this.drips.push({ m, life: 0 }); }
+  }
+  burst(pos: THREE.Vector3, n: number, kind: 'blood' | 'dust') {
+    for (const p of this.parts) {
+      if (n <= 0) break; if (p.life > 0) continue; n--;
+      p.m.material = kind === 'blood' ? this.blood : this.dust; p.m.visible = true; p.m.position.copy(pos);
+      const sp = kind === 'blood' ? rand(1, 3.2) : rand(0.8, 2.4), a = Math.random() * Math.PI * 2;
+      p.v.set(Math.cos(a) * sp, rand(0.6, kind === 'blood' ? 2.6 : 2.0), Math.sin(a) * sp); p.life = rand(0.45, 0.9); p.g = kind === 'blood' ? 9 : 4;
+      p.m.scale.setScalar(kind === 'blood' ? rand(0.7, 1.3) : rand(1.2, 2.2));
+    }
+  }
+  drip(x: number, z: number) {
+    const d = this.drips.reduce((a, b) => (a.life < b.life ? a : b));
+    d.life = 25; d.m.visible = true; d.m.position.set(x + rand(-0.15, 0.15), -0.06, z + rand(-0.15, 0.15)); d.m.scale.setScalar(rand(0.5, 1.2));
+  }
+  update(dt: number) {
+    for (const p of this.parts) {
+      if (p.life <= 0) continue; p.life -= dt; p.v.y -= p.g * dt; p.m.position.addScaledVector(p.v, dt);
+      if (p.life <= 0 || p.m.position.y < -0.1) { p.life = 0; p.m.visible = false; }
+    }
+    for (const d of this.drips) { if (d.life <= 0) continue; d.life -= dt; if (d.life <= 0) d.m.visible = false; }
+  }
+}
+
+// ====================================================================
+//  الواجهة (تنبني بالكود حتى ما نلمس index.html)
+// ====================================================================
+const SCOPE_SVG = `<svg viewBox="0 0 100 100" class="h-ret" preserveAspectRatio="xMidYMid meet">
+<g stroke="#000" fill="none" stroke-linecap="butt">
+<line x1="3" y1="50" x2="46" y2="50" stroke-width=".45"/><line x1="54" y1="50" x2="97" y2="50" stroke-width=".45"/>
+<line x1="50" y1="3" x2="50" y2="46" stroke-width=".45"/><line x1="50" y1="54" x2="50" y2="97" stroke-width=".45"/>
+<line x1="0" y1="50" x2="30" y2="50" stroke-width="1.6"/><line x1="70" y1="50" x2="100" y2="50" stroke-width="1.6"/>
+<line x1="50" y1="0" x2="50" y2="30" stroke-width="1.6"/><line x1="50" y1="70" x2="50" y2="100" stroke-width="1.6"/>
+<g stroke-width=".35"><line x1="40" y1="48.8" x2="40" y2="51.2"/><line x1="30" y1="48.5" x2="30" y2="51.5"/><line x1="60" y1="48.8" x2="60" y2="51.2"/><line x1="70" y1="48.5" x2="70" y2="51.5"/>
+<line x1="48.8" y1="60" x2="51.2" y2="60"/><line x1="48.5" y1="70" x2="51.5" y2="70"/><line x1="48.8" y1="40" x2="51.2" y2="40"/></g>
+</g><circle cx="50" cy="50" r=".55" fill="#d11"/></svg>`;
+
+interface Deps {
+  scene: THREE.Scene; camera: THREE.PerspectiveCamera;
+  world: { setExtraBlock(fn: ((x: number, z: number, r: number, y?: number) => boolean) | null): void };
+  player: { group: THREE.Group; position: THREE.Vector3; turn(d: THREE.Vector3, dt: number): void; animate(dt: number, speed: number): void };
+  visiting: boolean;
+  getMoney(): number; setMoney(v: number): void;
+  message(t: string, ms?: number): void; fmt(n: number): string;
+  canUse(): boolean; onChange(): void;
+  setLook(angle: number, pitch: number): void; stopAuto(): void;
+  saved?: Partial<HuntSave>;
+}
+type St = 'ground' | 'approach' | 'climb' | 'top' | 'scope' | 'descend';
+
+export class Hunting {
+  private d: Deps;
+  private tower: ReturnType<typeof buildTower>;
+  private animals: Animal[] = [];
+  private respawn: { kind: Kind; t: number }[] = [];
+  private fx: Fx;
+  private st: St = 'ground';
+  private t = 0;
+  private from = new THREE.Vector2();
+  private px = 1.0; private pz = 0;
+  ammo = 0; mag = 0; kills: Record<string, number> = { pig: 0, wolf: 0, jackal: 0 };
+  // السكوب
+  private win = 0; private ay = 0; private ap = 0; private zoomI = 1; private swayT = 0;
+  private recoilP = 0; private recoilY = 0; private bolt = 0; private reload = 0; private reloadN = 0;
+  private breath = 0; private breathCool = 0; private msgT = 0;
+  private ac: AudioContext | null = null;
+  private el: Record<string, HTMLElement> = {};
+  private ray = new THREE.Vector3(); private ro = new THREE.Vector3();
+
+  constructor(d: Deps) {
+    this.d = d;
+    this.tower = buildTower(); d.scene.add(this.tower.g);
+    this.fx = new Fx(d.scene);
+    const s = d.saved;
+    if (s) {
+      this.ammo = clamp(Math.floor(Number(s.ammo)) || 0, 0, CFG.maxAmmo);
+      this.mag = clamp(Math.floor(Number(s.mag)) || 0, 0, CFG.magSize);
+      for (const k of Object.keys(this.kills)) { const v = Number(s.kills?.[k]); if (Number.isFinite(v) && v > 0) this.kills[k] = Math.floor(v); }
+    }
+    const half = 1.9;
+    d.world.setExtraBlock((x, z, r, y) => {
+      if (y !== undefined && y > 10.6) return false;
+      return Math.abs(x - TOWER.x) < half + r && Math.abs(z - TOWER.z) < half + r;
+    });
+    if (!d.visiting) this.spawnAll();
+    this.buildUi();
+  }
+
+  get busy() { return this.st !== 'ground'; }
+  serialize(): HuntSave { return { ammo: this.ammo, mag: this.mag, kills: { ...this.kills } }; }
+
+  // ---------------- الحيوانات ----------------
+  private spawnAnimal(kind: Kind) {
+    const zr = ZONES[Math.random() < 0.65 ? 0 : 1];
+    const home: Rect = { x0: zr[0], x1: zr[1], z0: zr[2], z1: zr[3] };
+    let x = 0, z = 0;
+    for (let i = 0; i < 20; i++) {
+      x = rand(home.x0, home.x1); z = rand(home.z0, home.z1);
+      const dist = Math.hypot(x - TOWER.x, z - TOWER.z);
+      if (dist > 30 && dist < 100 && !inForbidden(x, z)) break;
+    }
+    const a = new Animal(kind, home, x, z);
+    a.onDie = an => this.onKilled(an);
+    a.onDrip = (px, pz) => this.fx.drip(px, pz);
+    a.pickTarget(); this.d.scene.add(a.g); this.animals.push(a);
+  }
+  private spawnAll() { for (const k of POP) this.spawnAnimal(k); }
+  private onKilled(a: Animal) {
+    this.kills[a.kind] = (this.kills[a.kind] || 0) + 1;
+    const r = CFG.rewardOn ? a.spec.reward : 0;
+    if (r > 0) this.d.setMoney(this.d.getMoney() + r);
+    const txt = `${a.spec.emoji} نفق ${a.spec.ar}${r ? ` · +${this.d.fmt(r)} د.ع` : ''}`;
+    this.d.message(txt, 3500); this.flash(txt, 'kill');
+    this.d.onChange();
+  }
+
+  // ---------------- الواجهة ----------------
+  private buildUi() {
+    const root = document.createElement('div'); root.id = 'huntUi';
+    root.innerHTML = `
+<button id="towerBtn" class="hunt-go hidden">🪜 اصعد البرج</button>
+<div id="huntTop" class="hidden" dir="rtl">
+  <div class="h-pill" id="hTopInfo"></div>
+  <div class="h-row">
+    <button id="hScopeBtn">🔭 السكوب</button>
+    <button id="hBuyBtn"></button>
+    <button id="hDownBtn">⬇️ انزل</button>
+  </div>
+</div>
+<div id="huntScope" class="hidden" dir="rtl">
+  <div id="aimPad"></div>
+  <div id="scopeMask"></div>${SCOPE_SVG}
+  <button id="hExit" class="h-b h-exit">✖</button>
+  <div id="hInfo" class="h-pill"></div>
+  <div id="hRange" class="h-pill"></div>
+  <div id="hMsg" class="hidden"></div>
+  <button id="hFire" class="h-b h-fire">🔥<small>أطلق</small></button>
+  <button id="hBreath" class="h-b h-breath">🫁<small>حبس نفس</small></button>
+  <button id="hReload" class="h-b h-reload">🔄<small>تعمير</small></button>
+  <button id="hZoom" class="h-b h-zoom"></button>
+  <div class="h-win"><button id="hPrev" class="h-b">◀</button><span id="hWinName"></span><button id="hNext" class="h-b">▶</button></div>
+</div>`;
+    document.body.appendChild(root);
+    for (const id of ['towerBtn', 'huntTop', 'hTopInfo', 'hScopeBtn', 'hBuyBtn', 'hDownBtn', 'huntScope', 'aimPad', 'hExit', 'hInfo', 'hRange', 'hMsg', 'hFire', 'hBreath', 'hReload', 'hZoom', 'hPrev', 'hNext', 'hWinName']) this.el[id] = root.querySelector('#' + id) as HTMLElement;
+    const on = (id: string, fn: () => void) => this.el[id].addEventListener('click', e => { e.stopPropagation(); fn(); });
+    on('towerBtn', () => this.startClimb());
+    on('hDownBtn', () => this.startDescend());
+    on('hScopeBtn', () => this.enterScope());
+    on('hBuyBtn', () => this.buyAmmo());
+    on('hExit', () => this.exitScope());
+    on('hFire', () => this.fire());
+    on('hReload', () => this.startReload());
+    on('hBreath', () => this.holdBreath());
+    on('hZoom', () => { this.zoomI = (this.zoomI + 1) % CFG.zoom.length; this.applyFov(); });
+    on('hPrev', () => this.switchWindow(-1));
+    on('hNext', () => this.switchWindow(1));
+    // السحب للتصويب
+    const pad = this.el.aimPad; let pid = -1, lx = 0, ly = 0;
+    pad.addEventListener('pointerdown', e => { if (pid !== -1) return; pid = e.pointerId; lx = e.clientX; ly = e.clientY; pad.setPointerCapture(e.pointerId); });
+    pad.addEventListener('pointermove', e => {
+      if (e.pointerId !== pid) return;
+      const k = 0.0052 * Math.tan(this.vfov() / 2) / Math.tan(THREE.MathUtils.degToRad(32.5));
+      this.ay = clamp(this.ay - (e.clientX - lx) * k, -CFG.maxYaw, CFG.maxYaw);
+      this.ap = clamp(this.ap - (e.clientY - ly) * k, CFG.minPitch, CFG.maxPitch);
+      lx = e.clientX; ly = e.clientY;
+    });
+    for (const ev of ['pointerup', 'pointercancel'] as const) pad.addEventListener(ev, e => { if (e.pointerId === pid) pid = -1; });
+    this.refreshTop();
+  }
+  private refreshTop() {
+    const money = this.d.getMoney();
+    this.el.hBuyBtn.innerHTML = `🛒 علبة ${CFG.boxRounds} طلقة — ${this.d.fmt(CFG.boxPrice)}<i class="coin"></i>`;
+    this.el.hBuyBtn.classList.toggle('dim', money < CFG.boxPrice || this.ammo + this.mag >= CFG.maxAmmo);
+    const k = this.kills;
+    this.el.hTopInfo.innerHTML = `🔫 المخزن ${this.mag}/${CFG.magSize} · احتياط ${this.ammo} &nbsp;|&nbsp; 🐺${k.wolf} 🐗${k.pig} 🦊${k.jackal}`;
+  }
+  private refreshScope() {
+    const dots = Array.from({ length: CFG.magSize }, (_, i) => (i < this.mag ? '●' : '○')).join(' ');
+    this.el.hInfo.innerHTML = `<b dir="ltr">${dots}</b> &nbsp; احتياط ${this.ammo}${this.bolt > 0 ? ' · 🔩' : ''}${this.reload > 0 ? ' · 🔄 يعمّر…' : ''}`;
+    this.el.hZoom.innerHTML = `🔍<small>×${CFG.zoom[this.zoomI]}</small>`;
+    this.el.hWinName.textContent = `شباك ${WINDOWS[this.win].name}`;
+    this.el.hBreath.classList.toggle('dim', this.breath <= 0 && this.breathCool > 0);
+    this.el.hBreath.classList.toggle('on', this.breath > 0);
+  }
+  private flash(text: string, kind: string) {
+    const m = this.el.hMsg; if (!m) return;
+    m.textContent = text; m.className = 'h-' + kind; this.msgT = 2.6;
+  }
+  private setBody(cls: string | null) {
+    for (const c of ['hunt-climb', 'hunt-top', 'hunt-scope']) document.body.classList.toggle(c, c === cls);
+  }
+
+  // ---------------- التنقل: صعود / نزول ----------------
+  private baseX() { return TOWER.x + 2.95; }
+  private startClimb() {
+    if (this.st !== 'ground' || !this.d.canUse()) return;
+    this.d.stopAuto();
+    const p = this.d.player; this.from.set(p.group.position.x, p.group.position.z);
+    p.position.set(this.baseX(), 0, TOWER.z);   // موقع الحفظ يبقى بقاعدة السلم
+    this.st = 'approach'; this.t = 0; this.setBody('hunt-climb');
+    this.el.towerBtn.classList.add('hidden');
+    this.d.message('تطلع السلم… 🪜', 2000);
+  }
+  private startDescend() {
+    if (this.st !== 'top') return;
+    this.st = 'descend'; this.t = 0; this.setBody('hunt-climb');
+    this.el.huntTop.classList.add('hidden');
+    const p = this.d.player; p.group.visible = true; this.tower.rifle.visible = false; this.tower.crate.visible = false; this.tower.lamp.visible = false;
+    this.d.camera.fov = 65; this.d.camera.updateProjectionMatrix();
+  }
+  private pathAt(u: number) { return TOWER.floor * (u * u * (3 - 2 * u)); }
+  private towerCam(dt: number, y: number) {
+    const c = this.d.camera; c.position.set(TOWER.x + 8, y + 2.2, TOWER.z + 3.2); c.lookAt(TOWER.x + 2.4, y + 0.9, TOWER.z); void dt;
+  }
+  private endClimbUp() {
+    const p = this.d.player; p.group.visible = false; this.st = 'top'; this.setBody('hunt-top');
+    this.px = 1.0; this.pz = 0; this.tower.rifle.visible = true; this.tower.crate.visible = true; this.tower.lamp.visible = true;
+    this.d.setLook(Math.PI / 2, 0.55);   // يطل ع الشباك الغربي
+    this.d.camera.fov = 75; this.d.camera.updateProjectionMatrix();
+    this.el.huntTop.classList.remove('hidden'); this.refreshTop();
+    this.d.message('وصلت فوق 🎯 — السلاح جاهز. اشتر طلقات وافتح السكوب.', 4200);
+  }
+
+  // ---------------- السكوب ----------------
+  private vfov() { const a = this.d.camera.aspect || 1, h = THREE.MathUtils.degToRad(CFG.hFov); return 2 * Math.atan(Math.tan(h / 2) / CFG.zoom[this.zoomI] / a); }
+  private applyFov() { const c = this.d.camera; c.fov = THREE.MathUtils.radToDeg(this.vfov()); c.updateProjectionMatrix(); this.refreshScope(); }
+  private enterScope() {
+    if (this.st !== 'top') return;
+    // أقرب شباك لاتجاه النظر الحالي
+    const lookPsi = wrapPi(this.lookAngle + Math.PI);
+    let best = 0, bd = 9; WINDOWS.forEach((w, i) => { const dd = Math.abs(wrapPi(w.psi - lookPsi)); if (dd < bd) { bd = dd; best = i; } });
+    this.win = best; this.ay = 0; this.ap = -0.02; this.recoilP = this.recoilY = 0;
+    this.st = 'scope'; this.setBody('hunt-scope');
+    this.el.huntTop.classList.add('hidden'); this.el.huntScope.classList.remove('hidden');
+    this.tower.rifle.visible = false;
+    if (this.mag === 0 && this.ammo > 0) this.startReload();
+    this.applyFov();
+  }
+  private exitScope() {
+    if (this.st !== 'scope') return;
+    this.st = 'top'; this.setBody('hunt-top');
+    this.el.huntScope.classList.add('hidden'); this.el.huntTop.classList.remove('hidden');
+    this.tower.rifle.visible = true;
+    const c = this.d.camera; c.fov = 75; c.updateProjectionMatrix();
+    this.d.setLook(wrapPi(WINDOWS[this.win].psi + Math.PI), 0.55);
+    this.reload = 0; this.refreshTop();
+  }
+  private switchWindow(dir: number) {
+    this.win = (this.win + dir + WINDOWS.length) % WINDOWS.length; this.ay = 0; this.ap = -0.02; this.refreshScope();
+  }
+  private holdBreath() {
+    if (this.breath > 0 || this.breathCool > 0) return;
+    this.breath = CFG.breathTime; this.refreshScope();
+  }
+  private startReload() {
+    if (this.reload > 0 || this.mag >= CFG.magSize || this.ammo <= 0) { if (this.ammo <= 0 && this.mag < CFG.magSize) this.flash('ما عندك طلقات احتياط — اشتر علبة 🛒', 'miss'); return; }
+    this.reloadN = Math.min(CFG.magSize - this.mag, this.ammo);
+    this.reload = CFG.reloadBase + CFG.reloadPerRound * this.reloadN;
+    this.click(900, 0.06); this.refreshScope();
+  }
+  private buyAmmo() {
+    if (this.st !== 'top') return;
+    if (this.ammo + this.mag >= CFG.maxAmmo) return this.d.message('حاملة أكثر عدد طلقات ممكن.', 2500);
+    const money = this.d.getMoney();
+    if (money < CFG.boxPrice) return this.d.message(`فلوسك ما تكفي — العلبة بـ ${this.d.fmt(CFG.boxPrice)} د.ع`, 3000);
+    this.d.setMoney(money - CFG.boxPrice);
+    this.ammo = Math.min(CFG.maxAmmo - this.mag, this.ammo + CFG.boxRounds);
+    if (this.mag === 0) { const n = Math.min(CFG.magSize, this.ammo); this.mag = n; this.ammo -= n; }   // التعمير الأولي بالهدوء
+    this.click(700, 0.05);
+    this.d.message(`اشتريت علبة ${CFG.boxRounds} طلقة 🔫`, 2500); this.d.onChange(); this.refreshTop();
+  }
+
+  // ---------------- الإطلاق ----------------
+  private fire() {
+    if (this.st !== 'scope') return;
+    if (this.reload > 0 || this.bolt > 0) return;
+    if (this.mag <= 0) { this.click(1500, 0.05); this.flash(this.ammo > 0 ? 'المخزن فاضي — اضغط تعمير 🔄' : 'خلصت الطلقات — اشتر علبة 🛒', 'miss'); return; }
+    this.mag--; this.bolt = CFG.boltTime;
+    this.boom(); navigator.vibrate?.(35);
+    // اتجاه الطلقة = منتصف السكوب (مع انتشار صغير جداً)
+    const cam = this.d.camera; cam.getWorldDirection(this.ray);
+    this.ray.x += rand(-0.0004, 0.0004); this.ray.y += rand(-0.0004, 0.0004); this.ray.normalize();
+    this.ro.copy(cam.position);
+    const hit = this.cast(this.ro, this.ray);
+    const tGround = this.ray.y < -1e-4 ? -this.ro.y / this.ray.y : Infinity;
+    if (hit && hit.t < tGround) this.applyHit(hit.a, hit.zone, hit.point);
+    else {
+      this.flash('💨 طلقة ضايعة', 'miss');
+      if (Number.isFinite(tGround) && tGround < 400) { const p = this.ro.clone().addScaledVector(this.ray, tGround); p.y = 0; this.fx.burst(p, 10, 'dust'); }
+    }
+    this.scare();
+    // ارتداد السلاح
+    this.recoilP = 0.013; this.recoilY = rand(-0.004, 0.004);
+    this.d.onChange(); this.refreshScope();
+  }
+  private cast(o: THREE.Vector3, dir: THREE.Vector3) {
+    let best: { t: number; a: Animal; zone: ZoneName; point: THREE.Vector3 } | null = null;
+    const inv = new THREE.Matrix4(), lo = new THREE.Vector3(), ld = new THREE.Vector3();
+    for (const a of this.animals) {
+      if (a.state === 'dead') continue;
+      // فحص سريع بالكرة الكبيرة
+      const dx = a.x - o.x, dy = 0.6 - o.y, dz = a.z - o.z, b = dx * dir.x + dy * dir.y + dz * dir.z;
+      if (b < 0 || dx * dx + dy * dy + dz * dz - b * b > 2.6) continue;
+      a.g.updateMatrixWorld(true); inv.copy(a.g.matrixWorld).invert();
+      lo.copy(o).applyMatrix4(inv); ld.copy(dir).transformDirection(inv);
+      for (const zn of ZONE_CACHE[a.kind]) {
+        const t = raySphere(lo, ld, zn.c, zn.r);
+        if (t > 0 && (!best || t < best.t)) best = { t, a, zone: zn.z, point: o.clone().addScaledVector(dir, t) };
+      }
+    }
+    return best;
+  }
+  private applyHit(a: Animal, zone: ZoneName, point: THREE.Vector3) {
+    const m = a.maxHp;
+    this.fx.burst(point, 14, 'blood');
+    let dmg = 0, kill = false, fatal = false, res: [string, string] = ['', 'miss'];
+    const reveal = (txt: string, k: string) => { res = [txt, k]; };
+    if (zone === 'head') { kill = true; reveal(`💀 هيدشوت — قتلته ${a.spec.emoji}`, 'kill'); }
+    else if (zone === 'neck' || zone === 'vital') {
+      dmg = (zone === 'neck' ? 0.7 : 0.8) * m * rand(0.95, 1.05);
+      if (a.hp - dmg <= 0) { kill = true; reveal(`✅ إصابة قاتلة — طاح ${a.spec.emoji}`, 'kill'); }
+      else if (Math.random() < a.spec.fatal) { fatal = true; reveal(`🩸 إصابة بالغة (${zone === 'neck' ? 'رقبة' : 'صدر'}) — راح يطيح بعد ثواني`, 'fatal'); }
+      else { reveal('⚠️ إصابة متوسطة — الطلقة ما اخترقت زين، لازم طلقة ثانية', 'medium'); a.limp = Math.max(a.limp, 0.25); }
+    } else if (zone === 'body') {
+      dmg = rand(0.5, 0.68) * m;
+      if (a.hp - dmg <= 0) { kill = true; reveal(`✅ الطلقة الثانية خلصته ${a.spec.emoji}`, 'kill'); } else reveal('⚠️ إصابة متوسطة (بطن/كفل) — لازم طلقة ثانية', 'medium');
+    } else {
+      dmg = 0.22 * m;
+      if (a.hp - dmg <= 0) { kill = true; reveal(`✅ نزّلته ${a.spec.emoji}`, 'kill'); } else reveal('🦵 إصابة بالرجل — صار يعرج، يحتاج طلقة ثانية', 'light');
+    }
+    a.hp = Math.max(0, a.hp - dmg);
+    if (kill) { a.hp = 0; a.die(); this.onKilled(a); this.flash(res[0], 'kill'); this.d.message(res[0], 3000); return; }
+    a.wounded = true;
+    if (zone === 'leg') a.limp = Math.min(1, a.limp + 0.6);
+    if (zone === 'body') a.limp = Math.min(1, a.limp + 0.3);
+    if (fatal) { a.state = 'dying'; a.fatalT = rand(a.spec.fatalSec[0], a.spec.fatalSec[1]); a.zig = Math.random() * 6; a.limp = Math.max(a.limp, 0.2); }
+    else a.runFrom(this.ro.x, this.ro.z, rand(5, 8));
+    this.flash(res[0], res[1]); this.d.message(res[0], 3000);
+  }
+  /** صوت الطلقة يخلي الحيوانات القريبة تنتبه وتهرب */
+  private scare() {
+    for (const a of this.animals) {
+      if (!a.alive || a.state === 'dying' || a.state === 'flee') continue;
+      const dist = Math.hypot(a.x - TOWER.x, a.z - TOWER.z);
+      if (dist < 120) a.startle(rand(0.15, 0.9) + dist / 340, a.kind === 'pig' ? Math.random() < 0.55 : true);
+    }
+  }
+
+  // ---------------- أصوات (WebAudio مولّد بالكود) ----------------
+  private audio() {
+    if (!this.ac) { try { const C = (window as any).AudioContext || (window as any).webkitAudioContext; this.ac = new C(); } catch { this.ac = null; } }
+    if (this.ac && this.ac.state === 'suspended') void this.ac.resume();
+    return this.ac;
+  }
+  private boom() {
+    const ac = this.audio(); if (!ac) return;
+    const t = ac.currentTime, len = 1.1, n = Math.floor(ac.sampleRate * len);
+    const buf = ac.createBuffer(1, n, ac.sampleRate), ch = buf.getChannelData(0);
+    for (let i = 0; i < n; i++) ch[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 3);
+    const src = ac.createBufferSource(); src.buffer = buf;
+    const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.setValueAtTime(6000, t); lp.frequency.exponentialRampToValueAtTime(260, t + 0.6);
+    const g = ac.createGain(); g.gain.setValueAtTime(0.9, t); g.gain.exponentialRampToValueAtTime(0.001, t + len);
+    src.connect(lp); lp.connect(g); g.connect(ac.destination); src.start(t);
+    const o = ac.createOscillator(); o.type = 'sine'; o.frequency.setValueAtTime(130, t); o.frequency.exponentialRampToValueAtTime(38, t + 0.28);
+    const og = ac.createGain(); og.gain.setValueAtTime(0.9, t); og.gain.exponentialRampToValueAtTime(0.001, t + 0.32);
+    o.connect(og); og.connect(ac.destination); o.start(t); o.stop(t + 0.35);
+    setTimeout(() => this.click(1100, 0.05), 650); setTimeout(() => this.click(800, 0.05), 900);   // سحب الترباس
+  }
+  private click(freq: number, dur: number) {
+    const ac = this.audio(); if (!ac) return;
+    const t = ac.currentTime, o = ac.createOscillator(), g = ac.createGain();
+    o.type = 'square'; o.frequency.value = freq; g.gain.setValueAtTime(0.12, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    o.connect(g); g.connect(ac.destination); o.start(t); o.stop(t + dur + 0.01);
+  }
+
+  // ---------------- الحلقة ----------------
+  private lookAngle = 0; private uiT = 0;
+  /** يرجع true إذا اللاعب بالبرج (الكاميرا بإيد هذا الموديل) */
+  update(dt: number, move: THREE.Vector3, camAngle: number, camPitch: number): boolean {
+    this.lookAngle = camAngle;
+    this.fx.update(dt);
+    this.updateAnimals(dt);
+    if (this.msgT > 0) { this.msgT -= dt; if (this.msgT <= 0) this.el.hMsg.className = 'hidden'; }
+    const p = this.d.player, c = this.d.camera;
+    switch (this.st) {
+      case 'ground': {
+        const free = !this.d.visiting && this.d.canUse();
+        const near = free && Math.hypot(p.position.x - (TOWER.x + 2.7), p.position.z - TOWER.z) < 2.6;
+        this.el.towerBtn.classList.toggle('hidden', !near);
+        return false;
+      }
+      case 'approach': {
+        this.t += dt; const u = clamp(this.t / 0.55, 0, 1);
+        const x = this.from.x + (TOWER.x + 2.2 - this.from.x) * u, z = this.from.y + (TOWER.z - this.from.y) * u;
+        p.group.position.set(x, 0, z); p.turn(new THREE.Vector3(-1, 0, 0), dt); p.animate(dt, 0.7);
+        this.towerCam(dt, 0);
+        if (u >= 1) { this.st = 'climb'; this.t = 0; }
+        return true;
+      }
+      case 'climb': {
+        this.t += dt; const u = clamp(this.t / 3.4, 0, 1), y = this.pathAt(u);
+        p.group.position.set(TOWER.x + 2.2, y, TOWER.z); p.turn(new THREE.Vector3(-1, 0, 0), dt); p.animate(dt, 0.45);
+        this.towerCam(dt, y);
+        if (u >= 1) this.endClimbUp();
+        return true;
+      }
+      case 'descend': {
+        this.t += dt; const u = clamp(this.t / 3.0, 0, 1), y = TOWER.floor - this.pathAt(u);
+        p.group.visible = true; p.group.position.set(TOWER.x + 2.2, y, TOWER.z); p.turn(new THREE.Vector3(-1, 0, 0), dt); p.animate(dt, 0.45);
+        this.towerCam(dt, y);
+        if (u >= 1) {
+          this.st = 'ground'; this.setBody(null);
+          p.group.position.set(this.baseX(), 0, TOWER.z); p.position.set(this.baseX(), 0, TOWER.z);
+          this.d.setLook(Math.PI / 2, 0.55);
+          this.d.onChange(); return false;
+        }
+        return true;
+      }
+      case 'top': {
+        const len = move.length();
+        if (len > 0.12) {
+          const mv = move.clone().normalize().applyAxisAngle(UP, camAngle), sp = 1.7 * Math.min(1, len);
+          this.px = clamp(this.px + mv.x * sp * dt, -1.35, 1.35); this.pz = clamp(this.pz + mv.z * sp * dt, -1.35, 1.35);
+        }
+        const lp = clamp((0.55 - camPitch) * 1.1, -0.7, 0.7);
+        c.position.set(TOWER.x + this.px, TOWER.floor + 1.6, TOWER.z + this.pz);
+        c.lookAt(c.position.x - Math.sin(camAngle) * Math.cos(lp), c.position.y + Math.sin(lp), c.position.z - Math.cos(camAngle) * Math.cos(lp));
+        this.uiT += dt; if (this.uiT > 0.5) { this.uiT = 0; this.refreshTop(); }
+        return true;
+      }
+      case 'scope': this.updateScope(dt); return true;
+    }
+    return false;
+  }
+  private updateScope(dt: number) {
+    const c = this.d.camera, w = WINDOWS[this.win];
+    this.swayT += dt;
+    if (this.breath > 0) { this.breath -= dt; if (this.breath <= 0) { this.breathCool = 5; this.refreshScope(); } }
+    else if (this.breathCool > 0) { this.breathCool -= dt; if (this.breathCool <= 0) this.refreshScope(); }
+    const calm = this.breath > 0 ? 0.12 : this.breathCool > 0 ? 1.7 : 1;
+    const A = CFG.sway * calm, t = this.swayT;
+    const sy = A * (Math.sin(t * 1.3) + 0.6 * Math.sin(t * 2.9 + 1)), sp = A * (Math.cos(t * 1.1) + 0.5 * Math.sin(t * 3.3) + 0.35 * Math.sin(t * 7.1));
+    this.recoilP *= Math.exp(-dt * 4.5); this.recoilY *= Math.exp(-dt * 4.5);
+    if (this.bolt > 0) { this.bolt -= dt; if (this.bolt <= 0) { this.refreshScope(); } }
+    if (this.reload > 0) {
+      this.reload -= dt;
+      if (this.reload <= 0) { this.mag += this.reloadN; this.ammo -= this.reloadN; this.reloadN = 0; this.d.onChange(); this.refreshScope(); }
+    }
+    const psi = w.psi + this.ay + sy + this.recoilY, phi = this.ap + sp + this.recoilP;
+    const dx = Math.sin(psi) * Math.cos(phi), dy = Math.sin(phi), dz = Math.cos(psi) * Math.cos(phi);
+    const dirx = Math.sin(w.psi), dirz = Math.cos(w.psi);
+    c.position.set(TOWER.x + dirx * 1.55, TOWER.floor + 1.55, TOWER.z + dirz * 1.55);
+    c.lookAt(c.position.x + dx, c.position.y + dy, c.position.z + dz);
+    // مقياس المسافة
+    this.ro.copy(c.position); this.ray.set(dx, dy, dz);
+    const h = this.cast(this.ro, this.ray), tg = this.ray.y < -1e-4 ? -this.ro.y / this.ray.y : Infinity;
+    const dist = h && h.t < tg ? h.t : tg;
+    this.el.hRange.textContent = Number.isFinite(dist) && dist < 999 ? `📏 ${Math.round(dist)} م` : '📏 --';
+    if (Math.floor(t * 4) !== Math.floor((t - dt) * 4)) this.refreshScope();
+  }
+  /** بعد atm.update: بالسكوب نبعّد الضباب حتى نشوف الحيوانات البعيدة */
+  postAtmosphere(fog: THREE.Fog | null) { if (this.st === 'scope' && fog) { fog.near = 160; fog.far = 420; } }
+
+  private updateAnimals(dt: number) {
+    if (this.d.visiting) return;
+    const px = TOWER.x, pz = TOWER.z;
+    for (let i = this.animals.length - 1; i >= 0; i--) {
+      const a = this.animals[i];
+      a.update(dt, px, pz);
+      const far = Math.hypot(a.x - px, a.z - pz) > 190;
+      if ((a.state === 'dead' && a.deadT > 45) || far) {
+        this.d.scene.remove(a.g); this.animals.splice(i, 1);
+        this.respawn.push({ kind: a.kind, t: rand(20, 55) });
+      }
+    }
+    for (let i = this.respawn.length - 1; i >= 0; i--) { const r = this.respawn[i]; r.t -= dt; if (r.t <= 0) { this.spawnAnimal(r.kind); this.respawn.splice(i, 1); } }
+  }
+}
+
+function raySphere(o: THREE.Vector3, d: THREE.Vector3, c: THREE.Vector3, r: number): number {
+  const ox = o.x - c.x, oy = o.y - c.y, oz = o.z - c.z;
+  const b = ox * d.x + oy * d.y + oz * d.z, cc = ox * ox + oy * oy + oz * oz - r * r, disc = b * b - cc;
+  if (disc < 0) return -1;
+  const s = Math.sqrt(disc); let t = -b - s; if (t < 0) t = -b + s;
+  return t;
+}

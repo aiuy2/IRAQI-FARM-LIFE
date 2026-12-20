@@ -156,6 +156,7 @@ function produceKit() {
 
 export function createWorld(scene: THREE.Scene) {
   const obstacles: Rect[] = [];
+  let extraBlock: ((x: number, z: number, r: number, y?: number) => boolean) | null = null;   // عائق إضافي من خارج العالم (برج القنص)
   let moving: PlaceKind | null = null;   // المبنى الذي يُنقل الآن (عوائقه معطّلة)
   const anchors: Record<PlaceKind, THREE.Vector3> = { house: HOUSE_POS, well: WELL_POS, market: MARKET_POS,
     coop: new THREE.Vector3(14, 0, -38), goatpen: new THREE.Vector3(27, 0, -38), cowpen: new THREE.Vector3(38, 0, -37) };
@@ -2490,7 +2491,10 @@ export function createWorld(scene: THREE.Scene) {
       pumpLightMat.emissive.set(on ? 0x0a5520 : 0x551111);
     },
     /** هل نقطة بالفضاء (مكان الكاميرا أو خط النظر) داخل جدار/سقف/عائق؟ */
+    /** يسجّل عائق إضافي (البرج): y غير معرّف = حركة لاعب، وإذا معرّف = فحص كاميرا */
+    setExtraBlock(fn: ((x: number, z: number, r: number, y?: number) => boolean) | null) { extraBlock = fn; },
     camBlocked(x: number, y: number, z: number, r: number) {
+      if (extraBlock && extraBlock(x, z, r, y)) return true;
       for (const b of traffic.blocks) if (y < b.h + .1 && x > b.x0 - r && x < b.x1 + r && z > b.z0 - r && z < b.z1 + r) return true;
       for (const o of obstacles) {
         if (o.kind === moving || (o.active && !o.active())) continue;
@@ -2661,6 +2665,7 @@ export function createWorld(scene: THREE.Scene) {
     setSnowCover(v: number) { const o = Math.max(0, 1 - v * 4); setAnimalShadowOpacity(o); setCowShadowOpacity(o); },
     relayoutPens() { for (const k of PEN_KINDS) if (penLv[k] >= 1) buildPen(k, penLv[k]); refreshGrass(); },
     isBlocked(x: number, z: number, r: number) {
+      if (extraBlock && extraBlock(x, z, r)) return true;
       for (const b of traffic.blocks) if (x > b.x0 - r && x < b.x1 + r && z > b.z0 - r && z < b.z1 + r) return true;
       for (const o of obstacles) {
         if (o.kind === moving || (o.active && !o.active())) continue;

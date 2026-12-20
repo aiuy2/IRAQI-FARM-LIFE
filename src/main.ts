@@ -11,6 +11,7 @@ import { initStore, type ShopRow, type PaverShop } from './store';
 import { initSocial } from './systems/social';
 import { initProfile } from './systems/profile';
 import { Pavers, PAVERS, PAVER_BY_ID, PAVER_REFUND, paverThumb, PAVER_LIMIT, type PaverItem, type PaverResult } from './systems/pavers';
+import { Hunting } from './systems/hunting';
 import { Atmosphere, QUALITY_NAMES, QUALITY_ORDER, getQuality, setQuality } from './systems/weather';
 import {
   CROPS, CROP_ORDER, CROP_BY_NAME, REFUND_RATE, type CropType, START_MONEY, TANK_TIERS, PUMP_TIERS,
@@ -179,6 +180,18 @@ function message(text: string, ms?: number) {
 /** مدى ظهور اسم النبتة وزر التعديل: ما يطلع وانت ماشي على الرصيف، فقط لمن تنزل منه وتقرّب من النبتة */
 const PLANT_REACH = 2.0;
 function plantReach() { return world.onPaver(player.position.x, player.position.z) ? 0 : PLANT_REACH; }
+
+// ---------- برج القنص 🎯 (يتبنى بالمزرعة؛ السلاح يطلع فقط لمن اللاعب يصعد لفوق) ----------
+const hunt = new Hunting({
+  scene, camera, world, player, visiting: !!visiting,
+  getMoney: () => state.money, setMoney: v => { state.money = v; updateHud(); },
+  message, fmt,
+  canUse: () => !player.sleeping && !mv && !pm && !pe && $('#store').classList.contains('hidden') && $('#plantMenu').classList.contains('hidden') && $('#moveBar').classList.contains('hidden'),
+  onChange: () => { save(false); updateHud(); },
+  setLook: (a, p) => { cameraAngle = a; cameraPitch = p; },
+  stopAuto: () => { autoOn = false; },
+  saved: saved.hunt
+});
 
 function updateHud() {
   $('#money').innerHTML = `${COIN}<b class="cur-n">${fmt(state.money)}</b>`;
@@ -638,7 +651,7 @@ function collect(): SaveData {
     tankLevel: state.tankLevel, pumpLevel: state.pumpLevel, tankColor: state.tankColor,
     dripOwned: state.dripOwned, dripOn: state.dripOn, weather: atm.serialize(),
     time: state.time, day: state.day, estate: state.estate, estateMax: state.estateMax, marketName: world.marketName, animalNames: { ...animalNames }, animals: { ...animalCount }, flag: state.flag,
-    produce: { ...produce }, care: JSON.parse(JSON.stringify(care))
+    produce: { ...produce }, care: JSON.parse(JSON.stringify(care)), hunt: hunt.serialize()
   };
 }
 function save(manual: boolean) {
@@ -949,7 +962,7 @@ function openPlantMenu(c: Crop) {
 }
 function closePlantMenu() { editing = null; $('#plantMenu').classList.add('hidden'); pmDelete.classList.remove('armed'); }
 function onCanvasTap(cx: number, cy: number) {
-  if (visiting) return;
+  if (visiting || hunt.busy) return;
   if (mv || pm || pe || player.sleeping || !$('#store').classList.contains('hidden')) return;
   const r = canvas.getBoundingClientRect();
   ray.setFromCamera(new THREE.Vector2(((cx - r.left) / r.width) * 2 - 1, -((cy - r.top) / r.height) * 2 + 1), camera);
@@ -1140,6 +1153,25 @@ function animate() {
     setFoliageLight(hemi.intensity / 2.0 - 0.18);
     upgrade.update(dt, 0, false);
     farm.update(dt);
+    renderer.render(scene, camera);
+    return;
+  }
+  // ---------- برج القنص: صعود / فوق البرج / السكوب (الكاميرا واللاعب بإيد الموديل) ----------
+  if (hunt.update(dt, move, cameraAngle, cameraPitch)) {
+    state.time += dt / DAY_SECONDS * 0.4;
+    if (state.time >= 0.7) { state.time = 0.3 + (state.time - 0.7); state.day++; }
+    world.update(dt, player.position.x, player.position.z, false);
+    flagPole.setWallLevel(state.estate.wall);
+    flagPole.update(dt, camera.position.x, camera.position.z);
+    atm.houseLevel = world.houseLevel;
+    atm.update(dt, state.time, state.day, player.position, false);
+    hunt.postAtmosphere(scene.fog as THREE.Fog | null);
+    world.setShelter(atm.cur === 'snow'); world.setSnowCover(atm.snow);
+    setFoliageLight(hemi.intensity / 2.0 - 0.18);
+    checkBuild();
+    upgrade.update(dt, buildEndsAt ? 1 - (buildEndsAt - Date.now()) / (HOUSE_HOURS[world.houseLevel] * 3600000) : 0, false);
+    runPump(dt); runDrip(dt); farm.update(dt);
+    hudTimer += dt; if (hudTimer > 0.25) { hudTimer = 0; updateHud(); }
     renderer.render(scene, camera);
     return;
   }

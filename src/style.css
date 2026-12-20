@@ -472,3 +472,42 @@ body.visiting #penBox { display: none !important; }
 
 /* مستويات الحظيرة الأقل من الحالي: رمادي */
 .store-tool.dim { opacity: .45; filter: grayscale(1); }
+
+/* ===================== برج القنص 🎯 ===================== */
+body.hunt-climb #hud > :not(.top), body.hunt-top #hud > :not(.top), body.hunt-scope #hud { display: none !important; }
+body.hunt-climb #joyZone, body.hunt-climb #autoBtn, body.hunt-top #autoBtn, body.hunt-scope #joyZone, body.hunt-scope #autoBtn { display: none !important; }
+#huntUi button { font-family: inherit; color: #fff; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.h-pill { background: rgba(15, 30, 20, .8); padding: 6px 12px; border-radius: 12px; font-size: 12px; font-weight: 700; color: #fff; pointer-events: none; text-align: center; }
+.h-pill .coin { width: 16px; height: 16px; vertical-align: -3px; margin: 0 2px; }
+#towerBtn { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(max(28px, env(safe-area-inset-bottom)) + 150px); z-index: 6; min-height: 52px; padding: 10px 22px; border-radius: 16px; border: 2px solid #ffd54a; font-size: 17px; font-weight: 800; background: rgba(70, 55, 30, .95); box-shadow: 0 3px 12px rgba(0,0,0,.45); animation: penPulse 1.4s ease-in-out infinite; }
+#towerBtn:active { background: rgba(120, 95, 40, .98); }
+#huntTop { position: fixed; right: max(12px, env(safe-area-inset-right)); bottom: max(28px, env(safe-area-inset-bottom)); z-index: 6; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+#huntTop .h-row { display: flex; flex-direction: column; gap: 8px; align-items: stretch; }
+#huntTop .h-row button { min-height: 48px; padding: 8px 14px; border-radius: 14px; border: 2px solid #ffd54a; font-size: 14px; font-weight: 800; background: rgba(38, 80, 52, .95); box-shadow: 0 3px 10px rgba(0,0,0,.45); }
+#huntTop .h-row button.dim { opacity: .55; }
+#huntTop .h-row button:active { background: rgba(70, 120, 80, .98); }
+#hTopInfo { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(max(28px, env(safe-area-inset-bottom)) + 150px); white-space: nowrap; }
+#huntScope { position: fixed; inset: 0; z-index: 8; overflow: hidden; background: #000; touch-action: none; }
+#huntScope::before { content: ''; position: absolute; inset: 0; background: transparent; }
+#aimPad { position: absolute; inset: 0; touch-action: none; z-index: 1; }
+#scopeMask { position: absolute; inset: 0; pointer-events: none; z-index: 2; background: radial-gradient(circle at 50% 50%, transparent 0, transparent 44vmin, rgba(0,0,0,.6) 44.2vmin, #000 46vmin); }
+.h-ret { position: absolute; left: 50%; top: 50%; width: 88vmin; height: 88vmin; transform: translate(-50%, -50%); pointer-events: none; z-index: 3; }
+.h-b { position: absolute; z-index: 5; width: 58px; height: 58px; border-radius: 50%; border: 2px solid rgba(255,255,255,.55); background: rgba(0,0,0,.55); font-size: 22px; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 0; line-height: 1.1; }
+.h-b small { font-size: 10px; font-weight: 700; margin-top: 1px; }
+.h-b:active { background: rgba(255,255,255,.3); }
+.h-b.dim { opacity: .45; }
+.h-b.on { background: rgba(60, 160, 255, .55); border-color: #8fd0ff; }
+.h-exit { top: calc(max(10px, env(safe-area-inset-top)) + 4px); left: 12px; width: 46px; height: 46px; font-size: 20px; }
+#hInfo { position: absolute; z-index: 5; top: calc(max(10px, env(safe-area-inset-top)) + 4px); right: 12px; background: rgba(0,0,0,.6); }
+#hRange { position: absolute; z-index: 5; top: calc(max(10px, env(safe-area-inset-top)) + 44px); right: 12px; background: rgba(0,0,0,.6); direction: rtl; }
+.h-fire { right: 18px; bottom: calc(max(28px, env(safe-area-inset-bottom)) + 8px); width: 86px; height: 86px; font-size: 32px; border-color: #ff6a5a; background: rgba(150, 30, 24, .7); }
+.h-breath { right: 26px; bottom: calc(max(28px, env(safe-area-inset-bottom)) + 108px); }
+.h-reload { left: 18px; bottom: calc(max(28px, env(safe-area-inset-bottom)) + 8px); width: 66px; height: 66px; }
+.h-zoom { left: 22px; bottom: calc(max(28px, env(safe-area-inset-bottom)) + 88px); }
+.h-win { position: absolute; z-index: 5; left: 50%; transform: translateX(-50%); bottom: calc(max(28px, env(safe-area-inset-bottom)) + 124px); display: flex; align-items: center; gap: 6px; }
+.h-win .h-b { position: static; width: 40px; height: 40px; font-size: 16px; }
+.h-win span { background: rgba(0,0,0,.6); padding: 5px 10px; border-radius: 10px; font-size: 12px; font-weight: 700; white-space: nowrap; }
+#hMsg { position: absolute; z-index: 6; top: 22%; left: 50%; transform: translateX(-50%); max-width: 92vw; text-align: center; padding: 8px 16px; border-radius: 14px; font-size: 16px; font-weight: 800; pointer-events: none; text-shadow: 0 1px 3px #000; animation: hMsgIn .18s ease-out; }
+#hMsg.h-kill { background: rgba(30, 120, 50, .92); } #hMsg.h-fatal { background: rgba(170, 25, 25, .93); } #hMsg.h-medium { background: rgba(190, 110, 20, .93); }
+#hMsg.h-light { background: rgba(160, 140, 20, .93); } #hMsg.h-miss { background: rgba(60, 60, 60, .9); }
+@keyframes hMsgIn { from { opacity: 0; transform: translateX(-50%) scale(.85); } }
