@@ -1869,7 +1869,7 @@ export function createWorld(scene: THREE.Scene) {
         inner.add(box(1.0, 0.5, 0.55, 0xd8bd6b, cx + dw / 2 + 0.9, 0.25, cz + bd / 2 + 0.5));   // بالة تبن جنب الباب
         blk(cx, cz, bw / 2 + 0.1, bd / 2 + 0.1, wh + rh);
         const rp2 = (x: number, z: number): [number, number] => rot === 0 ? [x, z] : rot === 1 ? [z, -x] : rot === 2 ? [-x, -z] : [-z, x];
-        const [wcx, wcz] = rp2(cx, cz), [wdx, wdz] = rp2(cx, cz + bd / 2 + 0.55), [wix, wiz] = rp2(cx, cz + bd / 2 - (cow ? 1.3 : 0.9));
+        const [wcx, wcz] = rp2(cx, cz), [wdx, wdz] = rp2(cx, cz + bd / 2 + 0.55), [wix, wiz] = rp2(cx, cz + bd / 2 - (cow ? 1.7 : 1.2));
         barnSpot[k] = { cx: wcx, cz: wcz, hw: (odd ? bd : bw) / 2, hd: (odd ? bw : bd) / 2, dx: wdx, dz: wdz, ix: wix, iz: wiz };
         barnL = cx - bw / 2;
       }
@@ -1921,7 +1921,7 @@ export function createWorld(scene: THREE.Scene) {
   // ---------- الحيوانات داخل الحظائر (تتمشى بحرية داخل السياج) ----------
   type AnimalKind = 'chicken' | 'goat' | 'cow';
   const ANIMAL_PEN: Record<AnimalKind, PenKind> = { chicken: 'coop', goat: 'goatpen', cow: 'cowpen' };
-  type Critter = { g: THREE.Group; tx: number; tz: number; wait: number; speed: number; ph: number; rad: number; turn: number; hid?: boolean; sheltered?: boolean; asleep?: boolean; sleepGo?: boolean; sleepPh?: number; sleepT?: number; turning?: boolean; lx?: number; lz?: number; stuck?: number; v?: number; av?: number; px?: number; pz?: number; vx?: number; vz?: number };
+  type Critter = { g: THREE.Group; tx: number; tz: number; wait: number; speed: number; ph: number; rad: number; turn: number; hid?: boolean; sheltered?: boolean; asleep?: boolean; sleepGo?: boolean; sleepPh?: number; sleepT?: number; turning?: boolean; lx?: number; lz?: number; stuck?: number; leaving?: boolean; v?: number; av?: number; px?: number; pz?: number; vx?: number; vz?: number };
   const feeding: Partial<Record<PenKind, { x: number; z: number; t: number }>> = {};   // مكان رمي العلف ومدة الأكل
   const grainGeo = new THREE.SphereGeometry(0.05, 6, 4), grainMat = new THREE.MeshStandardMaterial({ color: 0xe6c04a, roughness: 1 });
   const hayGeo = new THREE.BoxGeometry(0.42, 0.12, 0.2), hayMat = new THREE.MeshStandardMaterial({ color: 0xcdb560, roughness: 1 }), hayGreenMat = new THREE.MeshStandardMaterial({ color: 0x7fae4a, roughness: 1 });
@@ -1930,6 +1930,7 @@ export function createWorld(scene: THREE.Scene) {
   const animalRoot = {} as Record<PenKind, THREE.Group>;
   const critters: Record<PenKind, Critter[]> = { coop: [], goatpen: [], cowpen: [] };
   const barnTimer: Record<PenKind, number> = { coop: 0, goatpen: 0, cowpen: 0 };
+  const wakeGap: Record<PenKind, number> = { coop: 0, goatpen: 0, cowpen: 0 };   // فاصل بين كل طلعة وطلعة من الجملون (واحد واحد)
   for (const k of PEN_KINDS) {
     const r = new THREE.Group(); r.visible = false; scene.add(r); animalRoot[k] = r;
     // الدجاج: حبوب صغيرة · الماعز والبقر: قطع تبن وبرسيم
@@ -1980,14 +1981,13 @@ export function createWorld(scene: THREE.Scene) {
   /** يطلّع الحيوان النايم من الجملون (يظهر قدّام الباب) */
   const wakeCritter = (k: PenKind, c: Critter) => {
     const bs = barnSpot[k], p = c.g.position, th = penRot[k] * Math.PI / 2;
-    c.asleep = false; c.sleepGo = false; c.sleepPh = 0; c.g.visible = true; c.v = 0; c.av = 0; c.turning = false; c.stuck = 0;
+    c.asleep = false; c.sleepGo = false; c.sleepPh = 0; c.g.visible = true; c.v = 0; c.av = 0; c.turning = false; c.stuck = 0; c.leaving = false;
     if (bs) {
-      p.set(bs.dx, 0, bs.dz); c.g.rotation.y = th;
-      // يطلع مباشرة: يمشي لقدّام الباب بخط مستقيم (مو يوقف ويلف)
-      const side = (Math.random() - 0.5) * 2.4, fw = 2.6 + Math.random() * 1.6, bb = critterBox(k);
+      p.set(bs.ix, 0, bs.iz); c.g.rotation.y = th;   // يبدأ من داخل الجملون ويطلع من الباب مشي (مو يظهر فجأة برّه)
+      const side = (Math.random() - 0.5) * 2.4, fw = 3.2 + Math.random() * 1.8, bb = critterBox(k);
       c.tx = Math.max(bb.x0, Math.min(bb.x1, bs.dx + Math.sin(th) * fw + Math.cos(th) * side));
       c.tz = Math.max(bb.z0, Math.min(bb.z1, bs.dz + Math.cos(th) * fw - Math.sin(th) * side));
-      c.wait = 0.05;
+      c.wait = 0; c.leaving = true; c.lx = p.x; c.lz = p.z;
     } else { c.tx = p.x; c.tz = p.z; c.wait = 0.3; }
   };
   /** رمي العلف: حبوب تنتثر عند أقرب نقطة للاعب، والحيوانات تركض لها وتاكل */
@@ -2003,7 +2003,7 @@ export function createWorld(scene: THREE.Scene) {
     });
     for (const c of critters[k]) {
       if (c.hid) continue;
-      if (c.asleep) wakeCritter(k, c);   // النايمين يطلعون ياكلون
+      if (c.asleep) c.sleepT = Math.min(c.sleepT ?? 0, 0.1);   // النايمين يطلعون ياكلون (واحد واحد)
       c.sleepGo = false;
       c.tx = Math.max(b.x0, Math.min(b.x1, x + (Math.random() * 2 - 1) * 1.5)); c.tz = Math.max(b.z0, Math.min(b.z1, z + (Math.random() * 2 - 1) * 1.1));
       c.wait = Math.random() * 1.1;
@@ -2033,6 +2033,7 @@ export function createWorld(scene: THREE.Scene) {
         gs.forEach((m, i) => { if (m.visible) m.scale.setScalar(Math.max(0.01, Math.min(1, fd.t / 2.5)) * (k === 'coop' ? 0.9 + (i % 3) * 0.12 : 1.2 + (i % 3) * 0.15)); });
         if (fd.t <= 0) gs.forEach(m => { m.visible = false; });
       }
+      wakeGap[k] = Math.max(0, wakeGap[k] - dt);
       const barn = barnSpot[k], crowd = critters[k];
       let sleepers = 0, inside = 0; for (const q of crowd) { if (q.asleep) { sleepers++; inside++; } else if (q.sleepGo) sleepers++; }
       const maxIn = crowd.length < 2 ? 0 : Math.max(1, Math.round(crowd.length * 0.4));   // أقصى عدد داخل الجملون بنفس الوقت (حوالي 40%)
@@ -2068,9 +2069,11 @@ export function createWorld(scene: THREE.Scene) {
         const p = c.g.position;
         if (c.asleep) {   // نايم بالجملون: يظل مخفي لين يخلص وقته
           c.sleepT = (c.sleepT ?? 0) - dt;
-          if (c.sleepT <= 0 || !barn) wakeCritter(k, c); else continue;
+          if (!barn) wakeCritter(k, c);
+          else if (c.sleepT <= 0 && wakeGap[k] <= 0) { wakeCritter(k, c); wakeGap[k] = 1.6; }   // واحد واحد يطلعون، مو بنفس اللحظة
+          else continue;
         }
-        if (c.sleepGo && !barn) c.sleepGo = false;
+        if ((c.sleepGo || c.leaving) && !barn) { c.sleepGo = false; c.leaving = false; }
         if (!ss && c.hid) {   // وقف الثلج: الدجاج يطلع من البيت
           c.hid = false; c.g.visible = true;
           if (spot) p.set(spot.dx, 0, spot.dz);
@@ -2136,7 +2139,7 @@ export function createWorld(scene: THREE.Scene) {
         for (let i = 0; i < n; i++) {
           const a = list[i]; if (a.hid || a.asleep) continue;
           for (let j = i + 1; j < n; j++) {
-            const o = list[j]; if (o.hid || o.asleep || a.sleepGo || o.sleepGo) continue;   // اللي رايح للجملون يمرّ بسهولة
+            const o = list[j]; if (o.hid || o.asleep || a.sleepGo || o.sleepGo || a.leaving || o.leaving) continue;   // اللي رايح للجملون يمرّ بسهولة
             const ox = o.g.position.x - a.g.position.x, oz = o.g.position.z - a.g.position.z;
             const min = Math.min(a.rad, fit) + Math.min(o.rad, fit), d2 = ox * ox + oz * oz;
             if (d2 >= min * min) continue;
@@ -2154,6 +2157,10 @@ export function createWorld(scene: THREE.Scene) {
       if (barn) for (const c of list) {   // الجملون جدران صلبة: ما يدخلون إلا من الباب
         if (c.hid || c.asleep) continue;
         const p = c.g.position;
+        if (c.leaving) {   // طالع من الباب: مسموح لين يصير جسمه كله برّه
+          const th = penRot[k] * Math.PI / 2, along = (p.x - barn.dx) * Math.sin(th) + (p.z - barn.dz) * Math.cos(th);
+          if (along > 1.3) c.leaving = false; else continue;
+        }
         if (c.sleepGo && (c.sleepPh === 1 || Math.hypot(p.x - barn.dx, p.z - barn.dz) < 1.6)) continue;   // قرب الباب أو داخل: مسموح
         const m = c.rad + 0.25, ddx = p.x - barn.cx, ddz = p.z - barn.cz, px = barn.hw + m - Math.abs(ddx), pz = barn.hd + m - Math.abs(ddz);
         if (px > 0 && pz > 0) { if (px < pz) p.x += (ddx >= 0 ? 1 : -1) * Math.min(px, 6 * dt + 0.02); else p.z += (ddz >= 0 ? 1 : -1) * Math.min(pz, 6 * dt + 0.02); }
