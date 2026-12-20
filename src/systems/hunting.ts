@@ -611,6 +611,8 @@ export class Hunting {
   }
 
   get busy() { return this.st !== 'ground'; }
+  /** نقل البرج لمكان جديد (اللاعب ينقله من قائمة النقل). كل مواقع النظام تقرأ TOWER لحظياً */
+  setTowerPos(x: number, z: number) { TOWER.x = x; TOWER.z = z; this.tower.g.position.set(x, 0, z); }
   serialize(): HuntSave { return { ammo: this.ammo, mag: this.mag, kills: { ...this.kills } }; }
 
   // ---------------- الحيوانات ----------------

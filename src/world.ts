@@ -5,8 +5,8 @@ import { makeRealisticCow, setCowShadowOpacity } from './systems/cow';
 import { makeRealisticAnimal, setAnimalShadowOpacity } from './systems/animals';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
-export type PlaceKind = 'house' | 'well' | 'market' | 'coop' | 'goatpen' | 'cowpen';
-export const PLACE_KINDS: PlaceKind[] = ['house', 'well', 'market', 'coop', 'goatpen', 'cowpen'];
+export type PlaceKind = 'house' | 'well' | 'tank' | 'tower' | 'market' | 'coop' | 'goatpen' | 'cowpen';
+export const PLACE_KINDS: PlaceKind[] = ['house', 'well', 'tank', 'tower', 'market', 'coop', 'goatpen', 'cowpen'];
 export type PenKind = 'coop' | 'goatpen' | 'cowpen';
 export const PEN_KINDS: PenKind[] = ['coop', 'goatpen', 'cowpen'];
 const isPen = (k: PlaceKind): k is PenKind => k === 'coop' || k === 'goatpen' || k === 'cowpen';
@@ -18,7 +18,9 @@ type Rect = { kind: PlaceKind; cx: number; cz: number; hw: number; hd: number; a
 // حدود كل مبنى (نسبة لمرساته) لفحص التداخل والحدود وعرض مربع التحديد
 const EXT: Record<PlaceKind, { minX: number; maxX: number; minZ: number; maxZ: number }> = {
   house:  { minX: -7.7, maxX: 12.2, minZ: -3.05, maxZ: 9.2 },   // يشمل الغرفة الإضافية والحوش
-  well:   { minX: -1.6, maxX: 8.7,  minZ: -3.3,  maxZ: 3.3 },   // البئر + المضخة + الخزان
+  well:   { minX: -1.6, maxX: 2.8,  minZ: -1.6,  maxZ: 2.4 },   // البئر + المضخة (الخزان صار قطعة مستقلة)
+  tank:   { minX: -2.2, maxX: 2.2,  minZ: -2.2,  maxZ: 2.2 },   // يتحدّث حسب مستوى الخزان (buildTank)
+  tower:  { minX: -2.4, maxX: 3.6,  minZ: -2.4,  maxZ: 2.4 },   // برج القنص + السلم (شرقي)
   market: { minX: -2.8, maxX: 2.8,  minZ: -1.4,  maxZ: 1.4 },
   coop:    { minX: -4,  maxX: 4,  minZ: -3,   maxZ: 3 },
   goatpen: { minX: -5,  maxX: 5,  minZ: -4,   maxZ: 4 },
@@ -158,7 +160,11 @@ export function createWorld(scene: THREE.Scene) {
   const obstacles: Rect[] = [];
   let extraBlock: ((x: number, z: number, r: number, y?: number) => boolean) | null = null;   // عائق إضافي من خارج العالم (برج القنص)
   let moving: PlaceKind | null = null;   // المبنى الذي يُنقل الآن (عوائقه معطّلة)
+  let towerCb: ((x: number, z: number) => void) | null = null;   // يُستدعى لمن ينتقل برج القنص (يربطه main.ts بنظام القنص)
   const anchors: Record<PlaceKind, THREE.Vector3> = { house: HOUSE_POS, well: WELL_POS, market: MARKET_POS,
+    tank: new THREE.Vector3(WELL_POS.x + 4, 0, WELL_POS.z),   // الخزان: قطعة مستقلة (الأصل بجنب البئر)
+    tower: new THREE.Vector3(-40.5, 0, 10),   // نفس TOWER الافتراضي بـ systems/hunting.ts
+
     coop: new THREE.Vector3(14, 0, -38), goatpen: new THREE.Vector3(27, 0, -38), cowpen: new THREE.Vector3(38, 0, -37) };
   const penLv: Record<PenKind, number> = { coop: 0, goatpen: 0, cowpen: 0 };   // 0 = غير مبنية، 1..7 = مستوى الحظيرة
   const placed = (k: PlaceKind) => !isPen(k) || penLv[k] >= 1;
@@ -1035,7 +1041,7 @@ export function createWorld(scene: THREE.Scene) {
   // ---------- شاحنة المحاصيل (systems/traffic.ts) ----------
   const traffic = createTraffic({ scene, ROAD_Z, ROAD_W, WRAP, LANE, LOT_X0, LOT_X1, LOT_Z1, BAYS, BAY_Z, GATE_Z, marketFront: () => new THREE.Vector3(MARKET_POS.x, 0, MARKET_POS.z + (marketLv >= 4 ? 5.4 : 2.6)) });
 
-  // ---------- البئر والمضخة والخزان (مجموعة واحدة قابلة للنقل) ----------
+  // ---------- البئر والمضخة (قطعة) · الخزان (قطعة مستقلة تنتقل لحالها) ----------
   const wellG = new THREE.Group(); wellG.position.copy(WELL_POS); scene.add(wellG);
   wellG.add(cyl(1.1, 1.2, 1.1, 0x8b8d8b, 0, 0.55, 0, 16));
   wellG.add(cyl(0.8, 0.8, 0.08, 0x172d36, 0, 1.12, 0));
@@ -1052,8 +1058,9 @@ export function createWorld(scene: THREE.Scene) {
     { r: 2.3, h: 8.4 },    // 100,000 لتر
     { r: 2.8, h: 12.5 }    // 250,000 لتر
   ];
-  const tankG = new THREE.Group(); tankG.position.set(4, 0, 0); wellG.add(tankG);
-  block('well', 4, 0, 1.7, 1.7, undefined, 2.8);
+  const tankRoot = new THREE.Group(); tankRoot.position.copy(anchors.tank); scene.add(tankRoot);   // مرساة الخزان (مستقلة عن البئر)
+  const tankG = new THREE.Group(); tankRoot.add(tankG);
+  block('tank', 0, 0, 1.7, 1.7, undefined, 2.8);
   const tankObstacle = obstacles[obstacles.length - 1];
   let tankLevel = 0, tankFrac = 0;
   let tankColor: number | null = null;
@@ -1092,7 +1099,7 @@ export function createWorld(scene: THREE.Scene) {
   const fillMat = new THREE.MeshStandardMaterial({ color: 0x4cc3ff, emissive: 0x0a3a5a, roughness: 0.6 });
   // سياج الخزان: مربع خشبي قريب جداً من الخزان (يتبدل حجمه مع مستوى الخزان)
   let fenceLv = 0;
-  const fenceG = new THREE.Group(); wellG.add(fenceG);
+  const fenceG = new THREE.Group(); tankRoot.add(fenceG);
   const buildFence = (cx: number, r: number) => {
     for (const c of [...fenceG.children]) { fenceG.remove(c); (c as THREE.Mesh).geometry?.dispose(); }
     fenceG.visible = fenceLv >= 1; fenceG.position.set(cx, 0, 0);
@@ -1103,8 +1110,10 @@ export function createWorld(scene: THREE.Scene) {
     for (const c of [...tankG.children]) { if (c === tankLabel) continue; tankG.remove(c); (c as THREE.Mesh).geometry?.dispose(); }
     const bodyC = tankColor ?? 0x254d72, trimC = darken(bodyC, 0.72);
     const { r, h } = TANK_LOOK[lv];
-    const cx = 4 + (r - 1.5);   // الخزان الأكبر يتمدد للجهة البعيدة عن المضخة
+    const cx = r - 1.5;   // الخزان الأكبر يتمدد جهة +x من مرساته (نفس الوضع القديم)
     tankG.position.x = cx;
+    { const pd = r + 0.7; Object.assign(EXT.tank, { minX: cx - pd, maxX: cx + pd, minZ: -pd, maxZ: pd }); }   // مساحة الخزان لفحص التداخل
+    TANK_POS.set(anchors.tank.x + cx, 0, anchors.tank.z);
     const add = (m: THREE.Object3D) => { tankG.add(m); return m; };
     // قاعدة خرسانية
     add(box(2 * r + 0.5, 0.25, 2 * r + 0.5, 0x7a7a74, 0, 0.0, 0));
@@ -1143,7 +1152,19 @@ export function createWorld(scene: THREE.Scene) {
     // العائق (تتغير أبعاده مع الحجم)
     buildFence(cx, r);
     tankObstacle.cx = cx; tankObstacle.hw = tankObstacle.hd = r + (fenceLv >= 1 ? 0.45 : 0.2); tankObstacle.h = h + 0.4;
+    updateTankPipe();
   };
+  // أنبوب يربط المضخة بالخزان أينما انتقل (يتحدّث عند نقل البئر أو الخزان أو تغيير مستواه)
+  const pipeLinkGeo = new THREE.CylinderGeometry(0.1, 0.1, 1, 8); pipeLinkGeo.rotateZ(Math.PI / 2);   // محوره X بطول 1
+  const pipeLink = new THREE.Mesh(pipeLinkGeo, material(0x6b6f73)); pipeLink.visible = false; scene.add(pipeLink);
+  function updateTankPipe() {
+    const dx = TANK_POS.x - PUMP_POS.x, dz = TANK_POS.z - PUMP_POS.z, d = Math.hypot(dx, dz);
+    const r = TANK_LOOK[tankLevel].r + 0.3, a = 0.55, len = d - r - a;
+    if (len < 0.2) { pipeLink.visible = false; return; }
+    const ux = dx / d, uz = dz / d, mid = a + len / 2;
+    pipeLink.visible = true; pipeLink.scale.set(len, 1, 1);
+    pipeLink.position.set(PUMP_POS.x + ux * mid, 0.5, PUMP_POS.z + uz * mid); pipeLink.rotation.y = Math.atan2(-uz, ux);
+  }
   buildTank(0);
 
   // المضخة الكهربائية + الأنبوب
@@ -1151,9 +1172,10 @@ export function createWorld(scene: THREE.Scene) {
   const pumpLightMat = new THREE.MeshStandardMaterial({ color: 0xaa2222, emissive: 0x551111, roughness: 0.5 });
   const pumpLight = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6), pumpLightMat);
   pumpLight.position.set(1.8, 0.95, 1.4); wellG.add(pumpLight);
-  const pipe = cyl(0.12, 0.12, 4.2, 0x6b6f73, 2, 0.5, 0, 8); pipe.rotation.z = Math.PI / 2; wellG.add(pipe);
+  const pipe = cyl(0.12, 0.12, 1.9, 0x6b6f73, 0.85, 0.5, 0, 8); pipe.rotation.z = Math.PI / 2; wellG.add(pipe);   // من البئر للمضخة (الباقي أنبوب ديناميكي للخزان)
   const pipe2 = cyl(0.1, 0.1, 1.4, 0x6b6f73, 1.8, 0.5, 0.7, 8); pipe2.rotation.x = Math.PI / 2; wellG.add(pipe2);
   block('well', 1.8, 1.4, 0.6, 0.6, undefined, 1.0);
+  updateTankPipe();
 
   // ---------- البيت الريفي القابل للتطوير (3 مستويات) ----------
   const house = new THREE.Group(); house.position.copy(HOUSE_POS); scene.add(house);
@@ -2401,7 +2423,7 @@ export function createWorld(scene: THREE.Scene) {
   };
 
   // ---------- نقل المباني ----------
-  const groups: Record<PlaceKind, THREE.Group> = { house, well: wellG, market, coop: penGroups.coop, goatpen: penGroups.goatpen, cowpen: penGroups.cowpen };
+  const groups: Record<PlaceKind, THREE.Group> = { house, well: wellG, tank: tankRoot, tower: new THREE.Group() /* وهمي: البرج يتحرك عبر towerCb */, market, coop: penGroups.coop, goatpen: penGroups.goatpen, cowpen: penGroups.cowpen };
   const footprint = new THREE.Mesh(new THREE.PlaneGeometry(1, 1),
     new THREE.MeshBasicMaterial({ color: 0x33ff66, transparent: true, opacity: 0.35, depthWrite: false }));
   footprint.rotation.x = -Math.PI / 2; footprint.position.y = 0.06; footprint.visible = false; scene.add(footprint);
@@ -2417,8 +2439,11 @@ export function createWorld(scene: THREE.Scene) {
     };
   };
   const setPosition = (kind: PlaceKind, x: number, z: number) => {
-    anchors[kind].set(x, 0, z); groups[kind].position.copy(anchors[kind]);
-    if (kind === 'well') { PUMP_POS.set(x + 1.8, 0, z + 1.4); TANK_POS.set(x + 4 + (TANK_LOOK[tankLevel].r - 1.5), 0, z); }
+    anchors[kind].set(x, 0, z);
+    if (kind === 'tower') { towerCb?.(x, z); refreshGrass(); return; }
+    groups[kind].position.copy(anchors[kind]);
+    if (kind === 'well') { PUMP_POS.set(x + 1.8, 0, z + 1.4); updateTankPipe(); }
+    if (kind === 'tank') { TANK_POS.set(x + TANK_LOOK[tankLevel].r - 1.5, 0, z); updateTankPipe(); }
     refreshGrass();
   };
 
@@ -2485,7 +2510,10 @@ export function createWorld(scene: THREE.Scene) {
     /** لون الخزان (null = الأصلي) وعلم الدولة (رمز ISO أو null) */
     setTankStyle(color: number | null) { tankColor = color; buildTank(tankLevel); },
     /** يشيل الخزان القديم ويحط الأكبر مكانه (0..3) */
-    setTankLevel(lv: number) { tankLevel = Math.max(0, Math.min(TANK_LOOK.length - 1, Math.floor(lv) || 0)); buildTank(tankLevel); },
+    setTankLevel(lv: number) {
+      tankLevel = Math.max(0, Math.min(TANK_LOOK.length - 1, Math.floor(lv) || 0)); buildTank(tankLevel);
+      const c = clampTarget('tank', anchors.tank.x, anchors.tank.z); setPosition('tank', c.x, c.z);   // الخزان الأكبر ما يطلع برّه الحدود
+    },
     setPumpOn(on: boolean) {
       pumpLightMat.color.set(on ? 0x22cc55 : 0xaa2222);
       pumpLightMat.emissive.set(on ? 0x0a5520 : 0x551111);
@@ -2494,7 +2522,7 @@ export function createWorld(scene: THREE.Scene) {
     /** يسجّل عائق إضافي (البرج): y غير معرّف = حركة لاعب، وإذا معرّف = فحص كاميرا */
     setExtraBlock(fn: ((x: number, z: number, r: number, y?: number) => boolean) | null) { extraBlock = fn; },
     camBlocked(x: number, y: number, z: number, r: number) {
-      if (extraBlock && extraBlock(x, z, r, y)) return true;
+      if (extraBlock && moving !== 'tower' && extraBlock(x, z, r, y)) return true;
       for (const b of traffic.blocks) if (y < b.h + .1 && x > b.x0 - r && x < b.x1 + r && z > b.z0 - r && z < b.z1 + r) return true;
       for (const o of obstacles) {
         if (o.kind === moving || (o.active && !o.active())) continue;
@@ -2557,7 +2585,7 @@ export function createWorld(scene: THREE.Scene) {
         if (isPen(f) || !placed(f) || (f === 'house' && houseLevel < 1)) continue;
         const a = anchors[f], o = EXT[f];
         const fr = { x0: a.x + o.minX, x1: a.x + o.maxX, z0: a.z + o.minZ, z1: a.z + o.maxZ };
-        if (f === 'well') { fr.x0 -= 4; fr.x1 += 4; fr.z0 -= 4; fr.z1 += 4; }   // حرم البئر/المضخة/الخزان: ممر للاعب
+        if (f === 'well' || f === 'tank') { fr.x0 -= 2; fr.x1 += 2; fr.z0 -= 2; fr.z1 += 2; }   // حرم البئر والخزان: ممر للاعب
         fixed.push(sw ? { x0: fr.z0, x1: fr.z1, z0: fr.x0, z1: fr.x1 } : fr);
       }
       // صف الحظيرة: كل الحظائر اللي تتقاطع معها بالعمق (مباشرة أو بالسلسلة)
@@ -2665,7 +2693,7 @@ export function createWorld(scene: THREE.Scene) {
     setSnowCover(v: number) { const o = Math.max(0, 1 - v * 4); setAnimalShadowOpacity(o); setCowShadowOpacity(o); },
     relayoutPens() { for (const k of PEN_KINDS) if (penLv[k] >= 1) buildPen(k, penLv[k]); refreshGrass(); },
     isBlocked(x: number, z: number, r: number) {
-      if (extraBlock && extraBlock(x, z, r)) return true;
+      if (extraBlock && moving !== 'tower' && extraBlock(x, z, r)) return true;
       for (const b of traffic.blocks) if (x > b.x0 - r && x < b.x1 + r && z > b.z0 - r && z < b.z1 + r) return true;
       for (const o of obstacles) {
         if (o.kind === moving || (o.active && !o.active())) continue;
@@ -2699,15 +2727,19 @@ export function createWorld(scene: THREE.Scene) {
     setPosition,
     /** هل يصلح وضع المبنى هنا؟ (لا تداخل مع مبنى آخر ولا مع محاصيل) */
     canPlace(kind: PlaceKind, x: number, z: number, cropsIn: (x0: number, x1: number, z0: number, z1: number) => boolean) {
-      const e = EXT[kind], m = 0.6;
+      return this.placeCheck(kind, x, z, cropsIn).ok;
+    },
+    /** نفس canPlace بس يرجّع السبب: with = اسم المبنى اللي يتداخل معه، أو 'crops' إذا في محاصيل */
+    placeCheck(kind: PlaceKind, x: number, z: number, cropsIn: (x0: number, x1: number, z0: number, z1: number) => boolean): { ok: boolean; with?: PlaceKind | 'crops' } {
+      const e = EXT[kind], m = 0.4;
       const r = { x0: x + e.minX, x1: x + e.maxX, z0: z + e.minZ, z1: z + e.maxZ };
-      if (kind === 'market') return marketSpotFree(x, z);
+      if (kind === 'market') return { ok: marketSpotFree(x, z) };
       for (const k of PLACE_KINDS) {
         if (k === kind || !placed(k)) continue;
         const a = anchors[k], o = EXT[k];
-        if (r.x0 < a.x + o.maxX + m && r.x1 > a.x + o.minX - m && r.z0 < a.z + o.maxZ + m && r.z1 > a.z + o.minZ - m) return false;
+        if (r.x0 < a.x + o.maxX + m && r.x1 > a.x + o.minX - m && r.z0 < a.z + o.maxZ + m && r.z1 > a.z + o.minZ - m) return { ok: false, with: k };
       }
-      return !cropsIn(r.x0 - 0.8, r.x1 + 0.8, r.z0 - 0.8, r.z1 + 0.8);
+      return cropsIn(r.x0 - 0.5, r.x1 + 0.5, r.z0 - 0.5, r.z1 + 0.5) ? { ok: false, with: 'crops' } : { ok: true };
     },
     showFootprint(kind: PlaceKind, x: number, z: number, ok: boolean) {
       const e = EXT[kind];
@@ -2716,7 +2748,7 @@ export function createWorld(scene: THREE.Scene) {
       (footprint.material as THREE.MeshBasicMaterial).color.set(ok ? 0x33ff66 : 0xff3333);
     },
     getPlaces(): Record<PlaceKind, [number, number]> {
-      return { house: [HOUSE_POS.x, HOUSE_POS.z], well: [WELL_POS.x, WELL_POS.z], market: [MARKET_POS.x, MARKET_POS.z],
+      return { house: [HOUSE_POS.x, HOUSE_POS.z], well: [WELL_POS.x, WELL_POS.z], tank: [anchors.tank.x, anchors.tank.z], tower: [anchors.tower.x, anchors.tower.z], market: [MARKET_POS.x, MARKET_POS.z],
         coop: [anchors.coop.x, anchors.coop.z], goatpen: [anchors.goatpen.x, anchors.goatpen.z], cowpen: [anchors.cowpen.x, anchors.cowpen.z] };
     },
     setPlaces(p: Partial<Record<string, [number, number]>> | undefined) {
@@ -2726,7 +2758,14 @@ export function createWorld(scene: THREE.Scene) {
         if (k === 'market' && v && (v[1] < 46 || (v[0] === 9.5 && v[1] === 55))) continue;   // حفظ قديم: السوق كان داخل المزرعة، نستعمل المكان الجديد برّه الحائط
         if (v && Number.isFinite(v[0]) && Number.isFinite(v[1])) { const c = clampTarget(k, v[0], v[1]); setPosition(k, c.x, c.z); }
       }
-    }
+      // حفظ قديم بدون مكان للخزان: يبقى بجنب البئر مثل قبل
+      const w = p.well, t = p.tank;
+      if (!(t && Number.isFinite(t[0]) && Number.isFinite(t[1])) && w && Number.isFinite(w[0]) && Number.isFinite(w[1])) {
+        const c = clampTarget('tank', w[0] + 4, w[1]); setPosition('tank', c.x, c.z);
+      }
+    },
+    /** يربط حركة البرج بنظام القنص؛ ويُستدعى فوراً بمكانه الحالي */
+    onTowerMove(cb: (x: number, z: number) => void) { towerCb = cb; cb(anchors.tower.x, anchors.tower.z); }
   };
 }
 export type World = ReturnType<typeof createWorld>;

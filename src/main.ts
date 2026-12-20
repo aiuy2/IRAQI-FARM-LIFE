@@ -11,7 +11,7 @@ import { initStore, type ShopRow, type PaverShop } from './store';
 import { initSocial } from './systems/social';
 import { initProfile } from './systems/profile';
 import { Pavers, PAVERS, PAVER_BY_ID, PAVER_REFUND, paverThumb, PAVER_LIMIT, type PaverItem, type PaverResult } from './systems/pavers';
-import { Hunting } from './systems/hunting';
+import { Hunting, TOWER } from './systems/hunting';
 import { Atmosphere, QUALITY_NAMES, QUALITY_ORDER, getQuality, setQuality } from './systems/weather';
 import {
   CROPS, CROP_ORDER, CROP_BY_NAME, REFUND_RATE, type CropType, START_MONEY, TANK_TIERS, PUMP_TIERS,
@@ -182,6 +182,7 @@ const PLANT_REACH = 2.0;
 function plantReach() { return world.onPaver(player.position.x, player.position.z) ? 0 : PLANT_REACH; }
 
 // ---------- برج القنص 🎯 (يتبنى بالمزرعة؛ السلاح يطلع فقط لمن اللاعب يصعد لفوق) ----------
+{ const tp = world.getPlaces().tower; TOWER.x = tp[0]; TOWER.z = tp[1]; }   // مكان البرج المحفوظ (اللاعب ينقله من قائمة النقل)
 const hunt = new Hunting({
   scene, camera, world, player, visiting: !!visiting,
   getMoney: () => state.money, setMoney: v => { state.money = v; updateHud(); },
@@ -192,6 +193,7 @@ const hunt = new Hunting({
   stopAuto: () => { autoOn = false; },
   saved: saved.hunt
 });
+world.onTowerMove((x, z) => hunt.setTowerPos(x, z));
 
 function updateHud() {
   $('#money').innerHTML = `${COIN}<b class="cur-n">${fmt(state.money)}</b>`;
@@ -1020,9 +1022,9 @@ $('#plantMenu').querySelectorAll<HTMLButtonElement>('[data-pm]').forEach(b => b.
 }));
 
 // ---------- نقل البيت / البئر / السوق ----------
-const MOVE_NAMES: Record<PlaceKind, string> = { house: 'البيت', well: 'البئر والخزان', market: 'السوق', coop: 'حظيرة الدجاج', goatpen: 'حظيرة الماعز', cowpen: 'حظيرة البقر' };
-const MOVE_DIST: Record<PlaceKind, number> = { house: 10, well: 7, market: 6, coop: 6, goatpen: 7, cowpen: 8 };
-let mv: { kind: PlaceKind; orig: [number, number]; x: number; z: number; ok: boolean; refund?: number; refundGems?: number; revert?: { lv: number; max: number } } | null = null;
+const MOVE_NAMES: Record<PlaceKind, string> = { house: 'البيت', well: 'البئر والمضخة', tank: 'خزان الماء', tower: 'برج القنص', market: 'السوق', coop: 'حظيرة الدجاج', goatpen: 'حظيرة الماعز', cowpen: 'حظيرة البقر' };
+const MOVE_DIST: Record<PlaceKind, number> = { house: 10, well: 7, tank: 7, tower: 8, market: 6, coop: 6, goatpen: 7, cowpen: 8 };
+let mv: { kind: PlaceKind; orig: [number, number]; x: number; z: number; ok: boolean; nx: number; nz: number; why?: PlaceKind | 'crops'; refund?: number; refundGems?: number; revert?: { lv: number; max: number } } | null = null;
 // ---------- نقل نبتة (نخلة أو أي شتلة) ----------
 let pm: { crop: Crop; ox: number; oz: number; ok: boolean } | null = null;
 function startPlantMove(target?: Crop) {
@@ -1045,17 +1047,25 @@ function updatePlantMove() {
 // refund: إذا كانت حظيرة جديدة لسا ما تثبتت، الإلغاء يرجّع الفلوس ويشيلها
 function beginMove(kind: PlaceKind, refund?: number, revert?: { lv: number; max: number }, refundGems = 0) {
   const p = world.getPlaces()[kind];
-  mv = { kind, orig: [p[0], p[1]], x: NaN, z: NaN, ok: true, refund, refundGems, revert };
+  if (kind === 'tower' && hunt.busy) return message('انزل من البرج أول وبعدين انقله.');
+  mv = { kind, orig: [p[0], p[1]], x: NaN, z: NaN, ok: true, nx: 0, nz: 0, refund, refundGems, revert };
   world.startMove(kind);
   if (state.pumpOn && kind === 'well') { state.pumpOn = false; world.setPumpOn(false); }
   $('#moveMenu').classList.add('hidden'); $('#moveBar').classList.remove('hidden');
   message(refund !== undefined
-    ? `اختر مكان ${MOVE_NAMES[kind]}: امشِ ودوّر الكاميرا، الأخضر = صالح، الأحمر = غير صالح، وبعدين اضغط تثبيت. (الإلغاء يرجّع فلوسك)`
-    : `انقل ${MOVE_NAMES[kind]}: امشِ ودوّر الكاميرا، المربع الأخضر = مكان صالح، الأحمر = غير صالح.`);
+    ? `اختر مكان ${MOVE_NAMES[kind]}: امشِ ودوّر الكاميرا، الأخضر = صالح، الأحمر = غير صالح، والأسهم ⬆️⬇️⬅️➡️ تحرّكه متر متر، وبعدين تثبيت. (الإلغاء يرجّع فلوسك)`
+    : `انقل ${MOVE_NAMES[kind]} لأي مكان تريده: امشِ ودوّر الكاميرا، الأخضر = صالح، الأحمر = غير صالح، والأسهم تحرّكه متر متر.`);
 }
 document.querySelectorAll<HTMLButtonElement>('[data-move]').forEach(b => b.addEventListener('click', () => {
   if (b.dataset.move === 'plant') return startPlantMove();
   beginMove(b.dataset.move as PlaceKind);
+}));
+// أسهم التحريك الدقيق: تزحزح المبنى متر متر بالنسبة لاتجاه الكاميرا (تبقى الإزاحة وانت تمشي)
+document.querySelectorAll<HTMLButtonElement>('[data-nudge]').forEach(b => b.addEventListener('click', () => {
+  if (!mv) return message('الأسهم تحرّك المباني بس (مو النبتة).');
+  const f = snap(-Math.sin(cameraAngle), -Math.cos(cameraAngle)), rt = snap(Math.cos(cameraAngle), -Math.sin(cameraAngle));
+  const d = b.dataset.nudge, [dx, dz] = d === 'up' ? f : d === 'down' ? [-f[0], -f[1]] : d === 'right' ? rt : [-rt[0], -rt[1]];
+  mv.nx += dx; mv.nz += dz; mv.x = NaN; mv.z = NaN;
 }));
 $('#moveMenuCancel').addEventListener('click', () => { $('#moveMenu').classList.add('hidden'); message('تم إلغاء النقل.', 2000); });
 function endMove() { world.endMove(); mv = null; $('#moveBar').classList.add('hidden'); }
@@ -1065,7 +1075,7 @@ $('#moveOk').addEventListener('click', () => {
     endPlantMove(false); save(false); return message('تم نقل النبتة وتثبيتها.');
   }
   if (!mv) return;
-  if (!mv.ok) return message('المكان غير صالح (أحمر): يتداخل مع مبنى آخر أو مع محاصيل.');
+  if (!mv.ok) return message(mv.why === 'crops' ? 'المكان غير صالح (أحمر): توجد محاصيل (نخيل أو شتلات) بالمنطقة. انقلها أو غيّر المكان.' : mv.why ? `المكان غير صالح (أحمر): يتداخل مع ${MOVE_NAMES[mv.why]}. حرّكه بالأسهم أو غيّر المكان.` : 'المكان غير صالح (أحمر).');
   const name = MOVE_NAMES[mv.kind];
   endMove(); save(false); message(`تم نقل ${name} وتثبيته.`);
 });
@@ -1085,8 +1095,8 @@ $('#moveCancel').addEventListener('click', () => {
 function updateMove() {
   if (!mv) return;
   const D = MOVE_DIST[mv.kind];
-  const tx = Math.round(player.position.x - Math.sin(cameraAngle) * D);
-  const tz = Math.round(player.position.z - Math.cos(cameraAngle) * D);
+  const tx = Math.round(player.position.x - Math.sin(cameraAngle) * D) + mv.nx;
+  const tz = Math.round(player.position.z - Math.cos(cameraAngle) * D) + mv.nz;
   // الحظيرة: الباب يواجه اللاعب دائماً أثناء النقل
   if (PEN_KINDS.includes(mv.kind as EstateKind)) {
     const ex = player.position.x - mv.x, ez = player.position.z - mv.z;
@@ -1096,7 +1106,8 @@ function updateMove() {
   if (c.x === mv.x && c.z === mv.z) return;
   mv.x = c.x; mv.z = c.z;
   world.setPosition(mv.kind, c.x, c.z);
-  mv.ok = world.canPlace(mv.kind, c.x, c.z, (a, b2, c2, d) => farm.anyIn(a, b2, c2, d));
+  const chk = world.placeCheck(mv.kind, c.x, c.z, (a, b2, c2, d) => farm.anyIn(a, b2, c2, d));
+  mv.ok = chk.ok; mv.why = chk.with;
   world.showFootprint(mv.kind, c.x, c.z, mv.ok);
 }
 $('#penFeed').addEventListener('click', () => { feedAnimals($('#penBox').dataset.pen ?? ''); updateHud(); });
