@@ -201,7 +201,7 @@ export function createHut(scene: THREE.Scene, saved?: HutSave) {
   document.body.appendChild(btn);
   function sit(on: boolean) {
     seated = on;
-    lookYaw = lookPitch = 0; panel.style.display = on ? 'flex' : 'none';
+    lookYaw = lookPitch = 0; showList();
     if (on && list[album]) {
       if (!video) {
         video = document.createElement('video'); video.loop = true; video.playsInline = true; video.src = list[album].src;
@@ -215,13 +215,39 @@ export function createHut(scene: THREE.Scene, saved?: HutSave) {
   }
   // 🎬 قائمة التشغيل على جنب
   const panel = document.createElement('div');
-  panel.style.cssText = 'position:fixed;left:8px;top:calc(env(safe-area-inset-top) + 90px);z-index:30;display:none;flex-direction:column;gap:6px;width:122px;max-height:38vh;overflow-y:auto;padding:8px;border-radius:14px;background:#10241ae0;border:1px solid #fff3';
+  panel.style.cssText = 'position:fixed;left:8px;top:calc(env(safe-area-inset-top) + 134px);z-index:30;display:none;flex-direction:column;gap:6px;width:160px;max-height:38vh;overflow-y:auto;padding:8px;border-radius:14px;background:#10241ae0;border:1px solid #fff3';
   document.body.appendChild(panel);
+  // زر إظهار/إخفاء القائمة (يطلع بس وهو گاعد)
+  let open = false;
+  const toggle = document.createElement('button');
+  toggle.style.cssText = 'position:fixed;left:8px;top:calc(env(safe-area-inset-top) + 90px);z-index:30;display:none;padding:8px 12px;border-radius:12px;border:1px solid #fff5;background:#10241ae0;color:#fff;font:700 13px system-ui';
+  const showList = () => {
+    toggle.style.display = seated ? 'block' : 'none';
+    panel.style.display = seated && open ? 'flex' : 'none';
+    toggle.textContent = open ? '✖ إخفاء القائمة' : '🎬 قائمة التشغيل';
+  };
+  toggle.onclick = () => { open = !open; showList(); };
+  document.body.appendChild(toggle);
+  const remove = (i: number) => {
+    const [v] = list.splice(i, 1);
+    const current = i === album;
+    if (i < album) album--;
+    if (album >= list.length) album = 0;
+    if (current && video) {
+      if (list.length) play(album);
+      else { video.pause(); video.removeAttribute('src'); video.load(); screenMat.map = null; screenMat.color.set(0x070707); screenMat.needsUpdate = true; }
+    }
+    if (v.src.startsWith('blob:')) URL.revokeObjectURL(v.src);
+    draw();
+  };
   const file = document.createElement('input'); file.type = 'file'; file.accept = 'video/*'; file.multiple = true;
   const play = (i: number) => {
     if (!list.length) return;
     album = (i + list.length) % list.length;
-    if (video) { video.src = list[album].src; video.play().catch(() => {}); }
+    if (video) {
+      video.src = list[album].src; video.play().catch(() => {});
+      if (seated) { screenMat.map = tex; screenMat.color.set(0xffffff); screenMat.needsUpdate = true; }
+    } else if (seated) sit(true);
     draw();
   };
   file.onchange = () => {
@@ -240,7 +266,13 @@ export function createHut(scene: THREE.Scene, saved?: HutSave) {
     };
     b(video?.paused ? '▶ تشغيل' : '⏸ إيقاف', () => { if (video?.paused) video.play().catch(() => {}); else video?.pause(); });
     b('⏭ التالي', () => play(album + 1));
-    list.forEach((v, i) => b('🎬 ' + v.name, () => play(i), i === album));
+    list.forEach((v, i) => {
+      b('🎬 ' + v.name, () => play(i), i === album);
+      const row = document.createElement('div'); row.style.cssText = 'display:flex;flex:none;gap:4px';
+      const name = panel.lastElementChild as HTMLElement; name.style.flex = '1'; name.style.minWidth = '0';
+      b('🗑️', () => remove(i));
+      row.append(name, panel.lastElementChild!); panel.appendChild(row);
+    });
     b('📂 من موبايلي', () => { picking = true; file.click(); });
   }
   window.addEventListener('focus', () => setTimeout(() => { picking = false; }, 500));
