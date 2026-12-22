@@ -123,6 +123,8 @@ for (const a of ANIMAL_TYPES) {
 }
 const upgrade = new HouseUpgrade(scene);
 upgrade.setLevel(world.houseLevel, world.houseGroup);
+// أعلى مستوى بيت يملكه اللاعب (المعروض ممكن يكون أقل إذا رجع لبيت قديم)
+let houseMax = Math.max(Number(saved.houseMax) || 0, world.houseLevel);
 farm.restore(saved.crops);
 pavers.restore(saved.pavers);
 if (saved.player) player.position.set(saved.player[0], 0, saved.player[2]);
@@ -285,9 +287,9 @@ function updateHud() {
   world.setTankLabel(state.tank, tankCap(), state.pumpOn);   // عداد الماء صار فوق الخزان بالعالم
   $('#season').textContent = `${atm.season.icon} ${atm.season.name}`;
   document.querySelector<HTMLButtonElement>('[data-action="quality"]')!.textContent = `🎨 الرسوميات: ${QUALITY_NAMES[quality]}`;
-  $('#house').textContent = buildEndsAt ? `🔨 مستوى ${world.houseLevel + 1} · باقي ${timeLeft()}` : '';   // اسم البيت انشال من الشاشة (يبين بس وقت الترقية)
+  $('#house').textContent = buildEndsAt ? `🔨 مستوى ${houseMax + 1} · باقي ${timeLeft()}` : '';   // اسم البيت انشال من الشاشة (يبين بس وقت الترقية)
   const buildBtn = document.querySelector<HTMLButtonElement>('[data-action="build"]')!;
-  const cost = world.nextHouseCost();
+  const cost = HOUSE_COSTS[houseMax] ?? 0;
   buildBtn.textContent = buildEndsAt ? `🔨 باقي ${timeLeft()}` : cost ? `🏠 ${world.houseLevel ? 'تطوير' : 'بناء'} (${fmt(cost)})` : '🏠 البيت مكتمل';
   const pumpBtn = document.querySelector<HTMLButtonElement>('[data-action="water"]')!;
   pumpBtn.textContent = state.pumpOn ? '⏹ إيقاف المضخة' : '💧 تشغيل المضخة';
@@ -393,16 +395,16 @@ function timeLeft() {
 }
 function startUpgrade() {
   if (buildEndsAt) return message(`العمال يشتغلون 👷 باقي ${timeLeft()}.`);
-  const cost = world.nextHouseCost();
+  const cost = HOUSE_COSTS[houseMax] ?? 0;
   if (!cost) return message('بيتك واصل آخر مستوى 👑');
   if (state.money < cost) return message(`تحتاج ${fmt(cost)} د.ع للتطوير.`);
-  state.money -= cost; buildEndsAt = Date.now() + HOUSE_HOURS[world.houseLevel] * 3600000;
-  upgrade.setBuilding(world.houseLevel + 1); save(false);
-  message(`بدأ العمال بالبناء 👷 المدة ${duration(HOUSE_HOURS[world.houseLevel])}.`);
+  state.money -= cost; buildEndsAt = Date.now() + HOUSE_HOURS[houseMax] * 3600000;
+  upgrade.setBuilding(houseMax + 1); save(false);
+  message(`بدأ العمال بالبناء 👷 المدة ${duration(HOUSE_HOURS[houseMax])}.`);
 }
 function checkBuild() {
   if (!buildEndsAt || Date.now() < buildEndsAt) return;
-  buildEndsAt = 0; world.buildHouse(); upgrade.setBuilding(0);
+  buildEndsAt = 0; world.setHouseLevel(++houseMax); upgrade.setBuilding(0);
   upgrade.setLevel(world.houseLevel, world.houseGroup); atm.scan(); save(false);
   message(`مبروك 🎉 اكتمل البناء: ${HOUSE_NAMES[world.houseLevel]}`);
 }
@@ -413,8 +415,8 @@ function houseThumb(lv: number) {
   if (!thumbs.has(k)) {
     const cur = world.houseLevel;
     world.setHouseLevel(lv); upgrade.setLevel(lv, world.houseGroup);
-    const p = HOUSE_POS;
-    thumbs.set(k, snapshot(scene, new THREE.Vector3(p.x + 8, p.y + 10, p.z + 30), new THREE.Vector3(p.x + 2, p.y + 4, p.z), [world.houseGroup, upgrade.group]));
+    const p = HOUSE_POS, z = lv <= 3 ? 0.6 : lv <= 7 ? 0.8 : 1;   // البيت الصغير نقرب عليه أكثر
+    thumbs.set(k, snapshot(scene, new THREE.Vector3(p.x + 2 + 6 * z, p.y + 4 + 6 * z, p.z + 30 * z), new THREE.Vector3(p.x + 2, p.y + 4, p.z), [world.houseGroup, upgrade.group]));
     world.setHouseLevel(cur); upgrade.setLevel(cur, world.houseGroup);
   }
   return thumbs.get(k);
@@ -432,17 +434,23 @@ const houseShop = {
   money: () => state.money,
   rows: (): ShopRow[] => HOUSE_COSTS.map((price, i) => {
     const lv = i + 1, cur = world.houseLevel;
-    const status = lv === cur ? 'current' : lv < cur ? 'owned' : lv === cur + 1 && !buildEndsAt ? 'available' : 'locked';
+    const status = lv === cur ? 'current' : lv <= houseMax ? 'owned' : lv === houseMax + 1 && !buildEndsAt ? 'available' : 'locked';
     return {
       id: String(lv), name: `${lv}. ${HOUSE_NAMES[lv]}`, emoji: lv >= 9 ? '🏰' : lv >= 4 ? '🏘️' : '🏠',
       bg: lv >= 9 ? '#b8962e' : '#7a6a3a', price, status, thumb: houseThumb(lv),
       desc: `مدة البناء: ${duration(HOUSE_HOURS[i])}`,
-      label: buildEndsAt && lv === cur + 1 ? `👷 ${timeLeft()}` : undefined
+      btn: lv !== cur && lv <= houseMax ? 'تفعيل' : undefined,
+      label: buildEndsAt && lv === houseMax + 1 ? `👷 ${timeLeft()}` : undefined
     };
   }),
-  buy: () => startUpgrade()
+  buy: (id: string) => {
+    const lv = Number(id);
+    if (lv > houseMax) return startUpgrade();
+    world.setHouseLevel(lv); upgrade.setLevel(lv, world.houseGroup); atm.scan(); save(false); updateHud();
+    message(`تم تفعيل: ${HOUSE_NAMES[lv]} 🏠`);
+  }
 };
-if (buildEndsAt) upgrade.setBuilding(world.houseLevel + 1);
+if (buildEndsAt) upgrade.setBuilding(houseMax + 1);
 
 // ---------- تطوير المزرعة: السوق · باب المزرعة · الحائط · إضاءة الكهرباء ----------
 const estateShop = (kind: EstateKind) => ({
@@ -754,7 +762,7 @@ function collect(): SaveData {
   return {
     money: state.money, gems: state.gems, boostEnds: state.boostEnds, lastDaily, waterLitres: Math.round(state.tank),
     player: [player.position.x, player.position.y, player.position.z],
-    houseBuilt: world.houseBuilt, houseLevel: world.houseLevel, buildEndsAt, places: world.getPlaces(), penRot: world.getPenRots(), marketV: 5,
+    houseBuilt: world.houseBuilt, houseLevel: world.houseLevel, houseMax, buildEndsAt, places: world.getPlaces(), penRot: world.getPenRots(), marketV: 5,
     crops: farm.serialize(), pavers: pavers.serialize(), inventory: state.inventory, pumpOn: state.pumpOn,
     tankLevel: state.tankLevel, pumpLevel: state.pumpLevel, tankColor: state.tankColor,
     dripOwned: state.dripOwned, dripOn: state.dripOn, weather: atm.serialize(),
@@ -1287,7 +1295,7 @@ function animate() {
     world.setShelter(atm.cur === 'snow'); world.setSnowCover(atm.snow);
     setFoliageLight(hemi.intensity / 2.0 - 0.18);
     checkBuild();
-    upgrade.update(dt, buildEndsAt ? 1 - (buildEndsAt - Date.now()) / (HOUSE_HOURS[world.houseLevel] * 3600000) : 0, false);
+    upgrade.update(dt, buildEndsAt ? 1 - (buildEndsAt - Date.now()) / (HOUSE_HOURS[houseMax] * 3600000) : 0, false);
     runPump(dt); runDrip(dt); farm.update(dt);
     hudTimer += dt; if (hudTimer > 0.25) { hudTimer = 0; updateHud(); }
     renderer.render(scene, camera);
@@ -1400,7 +1408,7 @@ function animate() {
     lastSeason = atm.season.name;
   }
   checkBuild();
-  upgrade.update(dt, buildEndsAt ? 1 - (buildEndsAt - Date.now()) / (HOUSE_HOURS[world.houseLevel] * 3600000) : 0, inHouse);
+  upgrade.update(dt, buildEndsAt ? 1 - (buildEndsAt - Date.now()) / (HOUSE_HOURS[houseMax] * 3600000) : 0, inHouse);
 
   updateMove();
   updatePlantMove();

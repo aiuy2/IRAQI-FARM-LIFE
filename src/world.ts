@@ -1232,15 +1232,26 @@ export function createWorld(scene: THREE.Scene) {
 
   // --- تلفزيون قديم أبيض وأسود (على طاولة خشب بالجدار الخلفي) ---
   L1.add(box(1.3, 0.5, 0.7, 0x6b4a2b, 0.9, 0.3, -2.35));              // الطاولة
-  L1.add(box(1.0, 0.72, 0.62, 0x4e3320, 0.9, 0.91, -2.4));            // جسم التلفزيون الخشبي
-  L1.add(box(0.72, 0.54, 0.04, 0x0d0d0d, 0.78, 0.97, -2.09));         // إطار الشاشة
-  L1.add(box(0.2, 0.3, 0.03, 0x241810, 1.25, 0.8, -2.08));            // سماعة
-  for (const ky of [1.1, 0.99]) { const k = cyl(0.045, 0.045, 0.05, 0xd8d0b8, 1.25, ky, -2.08, 10); k.rotation.x = Math.PI / 2; L1.add(k); }
-  L1.add(box(0.18, 0.06, 0.14, 0x1a1a1a, 0.9, 1.3, -2.4));            // قاعدة الهوائي
+  const tvOld = new THREE.Group(); L1.add(tvOld);
+  tvOld.add(box(1.0, 0.72, 0.62, 0x4e3320, 0.9, 0.91, -2.4));            // جسم التلفزيون الخشبي
+  tvOld.add(box(0.72, 0.54, 0.04, 0x0d0d0d, 0.78, 0.97, -2.09));         // إطار الشاشة
+  tvOld.add(box(0.2, 0.3, 0.03, 0x241810, 1.25, 0.8, -2.08));            // سماعة
+  for (const ky of [1.1, 0.99]) { const k = cyl(0.045, 0.045, 0.05, 0xd8d0b8, 1.25, ky, -2.08, 10); k.rotation.x = Math.PI / 2; tvOld.add(k); }
+  tvOld.add(box(0.18, 0.06, 0.14, 0x1a1a1a, 0.9, 1.3, -2.4));            // قاعدة الهوائي
   for (const s of [-1, 1]) {                                          // هوائي بقرنين
     const rod = cyl(0.012, 0.012, 0.7, 0x2b2b2b, 0.9 + s * 0.168, 1.607, -2.4, 5);
-    rod.rotation.z = -s * 0.5; L1.add(rod);
+    rod.rotation.z = -s * 0.5; tvOld.add(rod);
   }
+  // بلازما: 32 بوصة (بيت 4–6) و 75 بوصة (بيت 7–10)
+  const flatTv = (w: number, h: number, y: number) => {
+    const g = new THREE.Group(); g.visible = false; L1.add(g);
+    g.add(box(w + .06, h + .06, .06, 0x0b0b0d, 0.9, y, -2.4));           // الإطار
+    g.add(box(.14, y - h / 2 - .55, .06, 0x1c1c20, 0.9, (y - h / 2 + .55) / 2, -2.43));  // الرقبة
+    g.add(box(w * .45, .035, .24, 0x1c1c20, 0.9, .57, -2.38));           // القاعدة
+    return { g, w, h, y };
+  };
+  const tv32 = flatTv(.9, .52, .98), tv75 = flatTv(1.9, 1.08, 1.3);
+  tv75.g.add(box(2.1, .1, .6, 0x2a1c12, 0.9, .5, -2.35));                // طاولة أعرض للشاشة الكبيرة
   const TVW = 64, TVH = 48;
   const tvCanvas = document.createElement('canvas'); tvCanvas.width = TVW; tvCanvas.height = TVH;
   const tvCtx = tvCanvas.getContext('2d')!;
@@ -1353,7 +1364,7 @@ export function createWorld(scene: THREE.Scene) {
   const tvAnchorV = new THREE.Vector3();
   const tvPlace = (cam: THREE.Camera) => {
     if (!tvPanel || !tvPanelOn) return;
-    tvAnchorV.set(HOUSE_POS.x + 0.9, 1.95, HOUSE_POS.z - 2.4).project(cam);
+    tvAnchorV.set(HOUSE_POS.x + 0.9, houseLevel >= 7 ? 2.15 : 1.95, HOUSE_POS.z - 2.4).project(cam);
     if (tvAnchorV.z > 1) { tvPanel.style.visibility = 'hidden'; return; }   // التلفزيون خلف الكاميرا
     tvPanel.style.visibility = 'visible';
     const hw = tvPanel.offsetWidth / 2 + 6;
@@ -1412,6 +1423,11 @@ export function createWorld(scene: THREE.Scene) {
     L1.visible = houseLevel >= 1; L2.visible = houseLevel >= 2; L3.visible = houseLevel >= 3;
     house.visible = houseLevel >= 1;
     roofTank.visible = houseLevel < 4;
+    // التلفزيون حسب مستوى البيت
+    const flat = houseLevel >= 7 ? tv75 : houseLevel >= 4 ? tv32 : null;
+    tvOld.visible = !flat; tv32.g.visible = flat === tv32; tv75.g.visible = flat === tv75;
+    tvScreen.position.set(flat ? 0.9 : 0.78, flat ? flat.y : 0.97, flat ? -2.362 : -2.065);
+    tvScreen.scale.set(flat ? flat.w / 0.62 : 1, flat ? flat.h / 0.46 : 1, 1);
     refreshGrass();
   }
   setHouseLevel(0);

@@ -9,6 +9,7 @@ export type SaveData = {
   player: [number, number, number];
   houseBuilt: boolean;     // للتوافق مع الحفظ القديم
   houseLevel?: number;
+  houseMax?: number;      // أعلى بيت مملوك
   buildEndsAt?: number;    // وقت انتهاء بناء البيت (ms)، 0 = ماكو
   crops?: CropSave[];
   pavers?: { t: string; x: number; z: number; r: number }[];   // الأرصفة
