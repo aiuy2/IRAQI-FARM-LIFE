@@ -727,6 +727,10 @@ export function createWorld(scene: THREE.Scene) {
       bx(1.75, .16, 1.95, gold, x, 3.0, GATE_Z);
       bx(1.95, .25, 2.15, stone, x, 4.52, GATE_Z); bx(2.15, .22, 2.35, stone, x, 4.76, GATE_Z); bx(2.0, .1, 2.2, gold, x, 4.92, GATE_Z);
       mesh(new THREE.CylinderGeometry(.75, .85, .35, 20), stone, x, 5.1, GATE_Z);
+      for (let a = 0; a < 8; a++) {
+        const t = a * Math.PI / 4, px = x + Math.sin(t) * .65, pz = GATE_Z + Math.cos(t) * .65;
+        bx(.32, .26, .18, stone, px, 5.4, pz).rotation.y = t; bx(.18, .18, .18, gold, px, 5.62, pz).rotation.y = t;
+      }
     }
     const lw = 2 * (px - .8) + .4;
     tbx(lw, .8, 1.5, brick, 0, 3.95, GATE_Z, 1);
@@ -884,6 +888,11 @@ export function createWorld(scene: THREE.Scene) {
       mesh(new THREE.CylinderGeometry(.95, 1.05, 1.3, 20), lime, x, 6.9, z);
       for (let a = 0; a < 4; a++) bx(.3, .7, .06, mm(0xffe9a0, .3, 0, 0xffc860, .7), x + Math.sin(a * Math.PI / 2) * .98, 6.92, z + Math.cos(a * Math.PI / 2) * .98).rotation.y = a * Math.PI / 2;
       mesh(new THREE.CylinderGeometry(1.1, 1.1, .12, 20), gold, x, 7.6, z);
+      for (let a = 0; a < 10; a++) {   // شرفات مدرجة
+        const t = a * Math.PI / 5, px = x + Math.sin(t) * .95, pz = z + Math.cos(t) * .95;
+        bx(.42, .3, .2, lime, px, 7.81, pz).rotation.y = t; bx(.22, .22, .2, gold, px, 8.07, pz).rotation.y = t;
+      }
+      B.cyl(.04, .05, 1.7, gold, x, 8.5, z, 6); bx(.8, .42, .04, cobalt, x + .42, 9.1, z);
     }
     for (const s of [-1, 1]) {                                          // جناحان حجريان بمحاريب وقبّة
       const x = s * 9.4;
@@ -891,6 +900,9 @@ export function createWorld(scene: THREE.Scene) {
       for (const dx of [-1.2, 1.2]) { extrude(archPts(.7, .28, 12), 1.52, gold, x + dx, .9, GATE_Z); extrude(archPts(.58, .25, 12), 1.56, cobalt, x + dx, .9, GATE_Z); }
       for (const zf of [-1, 1]) tbx(4.0, .6, .06, tile, x, 3.7, GATE_Z + zf * .76, .5);
       bx(4.7, .12, 1.8, gold, x, 4.2, GATE_Z); bx(4.6, .25, 1.7, limeD, x, 4.45, GATE_Z); bx(4.7, .1, 1.8, gold, x, 4.63, GATE_Z);
+      for (let i = -3; i <= 3; i++) for (const zf of [-1, 1]) {
+        bx(.42, .32, .2, lime, x + i * .68, 4.84, GATE_Z + zf * .78); bx(.22, .22, .2, gold, x + i * .68, 5.11, GATE_Z + zf * .78);
+      }
     }
     for (const s of [-1, 1]) {                                          // نافورتان أمام البوابة
       const x = s * 5.4, z = GATE_Z + 4.4;
@@ -1674,9 +1686,19 @@ export function createWorld(scene: THREE.Scene) {
     }
     add(box(14.8, .5, .9, cream, 0, 6.1, 3.5)); add(box(14.8, .12, .95, gold, 0, 6.42, 3.5));   // العتبة
     add(box(14.8, .4, 8.2, red, 0, 6.65, 0)); add(box(15, .1, 8.4, gold, 0, 6.88, 0));           // السقف وحافته الذهبية
+    const merlon = (x: number, z: number, y: number, side = false) => {
+      add(box(side ? .3 : .6, .42, side ? .6 : .3, cream, x, y + .21, z)); add(box(side ? .3 : .3, .3, .3, gold, x, y + .57, z));
+    };
+    for (let x = -7.2; x <= 7.21; x += 1.2) { if (Math.abs(x) > 2.5) merlon(x, 4.05, 6.93); merlon(x, -4.05, 6.93); }
+    for (let z = -2.85; z <= 2.86; z += 1.14) for (const sx of [-1, 1]) merlon(sx * 7.35, z, 6.93, true);
+    add(box(4.6, .6, .4, cream, 0, 7.23, 4.0)); add(box(3.2, .5, .4, red, 0, 7.78, 4.0)); add(box(1.8, .45, .4, cream, 0, 8.25, 4.0));
+    for (const [w2, y] of [[4.7, 7.55], [3.3, 8.05], [1.9, 8.5]]) add(box(w2, .09, .48, gold, 0, y, 4.0));
     for (const sx of [-1, 1]) {   // مئذنتان
       add(cyl(.45, .55, 8, cream, sx * 6.9, 4, -3.2, 12)); add(cyl(.6, .6, .15, gold, sx * 6.9, 6.4, -3.2, 12));
       add(cyl(.5, .5, .5, cream, sx * 6.9, 8.25, -3.2, 12));
+      add(cyl(.66, .66, .14, gold, sx * 6.9, 8.57, -3.2, 12));
+      for (let a = 0; a < 6; a++) add(box(.22, .34, .22, cream, sx * 6.9 + Math.sin(a * Math.PI / 3) * .5, 8.8, -3.2 + Math.cos(a * Math.PI / 3) * .5));
+      add(cyl(.04, .04, 1.6, gold, sx * 6.9, 9.4, -3.2, 6)); add(box(.7, .4, .04, red, sx * 6.9 + .37, 9.95, -3.2));
     }
     // لوحة الاسم الكبيرة
     const sg = new THREE.Mesh(new THREE.PlaneGeometry(8, 1.5), new THREE.MeshBasicMaterial({ map: signTex() }));

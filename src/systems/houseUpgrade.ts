@@ -173,8 +173,22 @@ export class HouseUpgrade {
       cyl(y, 1.4, .4, 0xd8d3c4, 8.8, .2, 5.8); cyl(y, 1.2, .06, 0x3fb4e6, 8.8, .43, 5.8);
       cyl(y, .14, 1.1, 0xd8d3c4, 8.8, .9, 5.8); cyl(y, .55, .12, 0x3fb4e6, 8.8, 1.45, 5.8);
     }
+    const merlon = (x: number, base: number, z: number) => {
+      box(u, .45, .32, .28, wall, x, base + .16, z); box(u, .24, .24, .24, trim, x, base + .43, z);
+    };
     if (lv >= 10) {  // الفيلا الفخمة: قبة وأبراج وبوابة ذهبية
-      for (const x of [-4.4, 9.2]) { cyl(u, .75, this.top - 1.9, wall, x, (this.top + 1.9) / 2 + 1, 2.4); box(u, 1.8, .25, 1.8, trim, x, this.top + 1.1, 2.4); }
+      for (const x of [-4.4, 9.2]) { cyl(u, .75, this.top - 1.9, wall, x, (this.top + 1.9) / 2 + 1, 2.4); box(u, 1.8, .25, 1.8, trim, x, this.top + 1.1, 2.4);
+        for (const dx of [-.7, 0, .7]) for (const dz of [-.7, 0, .7]) if (dx || dz) merlon(x + dx, this.top + 1.22, 2.4 + dz);
+        cyl(u, .04, 1.5, trim, x, this.top + 2, 2.4); box(u, .75, .4, .04, 0x8b1e2d, x + .4, this.top + 2.5, 2.4);
+      }
+      // شرفات سطح الطابق الأعلى + واجهة مدرجة بالنص
+      for (let x = -3.9; x <= 4.95; x += .98) { if (Math.abs(x - .5) > 1.7) merlon(x, this.top + .02, 3.05); merlon(x, this.top + .02, -3.05); }
+      for (let z = -2; z <= 2.1; z += 1) for (const x of [-4.05, 5.05]) merlon(x, this.top + .02, z);
+      for (const [bw, y] of [[3.2, .3], [2.2, .8], [1.2, 1.3]]) {
+        box(u, bw, .45, .35, wall, .5, this.top + y, 3.05); box(u, bw + .15, .1, .45, trim, .5, this.top + y + .26, 3.05);
+      }
+      // شرفات الجزء المكشوف من الطابق الثاني
+      for (let x = 5.9; x <= 8.8; x += .95) for (const z of [-3.05, 3.05]) merlon(x, this.top - 2.98, z);
     }
     // لون الطابق الأرضي يتبدل مع الفخامة
     house?.traverse(o => {
