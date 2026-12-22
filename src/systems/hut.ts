@@ -109,9 +109,11 @@ export function createHut(scene: THREE.Scene, saved?: HutSave) {
       group.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: 0x151515 })));
     };
     const e = 0.15, hy = 2.95;
+    if (lv >= 5) {   // ماكو نشرة من لفل 1 إلى 4
     string([-hw + e, hy, -hd + e], [hw - e, hy, -hd + e]);
     for (const sx of [-1, 1]) string([sx * (hw - e), hy, -hd + e], [sx * (hw - e), hy, hd - e]);
     string([-hw + e, hy, hd - e], [hw - e, hy, hd - e]);
+    }
     // التلفزيون
     const [w, h] = t === 0 ? [0.7, 0.54] : t === 1 ? [1.5, 0.86] : [2.5, 1.42];
     tvZ = -hd + 0.2; tvY = t === 0 ? 1.45 : 1.15 + h / 2;
@@ -300,7 +302,7 @@ export function createHut(scene: THREE.Scene, saved?: HutSave) {
     }
     // إضافات كل مستوى
     if (lv >= 2) for (const sx of [-1, 1]) { const x = sx * (hw * 0.72); box(0.8, 0.8, 0.05, wood, x, 1.9, -hd + 0.12); box(0.66, 0.66, 0.06, 0x9fd4f0, x, 1.9, -hd + 0.13); box(0.05, 0.66, 0.08, wood, x, 1.9, -hd + 0.14); }   // شبابيج
-    if (lv >= 3) for (const sx of [-1, 1]) { ball(0.13, 0xffd36b, sx * (hw - 0.15), 2.45, hd); box(0.22, 0.06, 0.22, 0x222222, sx * (hw - 0.15), 2.6, hd); }   // فوانيس
+    if (lv >= 5) for (const sx of [-1, 1]) { ball(0.13, 0xffd36b, sx * (hw - 0.15), 2.45, hd); box(0.22, 0.06, 0.22, 0x222222, sx * (hw - 0.15), 2.6, hd); }   // فوانيس
     if (lv >= 4) for (const sx of [-1, 1]) flowers(sx * (hw - 0.4), 0.08, -hd + 0.45);
     if (lv >= 5) for (const sx of [-1, 1]) for (let k = 0; k < 3; k++) box(0.14, 2.3 - k * 0.12, 0.08, lv >= 9 ? 0x7a1f3d : 0x2f6f8f, sx * (hw - 0.3 - k * 0.15), 1.75, hd - 0.05 - k * 0.03);   // برادي
     if (lv >= 5) box(2, 0.1, 0.6, 0x8a5a34, 0, 0.05, hd + 0.3);   // عتبة
@@ -338,7 +340,7 @@ export function createHut(scene: THREE.Scene, saved?: HutSave) {
   // 🌙 زر الأجواء الليلية (يطلع من يگعد)
   const nightBtn = document.createElement('button');
   nightBtn.style.cssText = 'position:fixed;left:8px;top:calc(env(safe-area-inset-top) + 134px);z-index:30;display:none;padding:8px 12px;border-radius:12px;border:1px solid #fff5;background:#10241ae0;color:#fff;font:700 13px system-ui';
-  const showNight = () => { nightBtn.style.display = seated ? 'block' : 'none'; nightBtn.textContent = night ? '💡 إطفاء الإضاءة' : '💡 تشغيل الإضاءة'; };
+  const showNight = () => { nightBtn.style.display = seated && s.level >= 5 ? 'block' : 'none'; nightBtn.textContent = night ? '💡 إطفاء الإضاءة' : '💡 تشغيل الإضاءة'; };
   nightBtn.onclick = () => { night = !night; showNight(); };
   document.body.appendChild(nightBtn);
   // 🎬 قائمة التشغيل على جنب
@@ -413,7 +415,7 @@ export function createHut(scene: THREE.Scene, saved?: HutSave) {
     get seated() { return seated; },
     /** أجواء الديسكو: تحرّك الأضوية وتغمز النشرات (بس وهو گاعد) */
     get night() {
-      const on = seated && night, t = performance.now() / 1000, step = Math.floor(t * 3);
+      const on = seated && night && s.level >= 5, t = performance.now() / 1000, step = Math.floor(t * 3);
       bulbs.forEach((m, i) => m.color.setHSL(hues[(i + (on ? step : 0)) % hues.length], 0.95, on ? ((i + step) % 3 ? 0.6 : 0.32) : 0.5));
       lights.forEach((l, i) => {
         const a = t * 1.7 + i * 2.09;
