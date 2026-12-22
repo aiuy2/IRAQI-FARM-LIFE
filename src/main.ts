@@ -708,11 +708,23 @@ function startPaverEdit(kind: 'new' | 'move', t: string, item: PaverItem | null)
   paverRefresh();
   message(kind === 'new' ? 'حرّك المربع بالأسهم لين المكان اللي تريده، ثم «تثبيت». تگدر تمشي وتدوّر الكاميرا براحتك.' : 'حرّك القطعة بالأسهم، «تثبيت» للحفظ أو 🗑️ للحذف.');
 }
+// المربع يتبع اللاعب: وين ما تمشي ينتقل گدامك (والأسهم تبقى للتعديل وانت واگف)
+let paverAt = '';
+function paverFollow() {
+  if (!pe || pe.kind !== 'new') { paverAt = ''; return; }
+  const c = pavers.cellAhead(player.position, player.facing), key = `${c.x},${c.z}`;
+  if (!paverAt) { paverAt = key; return; }
+  if (key === paverAt) return;
+  paverAt = key;
+  pe.x = Math.max(-PAVER_LIMIT, Math.min(PAVER_LIMIT, c.x)); pe.z = Math.max(-PAVER_LIMIT, Math.min(PAVER_LIMIT, c.z));
+  [pe.dx, pe.dz] = snap(player.facing.x, player.facing.z);
+  paverRefresh();
+}
 function endPaverEdit(restore: boolean) {
   if (!pe) return;
   if (pe.kind === 'new') pavers.endGhost();
   else { if (restore && pe.item) pavers.moveItem(pe.item, pe.ox, pe.oz, pe.or); pavers.hideMarker(); }
-  pe = null; $('#paverPad').classList.add('hidden'); updateHud();
+  pe = null; paverAt = ''; $('#paverPad').classList.add('hidden'); updateHud();
 }
 function padNudge(dir: string) {
   if (!pe) return;
@@ -1525,6 +1537,7 @@ function animate() {
     player.position.z + Math.cos(cameraAngle) * Math.cos(pitch) * R);
   camera.lookAt(player.position.x, 1.2, player.position.z);
   peekCamera(camera);
+  paverFollow();
   updateHutMove();
   hut.update(player.position);
   if (hut.seated) {
