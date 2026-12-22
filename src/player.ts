@@ -184,6 +184,7 @@ export function createPlayer(scene: THREE.Scene) {
     setSeated(on: boolean) {
       actions.stop();
       seated = on; shadow.visible = !on && !sleeping;
+      if (!on) for (const [a, s] of [[armL, -1], [armR, 1]] as const) { a.shoulder.rotation.set(0, 0, s * 0.08); a.elbow.rotation.set(0, 0, 0); }
       if (!on) {
         legL.hip.rotation.set(0, 0, 0); legR.hip.rotation.set(0, 0, 0);
         legL.knee.rotation.set(0, 0, 0); legR.knee.rotation.set(0, 0, 0);
@@ -259,6 +260,9 @@ export function createPlayer(scene: THREE.Scene) {
         legL.hip.rotation.set(-Math.PI / 2, 0, -0.1); legR.hip.rotation.set(-Math.PI / 2, 0, 0.1);
         legL.knee.rotation.set(Math.PI / 2, 0, 0); legR.knee.rotation.set(Math.PI / 2, 0, 0);
         torso.rotation.x = 0.04; torso.position.y = Math.sin(idle * 1.6) * 0.006;
+        // الإيدين على الطاولة
+        group.updateMatrixWorld(true);
+        for (const [a, s] of [[armL, -1], [armR, 1]] as const) reachArm(a, s, group.localToWorld(new THREE.Vector3(s * 0.22, 1.15, 0.48)));
         return;
       }
       if (actions.busy) {   // أي حركة مشي تلغي الفعل فوراً

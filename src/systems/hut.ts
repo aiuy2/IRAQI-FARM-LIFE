@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { TV_ALBUMS } from '../config';
 
 /** 🛖 الكوخ والبلازما: 10 مستويات · مسطبة يگعد عليها اللاعب والشاشة گبالة */
@@ -224,11 +225,54 @@ export function createHut(scene: THREE.Scene, saved?: HutSave) {
       disc(0.21, 0.015, steel, x, y + 0.008, z); disc(0.17, 0.13, pbr(0xc98a4b, 0.8), x, y + 0.08, z); disc(0.175, 0.035, pbr(0xff7fab, 0.25), x, y + 0.16, z);
       for (let i = 0; i < 10; i++) { const q = i * 0.628; sph(0.024, pbr(0xb5121b, 0.2), x + Math.cos(q) * 0.13, y + 0.195, z + Math.sin(q) * 0.13); sph(0.02, white, x + Math.cos(q) * 0.17, y + 0.145, z + Math.sin(q) * 0.17).scale.y = 1.6; }
     });
-    // المسطبة
-    const bw = 1.3 + lv * 0.16; benchZ = tz + tr + 0.4;
-    box(bw, 0.14, 0.48, lv >= 8 ? gold : wood, 0, 0.46, benchZ);
-    for (const sx of [-1, 1]) box(0.14, 0.42, 0.42, wood, sx * (bw / 2 - 0.15), 0.21, benchZ);
-    if (lv >= 3) box(bw - 0.15, 0.08, 0.44, [0xa8323e, 0x2f6f8f, 0x2e7d5b][lv % 3], 0, 0.56, benchZ);
+    // المگعد: 1-3 مسطبة · 4-6 كرسي سفنج · 7-10 كرسي فخم (كل مستوى أحلى)
+    benchZ = tz + tr + 0.4;
+    const std = (c: number, rough: number, metal = 0) => new THREE.MeshStandardMaterial({ color: c, roughness: rough, metalness: metal });
+    const part = (g: THREE.BufferGeometry, m: THREE.Material, x: number, py: number, z: number) => {
+      const o = new THREE.Mesh(g, m); o.position.set(x, py, benchZ + z); o.castShadow = o.receiveShadow = true; group.add(o); return o;
+    };
+    const soft = (w: number, h: number, d: number, m: THREE.Material, x: number, py: number, z: number) =>
+      part(new RoundedBoxGeometry(w, h, d, 4, Math.min(w, h, d) * 0.4), m, x, py, z);
+    const trim = std(gold, 0.25, 0.85), woodM = std(0x5a3418, 0.5);
+    if (lv <= 3) {
+      const cloth = std([0x2f6f8f, 0x9c2a35, 0x2e7d52][lv - 1], 0.9), bw = 1.5 + lv * 0.12;
+      soft(bw, 0.1, 0.5, woodM, 0, 0.44, 0);
+      soft(bw - 0.06, 0.12, 0.46, cloth, 0, 0.54, 0);
+      for (const z of [-0.25, 0.25]) part(new THREE.BoxGeometry(bw, 0.045, 0.03), trim, 0, 0.45, z);
+      for (const sx of [-1, 1]) for (const z of [-0.17, 0.17]) part(new THREE.BoxGeometry(0.1, 0.4, 0.1), woodM, sx * (bw / 2 - 0.12), 0.2, z);
+    } else {
+      const fancy = lv >= 7;
+      const col = [0x8d6e63, 0x3f6f86, 0x6a7f45, 0xe6d3b0, 0x0f6b5c, 0x1e2f6e, 0x8e0f2a][lv - 4];
+      const cloth = std(col, fancy ? 0.6 : 0.95), dark = std(new THREE.Color(col).multiplyScalar(0.75).getHex(), 0.7);
+      soft(1.12, 0.22, 0.62, dark, 0, 0.36, 0);                     // القاعدة
+      soft(0.8, 0.16, 0.58, cloth, 0, 0.52, -0.02);                 // سفنجة المگعد
+      const bh = fancy ? 0.62 + (lv - 7) * 0.05 : 0.5;
+      soft(1.0, bh, 0.18, cloth, 0, 0.48 + bh / 2, 0.36).rotation.x = 0.08;   // الظهر
+      for (const sx of [-1, 1]) {
+        soft(0.2, 0.36, 0.62, cloth, sx * 0.52, 0.55, 0);           // التكايات
+        if (fancy) {
+          const roll = part(new THREE.CylinderGeometry(0.12, 0.12, 0.64, 24), cloth, sx * 0.54, 0.74, 0); roll.rotation.x = Math.PI / 2;
+          part(new THREE.TorusGeometry(0.1, 0.018, 8, 24), trim, sx * 0.54, 0.74, -0.33);
+        }
+        for (const z of [-0.23, 0.25]) part(new THREE.CylinderGeometry(0.05, fancy ? 0.025 : 0.05, 0.25, 16), fancy ? trim : woodM, sx * 0.47, 0.125, z);
+      }
+      if (fancy) {
+        for (let r = 0; r < 3; r++) for (let i = -2; i <= 2; i++) part(new THREE.SphereGeometry(0.022, 12, 8), trim, i * 0.17 + (r % 2) * 0.085, 0.7 + r * 0.14, 0.46);   // أزرار على ظهر الكرسي
+        part(new THREE.BoxGeometry(1.14, 0.035, 0.025), trim, 0, 0.27, -0.32);
+        const top = part(new THREE.TorusGeometry(0.5, 0.035, 10, 40, Math.PI), trim, 0, 0.46 + bh, 0.4); top.scale.y = 0.3;
+      }
+      if (lv >= 8) for (const sx of [-1, 1]) soft(0.24, 0.24, 0.1, std(lv === 10 ? gold : 0xf0e2c0, 0.6, lv === 10 ? 0.5 : 0), sx * 0.34, 0.73, 0.23).rotation.z = sx * 0.3;
+      if (lv >= 9) for (const sx of [-1, 1]) part(new THREE.SphereGeometry(0.06, 20, 14), trim, sx * 0.5, 0.52 + bh, 0.38);
+      if (lv >= 10) {   // الملكي: تاج وحافات ذهب وسجادة
+        const cy = 0.62 + bh;
+        part(new THREE.CylinderGeometry(0.14, 0.11, 0.08, 24), trim, 0, cy, 0.4);
+        for (let i = -2; i <= 2; i++) part(new THREE.ConeGeometry(0.028, 0.14 - Math.abs(i) * 0.02, 10), trim, i * 0.055, cy + 0.09, 0.4);
+        part(new THREE.SphereGeometry(0.035, 16, 12), std(0x1ec8e0, 0.1, 0.4), 0, cy, 0.27);
+        for (const sx of [-1, 1]) part(new THREE.BoxGeometry(0.03, bh, 0.03), trim, sx * 0.51, 0.48 + bh / 2, 0.38);
+        part(new THREE.BoxGeometry(1.7, 0.012, 1.1), trim, 0, 0.095, 0);
+        part(new THREE.BoxGeometry(1.6, 0.014, 1.0), std(0x6e0b1f, 0.95), 0, 0.1, 0);
+      }
+    }
     // إضافات كل مستوى
     if (lv >= 2) for (const sx of [-1, 1]) { const x = sx * (hw * 0.72); box(0.8, 0.8, 0.05, wood, x, 1.9, -hd + 0.12); box(0.66, 0.66, 0.06, 0x9fd4f0, x, 1.9, -hd + 0.13); box(0.05, 0.66, 0.08, wood, x, 1.9, -hd + 0.14); }   // شبابيج
     if (lv >= 3) for (const sx of [-1, 1]) { ball(0.13, 0xffd36b, sx * (hw - 0.15), 2.45, hd); box(0.22, 0.06, 0.22, 0x222222, sx * (hw - 0.15), 2.6, hd); }   // فوانيس
