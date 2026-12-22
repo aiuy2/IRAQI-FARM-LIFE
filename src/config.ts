@@ -358,7 +358,9 @@ export const MARKET_BONUS = [0, 0.1, 0.2, 0.35, 0.5];   // زيادة سعر ا�
 
 
 // ألبومات التلفزيون (قائمة التلفزيون داخل البيت). لإضافة ألبوم: ارفع الفيديو بمجلد public وأضف سطر هنا
-export const TV_ALBUMS: { name: string; file: string }[] = [];
+export const TV_ALBUMS: { name: string; file: string }[] = [
+  { name: 'فيديو 1', file: 'video1.mp4' }
+];
 
 
 // ---------- جواهر المزرعة 💎 (العملة الثانية) ----------

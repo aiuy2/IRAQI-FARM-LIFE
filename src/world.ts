@@ -1287,20 +1287,23 @@ export function createWorld(scene: THREE.Scene) {
   const applyScreen = () => {
     if (!tvPower) { tvScreenMat.map = null; tvScreenMat.color.set(0x070707); }
     else { tvScreenMat.color.set(0xffffff); tvScreenMat.map = tvLive && tvVid ? tvVid : tvTex; }
+    fitVideo();
     tvScreenMat.needsUpdate = true;
   };
   applyScreen();
+  const fitVideo = () => {   // قص الأطراف حسب شكل الشاشة الحالية حتى ما تتمدد الصورة
+    const vt = tvVid, el = tvVideo; if (!vt || !el) return;
+    const sa = (0.62 * tvScreen.scale.x) / (0.46 * tvScreen.scale.y), va = el.videoWidth / el.videoHeight || sa;
+    if (va > sa) { vt.repeat.set(sa / va, 1); vt.offset.set((1 - sa / va) / 2, 0); }
+    else { vt.repeat.set(1, va / sa); vt.offset.set(0, (1 - va / sa) / 2); }
+  };
   const tvEnsure = () => {
     if (tvVideo) return tvVideo;
     const v = document.createElement('video');
     v.loop = true; v.playsInline = true; v.preload = 'auto'; v.volume = 0.7;
     const vt = new THREE.VideoTexture(v);
     vt.colorSpace = THREE.SRGBColorSpace; vt.minFilter = vt.magFilter = THREE.LinearFilter; vt.generateMipmaps = false;
-    v.addEventListener('loadedmetadata', () => {   // قص الأطراف حتى ما تتمدد الصورة
-      const sa = 0.62 / 0.46, va = v.videoWidth / v.videoHeight || sa;
-      if (va > sa) { vt.repeat.set(sa / va, 1); vt.offset.set((1 - sa / va) / 2, 0); }
-      else { vt.repeat.set(1, va / sa); vt.offset.set(0, (1 - va / sa) / 2); }
-    });
+    v.addEventListener('loadedmetadata', () => fitVideo());
     v.addEventListener('playing', () => { tvLive = true; applyScreen(); });
     v.addEventListener('pause', () => { tvLive = false; applyScreen(); });
     document.addEventListener('visibilitychange', () => {   // إذا طلعت من اللعبة يوقف، وإذا رجعت ويشتغل يكمل
