@@ -435,7 +435,7 @@ function gateThumb(lv: number) {
 }
 // ---------- 🛖 الكوخ والبلازما ----------
 let hutSat = false;
-const HUT_DESC = ['كوخ عادي · تلفزيون عادي · طاولة وبطل ماي', 'كوخ أكبر · بلازما 42 · ماي وعصير وورد', 'كوخ فخم · بلازما 75 · ورد وفواكه وچبس وخس'];
+const HUT_DESC = ['سقف سعف وطاولة دائرية وبطل ماي', 'أرضية خشب وشبابيج', 'فوانيس وغطا طاولة وفرشة مسطبة', 'حيطان طابوق وبلازما 42 وعصير', 'برادي وعتبة وورد ع الطاولة', 'نخلتين وصحن فواكه', 'سقف قرميد أحمر وسياج أبيض وچبس', 'أعمدة وأرضية رخام وبلازما 75 ونشرة ضوئية', 'نافورة وورد حول الكوخ وشمعدان', 'قصر: قوس ورد ونافورتين ورايات وكيكة'];
 /** أقرب مكان فاضي يكفي أكبر كوخ */
 function hutSpot(): [number, number] | null {
   let best: [number, number] | null = null, bd = Infinity;
@@ -444,7 +444,7 @@ function hutSpot(): [number, number] | null {
     const d = Math.hypot(x - player.position.x, z - player.position.z);
     if (d >= bd || d < 5) continue;
     let ok = true;
-    for (let dx = -4.4; ok && dx <= 4.41; dx += 1.1) for (let dz = -3.5; ok && dz <= 3.51; dz += 1) ok = free(x + dx, z + dz);
+    for (let dx = -4.8; ok && dx <= 4.81; dx += 1.1) for (let dz = -4; ok && dz <= 4.01; dz += 1) ok = free(x + dx, z + dz);
     if (ok) { best = [x, z]; bd = d; }
   }
   return best;
@@ -454,7 +454,7 @@ function hutThumb(lv: number) {
   if (!thumbs.has(k)) {
     const { level, max, x, z } = hut.save;
     hut.setLevel(lv);
-    thumbs.set(k, snapshot(scene, new THREE.Vector3(x + 3, 4.5, z + 12), new THREE.Vector3(x, 1.5, z), [hut.group]));
+    thumbs.set(k, snapshot(scene, new THREE.Vector3(x + 3.5, 5.5, z + 14), new THREE.Vector3(x, 1.5, z), [hut.group]));
     hut.setLevel(level); hut.save.max = max;
   }
   return thumbs.get(k);
@@ -467,7 +467,7 @@ const hutShop = {
       const lv = i + 1;
       return {
         id: String(lv), name: `${lv}. كوخ مستوى ${lv}`, emoji: '🛖', bg: '#7a6a3a', price, gem: hutInGems(lv), thumb: hutThumb(lv),
-        desc: HUT_DESC[lv >= 8 ? 2 : lv >= 4 ? 1 : 0],
+        desc: HUT_DESC[i],
         status: lv === level ? 'current' : lv <= max ? 'owned' : lv === max + 1 ? 'available' : 'locked',
         btn: lv !== level && lv <= max ? 'تفعيل' : undefined
       };
