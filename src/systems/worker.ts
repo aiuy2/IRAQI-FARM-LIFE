@@ -163,8 +163,9 @@ export function createWorker(scene: THREE.Scene, ops: WorkerOps, saved?: Partial
   let st: St = 'sleep';
   let task: { kind: 'harvest' | 'water' | 'feed' | 'collect'; x: number; z: number; pen?: Pen } | null = null;
   const pos = new THREE.Vector3(REST.x, 0, REST.z), moveV = new THREE.Vector3();
-  let workClock = 0, sleepClock = 0, thinkT = 0, workT = 0, stuckT = 0, speechT = 3, bubbleT = 0, phase = 0, idleT = 0, teaT = 0, quiet = 0;
-  let lastPos = pos.clone();
+  let path: { x: number; z: number }[] | null | undefined;   // undefined = لازم نحسبه
+  let walkT = 0;
+  let workClock = 0, sleepClock = 0, thinkT = 0, workT = 0, speechT = 3, bubbleT = 0, phase = 0, idleT = 0, teaT = 0, quiet = 0;
   const skip = new Map<string, number>();   // أهداف فشل بالوصول إليها (نتجاهلها شوية)
   const WORK_MAX = 150, SLEEP_MIN = 45;
   if (owned) sleepClock = 999;   // لو انحفظ مشترى: ينشل بسرعة إذا انت بعيد
@@ -173,10 +174,11 @@ export function createWorker(scene: THREE.Scene, ops: WorkerOps, saved?: Partial
   const say = (t: string, secs = 3.2, bg = '#fffbe6') => { bubble.material.map = bubbleTex(t, bg); bubble.material.needsUpdate = true; bubble.visible = true; bubbleT = secs; };
   const setStatus = (e: string) => { status.material.map = bubbleTex(e, '#ffffffcc', '#111', true); status.material.needsUpdate = true; status.visible = !!e; };
 
-  const toBed = () => { st = 'toBed'; task = null; setStatus('🛏️'); };
+  const toBed = () => { st = 'toBed'; task = null; path = undefined; walkT = 0; setStatus('🛏️'); };
   const fallAsleep = () => { st = 'sleep'; sleepClock = 0; workClock = 0; setStatus(''); };
   function wake(byPlayer: boolean) {
     if (st !== 'sleep') return;
+    const b = bedPos(); pos.set(b.x, 0, b.z);   // ينزل يم الجربايه مو بنصها
     if (byPlayer) { say(rand(WAKE_LINES), 3.6, '#ffe0e0'); sleepClock = SLEEP_MIN; st = 'idle'; workClock = WORK_MAX * 0.4; }
     else { st = 'idle'; workClock = 0; say('صباح الخير... أو مساء الخير... مدري 🥱', 3); }
   }
@@ -193,21 +195,51 @@ export function createWorker(scene: THREE.Scene, ops: WorkerOps, saved?: Partial
     if (th) return { kind: 'water' as const, x: th.x, z: th.z };
     return null;
   }
-  function step(tx: number, tz: number, dt: number, speed: number) {
-    const dx = tx - pos.x, dz = tz - pos.z, d = Math.hypot(dx, dz);
-    if (d < 0.05) return d;
-    const sp = Math.min(d, speed * dt);
-    // نجرب الاتجاه المباشر ثم نلف يمين/يسار إذا في عائق
-    for (const a of [0, 0.6, -0.6, 1.2, -1.2, 1.9, -1.9]) {
-      const c = Math.cos(a), s = Math.sin(a), mx = (dx * c - dz * s) / d, mz = (dx * s + dz * c) / d;
-      const nx = pos.x + mx * sp, nz = pos.z + mz * sp;
-      if (Math.abs(nx) > 46 || Math.abs(nz) > 46 || ops.blocked(nx, nz, pos.x, pos.z) || blocksRest(nx, nz, 0.35)) continue;
-      pos.x = nx; pos.z = nz; moveV.set(mx, 0, mz); return Math.hypot(tx - pos.x, tz - pos.z);
+  /** يسمح بالطلعة من الجربايه بس ما يسمح بالدخول إلها */
+  function canGo(nx: number, nz: number, x: number, z: number) {
+    if (Math.abs(nx) > 46 || Math.abs(nz) > 46 || ops.blocked(nx, nz, x, z)) return false;
+    return !blocksRest(nx, nz, 0.35) || blocksRest(x, z, 0.35);
+  }
+  /** بحث عن طريق (BFS) لأقرب نقطة تبعد عن الهدف مسافة reach أو أقل؛ null يعني ماكو طريق */
+  function findPath(tx: number, tz: number, reach: number) {
+    const C = 0.5, N = 200, sx = pos.x, sz = pos.z;
+    const id = (i: number, j: number) => (i + N) * (2 * N + 1) + j + N;
+    const prev = new Map<number, number>([[id(0, 0), -1]]);
+    const q: [number, number][] = [[0, 0]];
+    for (let h = 0; h < q.length; h++) {
+      const [i, j] = q[h], x = sx + i * C, z = sz + j * C;
+      if (Math.hypot(tx - x, tz - z) <= reach) {
+        const out: { x: number; z: number }[] = [];
+        for (let k = id(i, j); prev.get(k)! >= 0; k = prev.get(k)!)
+          out.push({ x: sx + (Math.floor(k / (2 * N + 1)) - N) * C, z: sz + (k % (2 * N + 1) - N) * C });
+        return out.reverse();
+      }
+      for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+        const a = i + di, b = j + dj, k = id(a, b);
+        if (Math.abs(a) > N || Math.abs(b) > N || prev.has(k) || !canGo(sx + a * C, sz + b * C, x, z)) continue;
+        if (di && dj && (!canGo(sx + a * C, z, x, z) || !canGo(x, sz + b * C, x, z))) continue;   // لا يقص الزوايا
+        prev.set(k, id(i, j)); q.push([a, b]);
+      }
     }
-    return d;
+    return null;
+  }
+  /** يمشي على الطريق؛ يرجع true إذا تحرك فعلاً */
+  function follow(dt: number, speed: number) {
+    let left = speed * dt, moved = false;
+    while (path && path.length && left > 0) {
+      const n = path[0], dx = n.x - pos.x, dz = n.z - pos.z, d = Math.hypot(dx, dz);
+      if (d < 1e-4) { path.shift(); continue; }
+      const sp = Math.min(d, left), nx = pos.x + dx / d * sp, nz = pos.z + dz / d * sp;
+      if (!canGo(nx, nz, pos.x, pos.z)) { path = undefined; break; }   // تغير شي بالمزرعة: نحسب الطريق من جديد
+      pos.x = nx; pos.z = nz; moveV.set(dx / d, 0, dz / d); left -= sp; moved = true;
+      if (sp >= d) path.shift();
+    }
+    return moved;
   }
   /** الجربايه والسقيفة عائق صلب للاعب والعامل */
   const blocksRest = (x: number, z: number, r: number) => owned && Math.abs(x - REST.x) < 0.62 + r && Math.abs(z - REST.z) < 1.1 + r;
+
+  const face = (dt: number) => { const ang = Math.atan2(moveV.x, moveV.z); w.rotation.y += Math.atan2(Math.sin(ang - w.rotation.y), Math.cos(ang - w.rotation.y)) * Math.min(1, dt * 10); };
 
   function update(dt: number, player: THREE.Vector3, time01: number) {
     rest.visible = owned; w.visible = owned; if (!owned) return;
@@ -246,17 +278,19 @@ export function createWorker(scene: THREE.Scene, ops: WorkerOps, saved?: Partial
       if (workClock > WORK_MAX) { say(rand(TIRED_LINES), 3); toBed(); }
       else if (thinkT <= 0) {
         thinkT = 1.2; const t = pickTask();
-        if (t) { task = t; st = 'toTask'; stuckT = 0; idleT = 0; setStatus(t.kind === 'harvest' ? '🧺' : t.kind === 'water' ? '💧' : t.kind === 'feed' ? '🌾' : '🥚'); if (speechT <= 0 && dPlayer < 12) { say(rand(WORK_LINES), 3); speechT = 12; } }
+        if (t) { task = t; st = 'toTask'; path = undefined; walkT = 0; idleT = 0; setStatus(t.kind === 'harvest' ? '🧺' : t.kind === 'water' ? '💧' : t.kind === 'feed' ? '🌾' : '🥚'); if (speechT <= 0 && dPlayer < 12) { say(rand(WORK_LINES), 3); speechT = 12; } }
         else if (idleT > 6) { toBed(); say('ما اكو شغل... أروح أنام 😌', 3); }
       }
     } else if (st === 'toTask' && task) {
-      const reach = task.kind === 'harvest' || task.kind === 'water' ? 1.5 : 0.9;
-      const d = step(task.x, task.z + (task.kind === 'harvest' || task.kind === 'water' ? 1.3 : 0), dt, speed);
-      walking = true;
-      stuckT += Math.hypot(pos.x - lastPos.x, pos.z - lastPos.z) < dt * 0.4 ? dt : -stuckT;
-      if (d < reach || Math.hypot(task.x - pos.x, task.z - pos.z) < reach + 0.9) { st = 'work'; workT = 0; walking = false; }
-      else if (stuckT > 2.5) { skip.set(task.pen ? 'pen' + task.pen + task.kind : key(task.x, task.z), performance.now() / 1000 + 40); st = 'idle'; task = null; thinkT = 0.3; }
-      const ang = Math.atan2(moveV.x, moveV.z); w.rotation.y += Math.atan2(Math.sin(ang - w.rotation.y), Math.cos(ang - w.rotation.y)) * Math.min(1, dt * 10);
+      const reach = task.kind === 'harvest' || task.kind === 'water' ? 2.2 : 1.8;
+      walkT += dt;
+      if (Math.hypot(task.x - pos.x, task.z - pos.z) <= reach) { st = 'work'; workT = 0; }
+      else {
+        if (path === undefined) path = findPath(task.x, task.z, reach);
+        if (path === null || walkT > 60) { skip.set(task.pen ? 'pen' + task.pen + task.kind : key(task.x, task.z), performance.now() / 1000 + 40); st = 'idle'; task = null; thinkT = 0.3; setStatus(''); }
+        else walking = follow(dt, speed);
+      }
+      if (walking) face(dt);
     } else if (st === 'work' && task) {
       workT += dt;
       const dur = task.kind === 'water' ? 2.0 : 2.4;
@@ -275,12 +309,12 @@ export function createWorker(scene: THREE.Scene, ops: WorkerOps, saved?: Partial
         task = null; st = 'idle'; thinkT = 0.2; idleT = 0; setStatus('');
       }
       w.position.set(pos.x, 0, pos.z);
-      lastPos.copy(pos); return;
+      return;
     } else if (st === 'toBed') {
-      const b = bedPos(); const d = step(b.x, b.z, dt, speed); walking = true;
-      const ang = Math.atan2(moveV.x, moveV.z); w.rotation.y += Math.atan2(Math.sin(ang - w.rotation.y), Math.cos(ang - w.rotation.y)) * Math.min(1, dt * 10);
-      stuckT += Math.hypot(pos.x - lastPos.x, pos.z - lastPos.z) < dt * 0.4 ? dt : -stuckT;
-      if (d < 0.5 || stuckT > 5) { pos.set(REST.x, 0, REST.z); fallAsleep(); }
+      const bp = bedPos(); walkT += dt;
+      if (path === undefined) path = findPath(bp.x, bp.z, 0.6);
+      if (path && path.length) { walking = follow(dt, speed); if (walking) face(dt); }
+      if (path === null || (path && !path.length) || walkT > 60) { pos.set(REST.x, 0, REST.z); fallAsleep(); return; }
     }
     // مشية
     if (walking) {
@@ -289,7 +323,6 @@ export function createWorker(scene: THREE.Scene, ops: WorkerOps, saved?: Partial
       torso.position.y = Math.abs(Math.sin(phase * 9)) * 0.03;
     } else if (st !== 'work') { legs[0].rotation.x = legs[1].rotation.x = 0; arms[0].rotation.x = arms[1].rotation.x = Math.sin(phase * 1.5) * 0.04; }
     w.position.set(pos.x, 0, pos.z);
-    lastPos.copy(pos);
   }
 
   // ================= واجهة العامل (زر صحّيه / چاي / بطاقة الشراء) =================
@@ -345,13 +378,13 @@ export function createWorker(scene: THREE.Scene, ops: WorkerOps, saved?: Partial
     blocks: blocksRest,
     /** يربط شراء العامل: fn ترجع true إذا نجح الشراء (وتخصم الجواهر) */
     /** نقل الجربايه والسقيفة لمكان جديد (من قائمة النقل) */
-    moveTo(x: number, z: number) { REST.set(x, 0, z); rest.position.set(x, 0, z); if (st === 'sleep') pos.set(x, 0, z); },
+    moveTo(x: number, z: number) { REST.set(x, 0, z); rest.position.set(x, 0, z); path = undefined; if (st === 'sleep') pos.set(x, 0, z); },
     setBuyHandler(fn: () => boolean) { onBuy = fn; },
     setGotoHandler(fn: () => void) { goto = fn; },
     openCard,
     /** يُستدعى بعد الشراء الناجح */
     hire() {
-      owned = true; rest.visible = w.visible = true; pos.set(REST.x, 0, REST.z); fallAsleep(); goto?.();
+      owned = true; path = undefined; rest.visible = w.visible = true; pos.set(REST.x, 0, REST.z); fallAsleep(); goto?.();
       ops.say('👷 وصل العامل! ... وطبعاً أول شي نام من التعب 😂 اقترب من الجربايه وشوفه');
     },
     serialize(): WorkerSave { return { owned }; }
