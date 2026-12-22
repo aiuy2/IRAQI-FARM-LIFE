@@ -13,6 +13,9 @@ export function createHut(scene: THREE.Scene, saved?: HutSave) {
   let roof = new THREE.Group(), benchZ = 1, tvZ = -1.5, tvY = 1.3, tr = 0.7, tz = 0;
   const screenMat = new THREE.MeshBasicMaterial({ color: 0x070707 });
   let video: HTMLVideoElement | null = null, tex: THREE.VideoTexture | null = null;
+  let night = false;
+  // ضوء الكوخ (يبقى بالمشهد وشدته صفر من يكون طافي)
+  const lamp = new THREE.PointLight(0xffc477, 0, 14, 1.6); scene.add(lamp);
   let seated = false, lookYaw = 0, lookPitch = 0, album = 0, picking = false;
   const list = TV_ALBUMS.map(a => ({ name: a.name, src: './' + a.file }));
 
@@ -87,6 +90,13 @@ export function createHut(scene: THREE.Scene, saved?: HutSave) {
       if (lv >= 9) box(hw * 2 + 0.64, 0.1, 0.1, gold, 0, 3.24, sz * (hd + 0.15), roof);
     }
     if (lv >= 10) for (const sx of [-1, 1]) { cyl(0.03, 0.9, gold, sx * hw, 3.9, 0, 0.03, roof); box(0.55, 0.32, 0.04, 0xb3202e, sx * hw + 0.28, 4.18, 0, roof); }
+    for (let x = -hw; x <= hw + 0.01; x += hw / 2) for (const sz of [-1, 1]) {   // جسور السقف
+      box(0.12, 0.1, hd + 0.2, lv >= 10 ? gold : wood, x, 3.25, sz * hd * 0.5, roof).rotation.x = sz * 0.22;
+    }
+    box(hw * 2, 0.14, 0.16, wood, 0, 3.5, 0, roof);
+    for (const c of roof.children) { const m = (c as THREE.Mesh).material as THREE.MeshStandardMaterial; m.emissive.set(m.map ? 0x333333 : 0x1a1008); if (m.map) m.emissiveMap = m.map; }
+    cyl(0.012, 0.35, 0x222222, 0, 3.3, 0, 0.012, roof);
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.13, 20, 14), new THREE.MeshBasicMaterial({ color: 0xfff0c8 })); bulb.position.set(0, 3.05, 0); roof.add(bulb);
     // التلفزيون
     const [w, h] = t === 0 ? [0.7, 0.54] : t === 1 ? [1.5, 0.86] : [2.5, 1.42];
     tvZ = -hd + 0.2; tvY = t === 0 ? 1.45 : 1.15 + h / 2;
@@ -298,7 +308,7 @@ export function createHut(scene: THREE.Scene, saved?: HutSave) {
   document.body.appendChild(btn);
   function sit(on: boolean) {
     seated = on;
-    lookYaw = lookPitch = 0; showList();
+    lookYaw = lookPitch = 0; showList(); showNight();
     if (on && list[album]) {
       if (!video) {
         video = document.createElement('video'); video.loop = true; video.playsInline = true; video.src = list[album].src;
@@ -310,9 +320,15 @@ export function createHut(scene: THREE.Scene, saved?: HutSave) {
     } else { video?.pause(); screenMat.map = null; screenMat.color.set(0x070707); }
     screenMat.needsUpdate = true; draw();
   }
+  // 🌙 زر الأجواء الليلية (يطلع من يگعد)
+  const nightBtn = document.createElement('button');
+  nightBtn.style.cssText = 'position:fixed;left:8px;top:calc(env(safe-area-inset-top) + 134px);z-index:30;display:none;padding:8px 12px;border-radius:12px;border:1px solid #fff5;background:#10241ae0;color:#fff;font:700 13px system-ui';
+  const showNight = () => { nightBtn.style.display = seated ? 'block' : 'none'; nightBtn.textContent = night ? '☀️ إطفاء الليل' : '🌙 تشغيل الليل'; };
+  nightBtn.onclick = () => { night = !night; showNight(); };
+  document.body.appendChild(nightBtn);
   // 🎬 قائمة التشغيل على جنب
   const panel = document.createElement('div');
-  panel.style.cssText = 'position:fixed;left:8px;top:calc(env(safe-area-inset-top) + 134px);z-index:30;display:none;flex-direction:column;gap:6px;width:160px;max-height:38vh;overflow-y:auto;padding:8px;border-radius:14px;background:#10241ae0;border:1px solid #fff3';
+  panel.style.cssText = 'position:fixed;left:8px;top:calc(env(safe-area-inset-top) + 178px);z-index:30;display:none;flex-direction:column;gap:6px;width:160px;max-height:38vh;overflow-y:auto;padding:8px;border-radius:14px;background:#10241ae0;border:1px solid #fff3';
   document.body.appendChild(panel);
   // زر إظهار/إخفاء القائمة (يطلع بس وهو گاعد)
   let open = false;
@@ -380,6 +396,8 @@ export function createHut(scene: THREE.Scene, saved?: HutSave) {
   return {
     group, save: s,
     get seated() { return seated; },
+    /** الأجواء الليلية شغالة (بس وهو گاعد) */
+    get night() { const on = seated && night; lamp.intensity = on ? 14 : 0; lamp.position.set(s.x, 2.8, s.z); return on; },
     /** مكان گعدة اللاعب على المسطبة */
     get seat() { return { x: s.x, z: s.z + benchZ }; },
     stand() { if (seated) sit(false); },
@@ -401,7 +419,7 @@ export function createHut(scene: THREE.Scene, saved?: HutSave) {
       btn.style.display = near && !seated ? 'block' : 'none';
       btn.textContent = '🪑 اگعد';
       const [dx, dz] = local(player.x, player.z), [hw, hd] = size(s.level || 1);
-      roof.visible = !(seated || (Math.abs(dx) < hw && Math.abs(dz) < hd + 0.5));
+      roof.visible = seated || !(Math.abs(dx) < hw && Math.abs(dz) < hd + 0.5);
     },
     /** سحب الإصبع وهو گاعد: يفر الكاميرا حول الطاولة */
     look(dx: number, dy: number) {
@@ -409,9 +427,9 @@ export function createHut(scene: THREE.Scene, saved?: HutSave) {
       lookPitch = THREE.MathUtils.clamp(lookPitch + dy * 0.004, -0.3, 0.8);
     },
     camera(cam: THREE.Camera) {
-      const R = benchZ + 2.8 - tz, k = Math.abs(lookYaw) / 1.75;
-      cam.position.set(s.x + Math.sin(lookYaw) * R, 3.1 + lookPitch * 2.2, s.z + tz + Math.cos(lookYaw) * R);
-      cam.lookAt(s.x, THREE.MathUtils.lerp(tvY - 0.25, 0.85, Math.max(k, lookPitch)), s.z + THREE.MathUtils.lerp(tvZ, tz, Math.max(k, lookPitch)));
+      const R = benchZ + 2.1 - tz, k = Math.abs(lookYaw) / 1.75;
+      cam.position.set(s.x + Math.sin(lookYaw) * R, 2.35 + lookPitch * 0.6, s.z + tz + Math.cos(lookYaw) * R);
+      cam.lookAt(s.x, THREE.MathUtils.lerp(tvY, 0.85, Math.max(k, lookPitch)), s.z + THREE.MathUtils.lerp(tvZ, tz, Math.max(k, lookPitch)));
       cam.updateMatrixWorld();
     }
   };

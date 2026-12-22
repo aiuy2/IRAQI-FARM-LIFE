@@ -1502,6 +1502,12 @@ function animate() {
   if (state.time >= 0.7) { state.time = 0.3 + (state.time - 0.7); state.day++; }
   atm.houseLevel = world.houseLevel;
   atm.update(dt, state.time, state.day, player.position, inHouse);
+  const night = hut.night;   // ليل الكوخ: يعتّم السما والإضاءة
+  (atm as any).dome.visible = !night;
+  if (night) {
+    hemi.intensity *= 0.18; sun.intensity *= 0.08;
+    (scene.background as THREE.Color).set(0x07101f); scene.fog?.color.set(0x07101f);
+  }
   world.setShelter(atm.cur === 'snow'); world.setSnowCover(atm.snow);
   setFoliageLight(hemi.intensity / 2.0 - 0.18);
   if (atm.season.name !== lastSeason) {   // الموسم يتغير لوحده: صيف ↔ شتاء
