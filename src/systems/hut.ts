@@ -18,8 +18,6 @@ export function createHut(scene: THREE.Scene, saved?: HutSave) {
   const lights = [0, 1, 2].map(() => { const l = new THREE.PointLight(0xffffff, 0, 11, 1.4); scene.add(l); return l; });
   const hues = [0, 0.09, 0.16, 0.36, 0.58, 0.83];
   const bulbs = hues.map(h => new THREE.MeshBasicMaterial({ color: new THREE.Color().setHSL(h, 0.9, 0.55) }));
-  const discoMat = new THREE.MeshStandardMaterial({ color: 0xe8eef5, metalness: 0.7, roughness: 0.2, flatShading: true, emissive: 0x333a44 });
-  let disco: THREE.Mesh | null = null;
   let seated = false, lookYaw = 0, lookPitch = 0, album = 0, picking = false;
   const list = TV_ALBUMS.map(a => ({ name: a.name, src: './' + a.file }));
 
@@ -99,8 +97,6 @@ export function createHut(scene: THREE.Scene, saved?: HutSave) {
     }
     box(hw * 2, 0.14, 0.16, wood, 0, 3.5, 0, roof);
     for (const c of roof.children) { const m = (c as THREE.Mesh).material as THREE.MeshStandardMaterial; m.emissive.set(m.map ? 0x333333 : 0x1a1008); if (m.map) m.emissiveMap = m.map; }
-    cyl(0.012, 0.35, 0x222222, 0, 3.3, 0, 0.012, roof);
-    disco = new THREE.Mesh(new THREE.IcosahedronGeometry(0.24, 2), discoMat); disco.position.set(0, 2.9, 0); roof.add(disco);
     // النشرات: أقواس على الحايط الوراني والجوانب وگدّام
     const bulbGeo = new THREE.SphereGeometry(0.05, 10, 8);
     const string = (a: number[], b: number[]) => {
@@ -342,7 +338,7 @@ export function createHut(scene: THREE.Scene, saved?: HutSave) {
   // 🌙 زر الأجواء الليلية (يطلع من يگعد)
   const nightBtn = document.createElement('button');
   nightBtn.style.cssText = 'position:fixed;left:8px;top:calc(env(safe-area-inset-top) + 134px);z-index:30;display:none;padding:8px 12px;border-radius:12px;border:1px solid #fff5;background:#10241ae0;color:#fff;font:700 13px system-ui';
-  const showNight = () => { nightBtn.style.display = seated ? 'block' : 'none'; nightBtn.textContent = night ? '💡 إطفاء الديسكو' : '🪩 تشغيل الديسكو'; };
+  const showNight = () => { nightBtn.style.display = seated ? 'block' : 'none'; nightBtn.textContent = night ? '💡 إطفاء الإضاءة' : '💡 تشغيل الإضاءة'; };
   nightBtn.onclick = () => { night = !night; showNight(); };
   document.body.appendChild(nightBtn);
   // 🎬 قائمة التشغيل على جنب
@@ -424,8 +420,6 @@ export function createHut(scene: THREE.Scene, saved?: HutSave) {
         l.intensity = on ? 11 : 0; l.color.setHSL((t * 0.25 + i / 3) % 1, 1, 0.5);
         l.position.set(s.x + Math.cos(a) * 1.8, 2.4, s.z + Math.sin(a) * 1.5);
       });
-      if (disco) disco.rotation.y = on ? t * 1.5 : 0;
-      discoMat.emissive.setHSL((t * 0.4) % 1, on ? 0.9 : 0, on ? 0.35 : 0.2);
       return on;
     },
     /** مكان گعدة اللاعب على المسطبة */
