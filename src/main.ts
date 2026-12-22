@@ -1,4 +1,4 @@
-import { WALL_BLOCKS, WALL_LV, WALL_MAX, wallCount, wallFlagLv, wallThumb } from './wall';
+import { WALL_BLOCKS, WALL_LV, WALL_MAX, wallCount, wallFlagLv, wallThumb, startPeek, peekCamera } from './wall';
 import * as THREE from 'three';
 import './style.css';
 import { createWorld, PUMP_POS, WELL_POS, TANK_POS, MARKET_POS, HOUSE_POS, type PlaceKind } from './world';
@@ -524,10 +524,10 @@ const wallShop = {
         desc: `${WALL_BLOCKS} بلوكة · اللفل كامل ${fmt(s.price * WALL_BLOCKS)} ${gem ? 'جوهرة' : 'عملة'}` };
       if (lv <= cur) return { ...base, status: 'owned', label: '✅ مكتمل' };
       if (lv > cur + 1) return { ...base, status: 'locked' };
-      return { ...base, status: 'available', desc: `${done} / ${WALL_BLOCKS} بلوكة · السعر للبلوكة`, btn: 'بلوكة', showPrice: true };
-    }).flatMap(r => r.status !== 'available' ? [r] : [r, { ...r, id: r.id.replace('one', 'max'), name: 'اشتري بقد رصيدك', btn: wallArmed ? 'أكّد ✅' : 'الكل',
-      price: r.price * Math.max(1, Math.min(WALL_BLOCKS - done, Math.floor((r.gem ? state.gems : state.money) / r.price))),
-      desc: `${Math.min(WALL_BLOCKS - done, Math.floor((r.gem ? state.gems : state.money) / r.price))} بلوكة دفعة وحدة` }]);
+      const all = Math.min(WALL_BLOCKS - done, Math.floor((gem ? state.gems : state.money) / s.price));
+      return { ...base, status: 'available', desc: `${done} / ${WALL_BLOCKS} بلوكة · السعر للبلوكة`, btn: 'بلوكة', showPrice: true,
+        btn2: { id: `max:${lv}`, text: wallArmed ? 'أكّد ✅' : `الكل (${all})` } };
+    });
   },
   buy(id: string) {
     const [mode, l] = id.split(':'), lv = Number(l), n = wallCount(state.estate.wall);
@@ -540,6 +540,9 @@ const wallShop = {
     if (gem) state.gems -= k * price; else state.money -= k * price;
     state.estate.wall = state.estateMax.wall = 1000 + n + k;
     applyEstate('wall'); save(false); updateHud();
+    const first = n % WALL_BLOCKS;
+    $('#store').classList.add('hidden');
+    startPeek(scene, first, first + k - 1, () => $('#store').classList.remove('hidden'));
     message(`تطورت ${k} بلوكة 🧱 (${(n + k) % WALL_BLOCKS || WALL_BLOCKS} / ${WALL_BLOCKS} باللفل ${lv})`);
   }
 };
@@ -1521,6 +1524,7 @@ function animate() {
     tgtY + Math.sin(pitch) * R,
     player.position.z + Math.cos(cameraAngle) * Math.cos(pitch) * R);
   camera.lookAt(player.position.x, 1.2, player.position.z);
+  peekCamera(camera);
   updateHutMove();
   hut.update(player.position);
   if (hut.seated) {

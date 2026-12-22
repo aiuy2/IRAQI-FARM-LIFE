@@ -3,7 +3,7 @@ import { HOUSE_COSTS, TV_ALBUMS } from './config';
 import { createTraffic } from './systems/traffic';
 import { makeRealisticCow, setCowShadowOpacity } from './systems/cow';
 import { makeRealisticAnimal, setAnimalShadowOpacity } from './systems/animals';
-import { WALL_BLOCKS, WALL_LV, wallCount } from './wall';
+import { WALL_BLOCKS, wallCount, buildBlock, wallPos } from './wall';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 export type PlaceKind = 'house' | 'well' | 'tank' | 'tower' | 'market' | 'coop' | 'goatpen' | 'cowpen' | 'rest';
@@ -498,31 +498,11 @@ export function createWorld(scene: THREE.Scene) {
   const setWall = (v: number) => {
     clearG(wallG);
     const n = wallCount(v), base = Math.floor(n / WALL_BLOCKS), done = n % WALL_BLOCKS;
-    const parts = new Map<number, THREE.BufferGeometry[]>();   // دمج حسب اللون حتى تبقى اللعبة خفيفة
-    const add = (c: number, g: THREE.BufferGeometry, x: number, y: number, z: number) => {
-      g.translate(x, y, z); const ni = g.index ? g.toNonIndexed() : g;
-      (parts.get(c) ?? parts.set(c, []).get(c)!).push(ni);
-    };
-    const P: [number, number, boolean][] = [];   // مركز كل بلوكة بالترتيب (من يمين البوابة ودورة كاملة)
-    for (let i = 0; i < 21; i++) P.push([4 + i * 2, 45, true]);
-    for (let i = 0; i < 45; i++) P.push([45, 44 - i * 2, false]);
-    for (let i = 0; i < 45; i++) P.push([44 - i * 2, -45, true]);
-    for (let i = 0; i < 45; i++) P.push([-45, -44 + i * 2, false]);
-    for (let i = 0; i < 21; i++) P.push([-44 + i * 2, 45, true]);
-    P.forEach(([x, z, alongX], i) => {
-      const s = WALL_LV[base + (i < done ? 1 : 0)], h = s.h;
-      const b = (c: number, len: number, hh: number, th: number, y: number) => add(c, new THREE.BoxGeometry(alongX ? len : th, hh, alongX ? th : len), x, y, z);
-      b(s.body, 1.86, h, .6, h / 2);
-      b(s.band, 1.9, .16, .66, h * .55);
-      b(s.cap, 1.94, .18, .76, h + .09);
-      const y = h + .18;
-      if (s.top === 1) b(s.cap, .8, .2, .6, y + .1);
-      if (s.top === 2) add(s.cap, new THREE.SphereGeometry(.25, 8, 6), x, y + .2, z);
-      if (s.top === 3) add(s.cap, new THREE.ConeGeometry(.3, .7, 4), x, y + .35, z);
-      if (s.top === 4) { b(s.band, .5, .2, .5, y + .1); add(s.cap, new THREE.OctahedronGeometry(.3), x, y + .5, z); }
-      if (s.top === 5) { b(s.band, .9, .22, .7, y + .11); add(s.cap, new THREE.OctahedronGeometry(.45), x, y + .7, z); }
+    const parts = new Map<THREE.Material, THREE.BufferGeometry[]>();   // دمج حسب الخامة
+    for (let i = 0; i < WALL_BLOCKS; i++) buildBlock(base + (i < done ? 1 : 0), ...wallPos(i), (m, g) => {
+      (parts.get(m) ?? parts.set(m, []).get(m)!).push(g.index ? g.toNonIndexed() : g);
     });
-    for (const [c, list] of parts) { wallG.add(new THREE.Mesh(mergeGeometries(list)!, material(c))); list.forEach(g => g.dispose()); }
+    for (const [m, list] of parts) { wallG.add(new THREE.Mesh(mergeGeometries(list)!, m)); list.forEach(g => g.dispose()); }
   };
   setWall(0);
 

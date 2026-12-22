@@ -164,6 +164,7 @@ export interface ShopRow {
   gem?: boolean;   // السعر بالجواهر 💎
   showPrice?: boolean;   // اعرض السعر حتى لو الصف فيه زر (منتج يتكرر شراؤه)
   dim?: boolean;   // صف رمادي (مستوى أقل ما يمكن الرجوع له)
+  btn2?: { id: string; text: string };   // زر ثاني بنفس الصف
   btn?: string;   // زر فعّال حتى لو مملوك (مثل تشغيل/إيقاف التنقيط)
   thumb?: string;   // صورة مصغرة بدل الإيموجي (مثل صور مستويات برج القنص)
 }
@@ -283,6 +284,12 @@ export function initStore(onPick: (name: string) => void = () => {}, shop?: Wate
         btn.disabled = true;
       }
       row.append(th, tx, btn);
+      if (r.btn2) {
+        const x = r.btn2, b2 = document.createElement('button'), col = document.createElement('div');
+        col.style.cssText = 'display:flex;flex-direction:column;gap:6px';
+        b2.className = 'store-buy'; b2.textContent = x.text; b2.onclick = () => { src.buy(x.id); renderWater(src); };
+        col.append(btn, b2); row.append(col);
+      }
       list.appendChild(row);
     });
     list.scrollTop = top;
