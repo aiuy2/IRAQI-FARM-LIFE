@@ -107,13 +107,13 @@ export function createWorker(scene: THREE.Scene, ops: WorkerOps, saved?: Partial
   box(cot, 0.96, 0.1, 1.9, M(0xdbcfae, 1), 0, 0.77, 0);                       // فراش
   box(cot, 0.62, 0.12, 0.34, M(0xf4efe0, 1), 0, 0.88, -0.78);                 // مخدة
   // السقيفة: 4 أعمدة + سقف صفيح مائل + سعف على الأطراف
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) cyl(rest, 0.08, 0.09, 2.5 + (sz > 0 ? -0.18 : 0), wood, sx * 1.35, (2.5 + (sz > 0 ? -0.18 : 0)) / 2, sz * 1.4, 7);
-  const roof = new THREE.Group(); roof.position.set(0, 2.45, 0); roof.rotation.x = 0.07; rest.add(roof);
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) cyl(rest, 0.08, 0.09, 3.5 + (sz > 0 ? -0.24 : 0), wood, sx * 1.35, (3.5 + (sz > 0 ? -0.24 : 0)) / 2, sz * 1.4, 7);
+  const roof = new THREE.Group(); roof.position.set(0, 3.45, 0); roof.rotation.x = 0.07; rest.add(roof);
   for (let i = -3; i <= 3; i++) { const sheet = box(roof, 0.42, 0.045, 3.4, tin, i * 0.4, (i % 2) * 0.03, 0); sheet.rotation.z = 0; }
   box(roof, 3.0, 0.07, 0.1, woodL, 0, -0.05, 1.65); box(roof, 3.0, 0.07, 0.1, woodL, 0, -0.05, -1.65);
   for (let i = -5; i <= 5; i++) { const f = box(roof, 0.28, 0.03, 0.8, palm, i * 0.28, -0.04, -1.85); f.rotation.x = 0.5; const f2 = box(roof, 0.28, 0.03, 0.8, palm, i * 0.28, -0.04, 1.85); f2.rotation.x = -0.5; }
   // فانوس معلّق + قوري وكاسة چاي + نعال + حبّ ماي
-  const lantern = new THREE.Group(); lantern.position.set(1.2, 2.0, 1.3); rest.add(lantern);
+  const lantern = new THREE.Group(); lantern.position.set(1.2, 3.0, 1.3); rest.add(lantern);
   cyl(lantern, 0.07, 0.07, 0.2, M(0x222222), 0, 0, 0, 8);
   const glow = ball(lantern, 0.07, new THREE.MeshBasicMaterial({ color: 0xffd36b }), 0, 0, 0); glow.scale.set(1, 1.3, 1);
   const lamp = new THREE.PointLight(0xffc766, 0.0, 7); lamp.position.set(0, 0, 0); lantern.add(lamp);
@@ -131,7 +131,7 @@ export function createWorker(scene: THREE.Scene, ops: WorkerOps, saved?: Partial
   ball(cat, 0.14, M(0xd9873a, 0.9), 0, 0.04, 0, 1.3, 0.8, 1); ball(cat, 0.08, M(0xd9873a, 0.9), 0.17, 0.08, 0.02);
   const catZ = makeSprite(0.6); rest.add(catZ); catZ.position.set(0.3, 1.45, 0.9); catZ.material.map = bubbleTex('مياو.. zzz', '#fff', '#444'); catZ.visible = false;
 
-  const label = makeSprite(4.2); label.material.map = bubbleTex('🛖 استراحة العامل', '#fff3c4', '#3a2410', true); label.position.set(0, 4.3, 0); label.visible = true; rest.add(label);
+  const label = makeSprite(4.2); label.material.map = bubbleTex('🛖 استراحة العامل', '#fff3c4', '#3a2410', true); label.position.set(0, 5.3, 0); label.visible = true; rest.add(label);
   // ================= الشخصية =================
   const w = new THREE.Group(); w.visible = owned; scene.add(w);
   const skin = M(0xa87048, 0.75), shirt = M(0x7a8f4a, 0.95), pants = M(0x4a4a52), hatM = M(0xe2c46b, 1), dark = M(0x1c1512), boot = M(0x3a2a1a);
@@ -261,15 +261,15 @@ export function createWorker(scene: THREE.Scene, ops: WorkerOps, saved?: Partial
       arms[0].rotation.set(0, 0, 0.15 + Math.sin(phase * 1.2) * 0.02); arms[1].rotation.set(0.6, 0, -0.4);   // يد على بطنه
       legs[0].rotation.set(0, 0, 0.0); legs[1].rotation.set(-0.15, 0, 0.15);   // رجل مطلعة
       const breath = 1 + Math.sin(phase * 2) * 0.03; body.scale.set(breath, 1, 0.75 * breath);
-      zzz.visible = true; zzz.position.set(0, 1.9 + (Math.sin(phase * 1.5) * 0.15), 0.4); zzz.scale.setScalar(0.9 + 0.2 * Math.sin(phase * 2));
-      catZ.visible = dPlayer < 6; setStatus('😴');
+      zzz.visible = true; zzz.position.set(0, 0.95, 0.85 + Math.sin(phase * 1.5) * 0.1); bubble.position.set(0, 0.95, 1.75); zzz.scale.setScalar(0.9 + 0.2 * Math.sin(phase * 2));
+      catZ.visible = dPlayer < 6; status.visible = false;
       if (dPlayer < 6 && speechT <= 0 && bubbleT <= 0) { say(rand(SLEEP_LINES), 3.8, '#e8f1ff'); speechT = 5 + Math.random() * 3; }
       if (dPlayer >= 6) bubble.visible = false;
       if (sleepClock > SLEEP_MIN * 1.6 && dPlayer > 9) wake(false);   // ينشل لحاله بعد ما يرتاح (وانت بعيد)
       return;
     }
     // صاحي
-    zzz.visible = false; catZ.visible = false; w.rotation.set(0, w.rotation.y, 0); body.scale.set(1, 1, 0.75);
+    zzz.visible = false; catZ.visible = false; bubble.position.set(0, 2.9, 0); w.rotation.set(0, w.rotation.y, 0); body.scale.set(1, 1, 0.75);
     head.rotation.set(0, 0, 0); torso.position.set(0, 0, 0); torso.rotation.set(0, 0, 0);
     workClock += dt;
 
