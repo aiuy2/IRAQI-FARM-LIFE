@@ -14,8 +14,12 @@ export function createHut(scene: THREE.Scene, saved?: HutSave) {
   const screenMat = new THREE.MeshBasicMaterial({ color: 0x070707 });
   let video: HTMLVideoElement | null = null, tex: THREE.VideoTexture | null = null;
   let night = false;
-  // ضوء الكوخ (يبقى بالمشهد وشدته صفر من يكون طافي)
-  const lamp = new THREE.PointLight(0xffc477, 0, 14, 1.6); scene.add(lamp);
+  // 3 أضوية ديسكو (تبقى بالمشهد وشدتها صفر من تكون طافية) · نشرات بـ 6 ألوان
+  const lights = [0, 1, 2].map(() => { const l = new THREE.PointLight(0xffffff, 0, 11, 1.4); scene.add(l); return l; });
+  const hues = [0, 0.09, 0.16, 0.36, 0.58, 0.83];
+  const bulbs = hues.map(h => new THREE.MeshBasicMaterial({ color: new THREE.Color().setHSL(h, 0.9, 0.55) }));
+  const discoMat = new THREE.MeshStandardMaterial({ color: 0xe8eef5, metalness: 0.7, roughness: 0.2, flatShading: true, emissive: 0x333a44 });
+  let disco: THREE.Mesh | null = null;
   let seated = false, lookYaw = 0, lookPitch = 0, album = 0, picking = false;
   const list = TV_ALBUMS.map(a => ({ name: a.name, src: './' + a.file }));
 
@@ -96,7 +100,22 @@ export function createHut(scene: THREE.Scene, saved?: HutSave) {
     box(hw * 2, 0.14, 0.16, wood, 0, 3.5, 0, roof);
     for (const c of roof.children) { const m = (c as THREE.Mesh).material as THREE.MeshStandardMaterial; m.emissive.set(m.map ? 0x333333 : 0x1a1008); if (m.map) m.emissiveMap = m.map; }
     cyl(0.012, 0.35, 0x222222, 0, 3.3, 0, 0.012, roof);
-    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.13, 20, 14), new THREE.MeshBasicMaterial({ color: 0xfff0c8 })); bulb.position.set(0, 3.05, 0); roof.add(bulb);
+    disco = new THREE.Mesh(new THREE.IcosahedronGeometry(0.24, 2), discoMat); disco.position.set(0, 2.9, 0); roof.add(disco);
+    // النشرات: أقواس على الحايط الوراني والجوانب وگدّام
+    const bulbGeo = new THREE.SphereGeometry(0.05, 10, 8);
+    const string = (a: number[], b: number[]) => {
+      const n = Math.round(Math.hypot(b[0] - a[0], b[2] - a[2]) / 0.22), pts: THREE.Vector3[] = [];
+      for (let i = 0; i <= n; i++) {
+        const k = i / n, p = new THREE.Vector3(a[0] + (b[0] - a[0]) * k, a[1] - Math.abs(Math.sin(k * Math.PI * 3)) * 0.18, a[2] + (b[2] - a[2]) * k);
+        pts.push(p);
+        const m = new THREE.Mesh(bulbGeo, bulbs[i % bulbs.length]); m.position.copy(p); m.position.y -= 0.05; group.add(m);
+      }
+      group.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: 0x151515 })));
+    };
+    const e = 0.15, hy = 2.95;
+    string([-hw + e, hy, -hd + e], [hw - e, hy, -hd + e]);
+    for (const sx of [-1, 1]) string([sx * (hw - e), hy, -hd + e], [sx * (hw - e), hy, hd - e]);
+    string([-hw + e, hy, hd - e], [hw - e, hy, hd - e]);
     // التلفزيون
     const [w, h] = t === 0 ? [0.7, 0.54] : t === 1 ? [1.5, 0.86] : [2.5, 1.42];
     tvZ = -hd + 0.2; tvY = t === 0 ? 1.45 : 1.15 + h / 2;
@@ -323,7 +342,7 @@ export function createHut(scene: THREE.Scene, saved?: HutSave) {
   // 🌙 زر الأجواء الليلية (يطلع من يگعد)
   const nightBtn = document.createElement('button');
   nightBtn.style.cssText = 'position:fixed;left:8px;top:calc(env(safe-area-inset-top) + 134px);z-index:30;display:none;padding:8px 12px;border-radius:12px;border:1px solid #fff5;background:#10241ae0;color:#fff;font:700 13px system-ui';
-  const showNight = () => { nightBtn.style.display = seated ? 'block' : 'none'; nightBtn.textContent = night ? '☀️ إطفاء الليل' : '🌙 تشغيل الليل'; };
+  const showNight = () => { nightBtn.style.display = seated ? 'block' : 'none'; nightBtn.textContent = night ? '💡 إطفاء الديسكو' : '🪩 تشغيل الديسكو'; };
   nightBtn.onclick = () => { night = !night; showNight(); };
   document.body.appendChild(nightBtn);
   // 🎬 قائمة التشغيل على جنب
@@ -396,8 +415,19 @@ export function createHut(scene: THREE.Scene, saved?: HutSave) {
   return {
     group, save: s,
     get seated() { return seated; },
-    /** الأجواء الليلية شغالة (بس وهو گاعد) */
-    get night() { const on = seated && night; lamp.intensity = on ? 14 : 0; lamp.position.set(s.x, 2.8, s.z); return on; },
+    /** أجواء الديسكو: تحرّك الأضوية وتغمز النشرات (بس وهو گاعد) */
+    get night() {
+      const on = seated && night, t = performance.now() / 1000, step = Math.floor(t * 3);
+      bulbs.forEach((m, i) => m.color.setHSL(hues[(i + (on ? step : 0)) % hues.length], 0.95, on ? ((i + step) % 3 ? 0.6 : 0.32) : 0.5));
+      lights.forEach((l, i) => {
+        const a = t * 1.7 + i * 2.09;
+        l.intensity = on ? 11 : 0; l.color.setHSL((t * 0.25 + i / 3) % 1, 1, 0.5);
+        l.position.set(s.x + Math.cos(a) * 1.8, 2.4, s.z + Math.sin(a) * 1.5);
+      });
+      if (disco) disco.rotation.y = on ? t * 1.5 : 0;
+      discoMat.emissive.setHSL((t * 0.4) % 1, on ? 0.9 : 0, on ? 0.35 : 0.2);
+      return on;
+    },
     /** مكان گعدة اللاعب على المسطبة */
     get seat() { return { x: s.x, z: s.z + benchZ }; },
     stand() { if (seated) sit(false); },
