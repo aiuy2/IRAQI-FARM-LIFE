@@ -12,7 +12,8 @@ export function createHut(scene: THREE.Scene, saved?: HutSave) {
   let roof = new THREE.Group(), benchZ = 1, tvZ = -1.5, tvY = 1.3, tr = 0.7, tz = 0;
   const screenMat = new THREE.MeshBasicMaterial({ color: 0x070707 });
   let video: HTMLVideoElement | null = null, tex: THREE.VideoTexture | null = null;
-  let seated = false;
+  let seated = false, lookYaw = 0, lookPitch = 0, album = 0, picking = false;
+  const list = TV_ALBUMS.map(a => ({ name: a.name, src: './' + a.file }));
 
   const mat = (c: number) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.85 });
   const add = (p: THREE.Object3D, g: THREE.BufferGeometry, c: number, x: number, y: number, z: number) => {
@@ -92,25 +93,84 @@ export function createHut(scene: THREE.Scene, saved?: HutSave) {
     const screen = new THREE.Mesh(new THREE.PlaneGeometry(w, h), screenMat);
     screen.position.set(0, tvY, tvZ + (t ? 0.05 : 0.16)); group.add(screen);
     if (!t) { box(1.0, 1.1, 0.4, wood, 0, 0.55, tvZ); for (const sx of [-1, 1]) cyl(0.012, 0.6, 0x222222, sx * 0.15, tvY + 0.6, tvZ).rotation.z = -sx * 0.5; }
-    // طاولة دائرية تكبر ويه كل مستوى
+    // طاولة واقعية: خشب/رخام بحافة، شرشف منقوش، وأغراض مفصلة
     tr = 0.68 + lv * 0.075; tz = tvZ + 0.55 + tr;
-    const top = 0.74, y = top + 0.05;
-    const tm = cyl(tr, 0.1, [wood, 0x9a6b3d, 0xf4efe6][t], 0, top, tz);
-    tm.geometry = new THREE.CylinderGeometry(tr, tr, 0.1, 36);
-    if (lv >= 8) skin(tm, tex2('marble', '#fbf7ee', '#b9b0a0', 1, 1));
-    if (lv >= 3) { const cl = cyl(tr * 0.72, 0.012, [0xb3202e, 0x2f6f8f, 0xe8d5a8, 0x2e7d5b, 0x7a1f3d, 0x1d3f7a, 0x8c1f5a, gold][lv - 3], 0, top + 0.056, tz); cl.geometry = new THREE.CylinderGeometry(tr * 0.72, tr * 0.72, 0.012, 36); }
-    cyl(0.12, top, lv >= 8 ? gold : wood, 0, top / 2, tz); cyl(tr * 0.5, 0.08, lv >= 8 ? gold : wood, 0, 0.12, tz);
-    const at = (a: number, f: number) => [Math.cos(a) * tr * f, tz + Math.sin(a) * tr * f] as const;
-    const item = (a: number, f: number, fn: (x: number, z: number) => void) => fn(...at(a, f));
-    item(3.6, 0.7, (x, z) => { cyl(0.07, 0.34, 0x9fd8ff, x, y + 0.17, z); cyl(0.03, 0.08, 0x1f6fd0, x, y + 0.38, z); });   // ماي
-    for (let i = 0; i < Math.min(lv, 6); i++) item(0.3 + i * 1.05, 0.82, (x, z) => cyl(0.05, 0.11, 0xe8f6ff, x, y + 0.05, z, 0.04));   // استكانات
-    if (lv >= 4) item(4.3, 0.65, (x, z) => cyl(0.08, 0.3, 0xff9a1f, x, y + 0.15, z));                       // عصير
-    if (lv >= 5) item(0, 0, (x, z) => flowers(x, y, z));
-    if (lv >= 6) item(5.6, 0.6, (x, z) => { cyl(0.22, 0.07, 0xffffff, x, y + 0.04, z, 0.14); [0xd7263d, 0xf4a300, 0x6dbf3a].forEach((c, i) => ball(0.09, c, x + (i - 1) * 0.11, y + 0.14, z)); });
-    if (lv >= 7) item(2.5, 0.6, (x, z) => { box(0.24, 0.32, 0.12, 0xe8202a, x, y + 0.16, z); box(0.18, 0.1, 0.13, 0xffd23f, x, y + 0.18, z); });   // چبس
-    if (lv >= 8) item(1.3, 0.55, (x, z) => { for (let i = 0; i < 4; i++) box(0.12, 0.24, 0.05, 0x58b83f, x + (i - 1.5) * 0.07, y + 0.12, z).rotation.z = (i - 1.5) * 0.35; });   // خس
-    if (lv >= 9) item(3.0, 0.45, (x, z) => { cyl(0.06, 0.05, gold, x, y, z); cyl(0.02, 0.4, gold, x, y + 0.2, z); ball(0.1, 0xffd36b, x, y + 0.45, z); });   // شمعدان
-    if (lv >= 10) item(4.8, 0.45, (x, z) => { cyl(0.2, 0.18, 0xfff4e6, x, y + 0.09, z); cyl(0.2, 0.04, 0xff6f9f, x, y + 0.2, z); ball(0.05, 0xd7263d, x, y + 0.27, z); });   // كيكة
+    const top = 0.74, y = top + 0.066;
+    const pbr = (c: number, rough = 0.5, metal = 0, op = 1) => new THREE.MeshStandardMaterial({ color: c, roughness: rough, metalness: metal, transparent: op < 1, opacity: op, depthWrite: op === 1 });
+    const put = (g: THREE.BufferGeometry, m: THREE.Material, x: number, py: number, z: number) => {
+      const o = new THREE.Mesh(g, m); o.position.set(x, py, z); o.castShadow = !m.transparent; o.receiveShadow = true; group.add(o); return o;
+    };
+    const disc = (r: number, h: number, m: THREE.Material, x: number, py: number, z: number, r2 = r) => put(new THREE.CylinderGeometry(r, r2, h, 40), m, x, py, z);
+    const sph = (r: number, m: THREE.Material, x: number, py: number, z: number) => put(new THREE.SphereGeometry(r, 20, 14), m, x, py, z);
+    const lathe = (pts: number[][], m: THREE.Material, x: number, py: number, z: number) => put(new THREE.LatheGeometry(pts.map(p => new THREE.Vector2(p[0], p[1])), 28), m, x, py, z);
+    const topMat = lv >= 8 ? new THREE.MeshStandardMaterial({ map: tex2('marble', '#fbf7ee', '#b9b0a0', 1, 1), roughness: 0.18 })
+      : new THREE.MeshStandardMaterial({ map: tex2('wood', '#8a5a34', '#4a2e18', 2, 2), roughness: 0.45 });
+    const legMat = lv >= 8 ? pbr(gold, 0.25, 0.8) : pbr(wood, 0.55);
+    disc(tr, 0.07, topMat, 0, top, tz);
+    put(new THREE.TorusGeometry(tr, 0.035, 10, 48), legMat, 0, top, tz).rotation.x = Math.PI / 2;
+    lathe([[0, 0], [tr * 0.55, 0], [tr * 0.5, 0.06], [0.13, 0.14], [0.08, 0.35], [0.13, 0.55], [0.09, 0.72], [0, 0.72]], legMat, 0, 0, tz);
+    if (lv >= 3) {
+      const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d')!;
+      g.fillStyle = ['#8e1f28', '#245a75', '#d8c393', '#256448', '#651a33', '#18335f', '#731a48', '#a8842c'][lv - 3]; g.fillRect(0, 0, 256, 256);
+      g.strokeStyle = '#f3dfae'; g.lineWidth = 3;
+      for (const r of [122, 112, 70, 26]) { g.beginPath(); g.arc(128, 128, r, 0, 7); g.stroke(); }
+      for (let i = 0; i < 24; i++) { const q = i * Math.PI / 12; g.beginPath(); g.arc(128 + Math.cos(q) * 92, 128 + Math.sin(q) * 92, 9, 0, 7); g.stroke(); }
+      for (let i = 0; i < 2600; i++) { g.fillStyle = i % 2 ? '#ffffff14' : '#00000018'; g.fillRect((i * 97) % 256, (i * 57 + i % 13) % 256, 2, 2); }
+      const t2 = new THREE.CanvasTexture(c); t2.colorSpace = THREE.SRGBColorSpace;
+      disc(tr * 0.8, 0.008, new THREE.MeshStandardMaterial({ map: t2, roughness: 0.95 }), 0, top + 0.04, tz);
+    }
+    const at = (q: number, f: number) => [Math.cos(q) * tr * f, tz + Math.sin(q) * tr * f] as const;
+    const item = (q: number, f: number, fn: (x: number, z: number) => void) => fn(...at(q, f));
+    const glass = pbr(0xdff4ff, 0.05, 0.1, 0.35), white = pbr(0xfaf7f0, 0.2), green = pbr(0x3f8a32, 0.7), steel = pbr(0xcfd3d8, 0.25, 0.85);
+    item(3.6, 0.7, (x, z) => {   // بطل ماي
+      lathe([[0, 0], [0.065, 0], [0.07, 0.03], [0.064, 0.09], [0.07, 0.14], [0.07, 0.24], [0.028, 0.31], [0.026, 0.35]], glass, x, y, z);
+      disc(0.06, 0.2, pbr(0x8fd0f5, 0.1, 0, 0.45), x, y + 0.11, z); disc(0.072, 0.07, pbr(0x1f6fd0, 0.5), x, y + 0.18, z); disc(0.03, 0.035, white, x, y + 0.365, z);
+    });
+    for (let i = 0; i < Math.min(lv, 6); i++) item(0.3 + i * 1.05, 0.82, (x, z) => {   // استكانات چاي بصحونها
+      disc(0.075, 0.012, white, x, y + 0.006, z, 0.055);
+      lathe([[0, 0], [0.03, 0], [0.036, 0.02], [0.025, 0.055], [0.04, 0.115]], glass, x, y + 0.012, z);
+      lathe([[0, 0.006], [0.031, 0.022], [0.022, 0.055], [0.031, 0.085], [0, 0.085]], pbr(0x9c3b0d, 0.15, 0, 0.88), x, y + 0.012, z);
+      put(new THREE.TorusGeometry(0.04, 0.003, 6, 24), pbr(gold, 0.2, 0.9), x, y + 0.126, z).rotation.x = Math.PI / 2;
+    });
+    if (lv >= 4) item(4.3, 0.65, (x, z) => {   // عصير
+      disc(0.058, 0.17, pbr(0xff9a1f, 0.2, 0, 0.92), x, y + 0.095, z, 0.046); disc(0.066, 0.22, glass, x, y + 0.11, z, 0.05);
+      disc(0.008, 0.3, pbr(0xd7263d), x + 0.02, y + 0.17, z).rotation.z = -0.25;
+    });
+    if (lv >= 5) item(0, 0, (x, z) => {   // مزهرية ورد
+      lathe([[0, 0], [0.07, 0], [0.11, 0.08], [0.05, 0.19], [0.07, 0.23]], pbr(0x1d5f8a, 0.15, 0.2), x, y, z);
+      [0xc91f45, 0xf4c430, 0xfff1f4, 0xa23bb5, 0xe85d8f].forEach((col, i) => {
+        const q = i * 1.26, fx = x + Math.cos(q) * 0.08, fz = z + Math.sin(q) * 0.08, fy = y + 0.33 + (i % 2) * 0.05;
+        disc(0.006, 0.16, green, fx, fy - 0.08, fz);
+        for (let k = 0; k < 5; k++) sph(0.028, pbr(col, 0.8), fx + Math.cos(k * 1.26) * 0.028, fy, fz + Math.sin(k * 1.26) * 0.028).scale.y = 0.5;
+        sph(0.018, pbr(0xffb000, 0.8), fx, fy + 0.012, fz);
+        sph(0.05, green, fx, fy - 0.07, fz).scale.set(1, 0.18, 0.5);
+      });
+    });
+    if (lv >= 6) item(5.6, 0.55, (x, z) => {   // صحن فواكه
+      lathe([[0, 0], [0.09, 0], [0.19, 0.05], [0.21, 0.075], [0.19, 0.065], [0, 0.02]], white, x, y, z);
+      [[-0.08, 0, 0xb5121b], [0.07, -0.05, 0xf28c12], [0.05, 0.08, 0x8fb82e]].forEach(([dx, dz, col]) => {
+        sph(0.065, pbr(col, 0.35), x + dx, y + 0.09, z + dz).scale.y = 0.93; disc(0.004, 0.03, pbr(0x4a2e18), x + dx, y + 0.16, z + dz);
+      });
+      for (let i = 0; i < 12; i++) sph(0.024, pbr(0x55205e, 0.3), x - 0.02 + (i % 4) * 0.028, y + 0.075 + Math.floor(i / 4) * 0.025, z - 0.09 + Math.floor(i / 4) * 0.018 + (i % 2) * 0.012);
+    });
+    if (lv >= 7) item(2.5, 0.6, (x, z) => {   // كيس چبس
+      const bag = put(new THREE.SphereGeometry(0.12, 20, 16), pbr(0xd4141e, 0.3, 0.45), x, y + 0.15, z); bag.scale.set(1, 1.3, 0.5);
+      for (const py of [0, 0.3]) put(new THREE.BoxGeometry(0.17, 0.025, 0.012), steel, x, y + py + 0.005, z);
+      sph(0.06, pbr(0xffd23f, 0.4), x, y + 0.15, z + 0.045).scale.set(1.2, 0.8, 0.35);
+    });
+    if (lv >= 8) item(1.3, 0.55, (x, z) => {   // خس بصحن
+      disc(0.16, 0.015, white, x, y + 0.008, z, 0.12);
+      for (let i = 0; i < 9; i++) { const q = i * 0.7, l = sph(0.075, pbr(i % 2 ? 0x6fae3a : 0x8cc63f, 0.8), x + Math.cos(q) * 0.04, y + 0.09, z + Math.sin(q) * 0.04); l.scale.set(0.55, 1.2, 0.14); l.rotation.set(Math.sin(q) * 0.45, -q, -Math.cos(q) * 0.45); }
+    });
+    if (lv >= 9) item(3.0, 0.4, (x, z) => {   // شمعدان
+      const gm = pbr(gold, 0.22, 0.9);
+      lathe([[0, 0], [0.09, 0], [0.03, 0.04], [0.016, 0.2], [0.03, 0.25], [0.014, 0.3], [0.045, 0.34], [0, 0.34]], gm, x, y, z);
+      disc(0.018, 0.13, white, x, y + 0.4, z); sph(0.022, new THREE.MeshBasicMaterial({ color: 0xffc14d }), x, y + 0.49, z).scale.set(0.7, 1.5, 0.7);
+    });
+    if (lv >= 10) item(4.8, 0.45, (x, z) => {   // كيكة
+      disc(0.21, 0.015, steel, x, y + 0.008, z); disc(0.17, 0.13, pbr(0xc98a4b, 0.8), x, y + 0.08, z); disc(0.175, 0.035, pbr(0xff7fab, 0.25), x, y + 0.16, z);
+      for (let i = 0; i < 10; i++) { const q = i * 0.628; sph(0.024, pbr(0xb5121b, 0.2), x + Math.cos(q) * 0.13, y + 0.195, z + Math.sin(q) * 0.13); sph(0.02, white, x + Math.cos(q) * 0.17, y + 0.145, z + Math.sin(q) * 0.17).scale.y = 1.6; }
+    });
     // المسطبة
     const bw = 1.3 + lv * 0.16; benchZ = tz + tr + 0.4;
     box(bw, 0.14, 0.48, lv >= 8 ? gold : wood, 0, 0.46, benchZ);
@@ -141,19 +201,51 @@ export function createHut(scene: THREE.Scene, saved?: HutSave) {
   document.body.appendChild(btn);
   function sit(on: boolean) {
     seated = on;
-    const al = TV_ALBUMS[0];
-    if (on && al) {
+    lookYaw = lookPitch = 0; panel.style.display = on ? 'flex' : 'none';
+    if (on && list[album]) {
       if (!video) {
-        video = document.createElement('video'); video.loop = true; video.playsInline = true; video.src = './' + al.file;
+        video = document.createElement('video'); video.loop = true; video.playsInline = true; video.src = list[album].src;
+        video.onplay = video.onpause = () => draw();
         tex = new THREE.VideoTexture(video); tex.colorSpace = THREE.SRGBColorSpace;
       }
       screenMat.map = tex; screenMat.color.set(0xffffff);
       video.play().catch(() => { video!.muted = true; video!.play().catch(() => {}); });
     } else { video?.pause(); screenMat.map = null; screenMat.color.set(0x070707); }
-    screenMat.needsUpdate = true;
+    screenMat.needsUpdate = true; draw();
   }
-  btn.onclick = () => sit(!seated);
-  document.addEventListener('visibilitychange', () => { if (document.hidden && seated) sit(false); });
+  // 🎬 قائمة التشغيل على جنب
+  const panel = document.createElement('div');
+  panel.style.cssText = 'position:fixed;left:8px;top:calc(env(safe-area-inset-top) + 90px);z-index:30;display:none;flex-direction:column;gap:6px;width:122px;max-height:38vh;overflow-y:auto;padding:8px;border-radius:14px;background:#10241ae0;border:1px solid #fff3';
+  document.body.appendChild(panel);
+  const file = document.createElement('input'); file.type = 'file'; file.accept = 'video/*'; file.multiple = true;
+  const play = (i: number) => {
+    if (!list.length) return;
+    album = (i + list.length) % list.length;
+    if (video) { video.src = list[album].src; video.play().catch(() => {}); }
+    draw();
+  };
+  file.onchange = () => {
+    picking = false;
+    const first = list.length;
+    for (const f of Array.from(file.files ?? [])) list.push({ name: f.name, src: URL.createObjectURL(f) });
+    if (list.length > first) play(first);
+    file.value = '';
+  };
+  function draw() {
+    panel.textContent = '';
+    const b = (label: string, fn: () => void, on = false) => {
+      const e = document.createElement('button'); e.textContent = label; e.onclick = fn;
+      e.style.cssText = `flex:none;padding:8px 6px;border-radius:10px;border:1px solid #fff4;background:${on ? '#2e8b4f' : '#ffffff1c'};color:#fff;font:700 12px system-ui;overflow:hidden;white-space:nowrap;text-overflow:ellipsis`;
+      panel.appendChild(e);
+    };
+    b(video?.paused ? '▶ تشغيل' : '⏸ إيقاف', () => { if (video?.paused) video.play().catch(() => {}); else video?.pause(); });
+    b('⏭ التالي', () => play(album + 1));
+    list.forEach((v, i) => b('🎬 ' + v.name, () => play(i), i === album));
+    b('📂 من موبايلي', () => { picking = true; file.click(); });
+  }
+  window.addEventListener('focus', () => setTimeout(() => { picking = false; }, 500));
+  btn.onclick = () => sit(true);
+  document.addEventListener('visibilitychange', () => { if (document.hidden && seated && !picking) sit(false); });
 
   const local = (x: number, z: number) => [x - s.x, z - s.z];
   return {
@@ -177,14 +269,20 @@ export function createHut(scene: THREE.Scene, saved?: HutSave) {
     },
     update(player: THREE.Vector3) {
       const near = s.level > 0 && Math.hypot(player.x - s.x, player.z - (s.z + benchZ)) < 2.2;
-      btn.style.display = near || seated ? 'block' : 'none';
-      btn.textContent = seated ? '🚶 گوم' : '🪑 اگعد';
+      btn.style.display = near && !seated ? 'block' : 'none';
+      btn.textContent = '🪑 اگعد';
       const [dx, dz] = local(player.x, player.z), [hw, hd] = size(s.level || 1);
       roof.visible = !(seated || (Math.abs(dx) < hw && Math.abs(dz) < hd + 0.5));
     },
+    /** سحب الإصبع وهو گاعد: يفر الكاميرا حول الطاولة */
+    look(dx: number, dy: number) {
+      lookYaw = THREE.MathUtils.clamp(lookYaw - dx * 0.006, -1.75, 1.75);
+      lookPitch = THREE.MathUtils.clamp(lookPitch + dy * 0.004, -0.3, 0.8);
+    },
     camera(cam: THREE.Camera) {
-      cam.position.set(s.x, 3.1, s.z + benchZ + 2.8);
-      cam.lookAt(s.x, tvY - 0.25, s.z + tvZ);
+      const R = benchZ + 2.8 - tz, k = Math.abs(lookYaw) / 1.75;
+      cam.position.set(s.x + Math.sin(lookYaw) * R, 3.1 + lookPitch * 2.2, s.z + tz + Math.cos(lookYaw) * R);
+      cam.lookAt(s.x, THREE.MathUtils.lerp(tvY - 0.25, 0.85, Math.max(k, lookPitch)), s.z + THREE.MathUtils.lerp(tvZ, tz, Math.max(k, lookPitch)));
       cam.updateMatrixWorld();
     }
   };

@@ -472,21 +472,20 @@ const hutShop = {
         btn: lv !== level && lv <= max ? 'تفعيل' : undefined
       };
     });
-    if (max) rows.unshift({ id: 'move', name: 'انقل الكوخ يمّي', emoji: '📍', bg: '#3f6a4a', price: 0, desc: 'ينتقل لأقرب مكان فاضي من مكانك', status: 'available', btn: 'نقل' });
     return rows;
   },
   buy: (id: string) => {
     const lv = Number(id), price = HUT_PRICES[lv - 1];
-    const needSpot = id === 'move' || !hut.save.max;
+    const needSpot = !hut.save.max;
     const spot = needSpot ? hutSpot() : null;
     if (needSpot && !spot) return message('ماكو مكان فاضي يكفي للكوخ. فرّغ مساحة وجرّب مرة ثانية.');
-    if (id !== 'move' && lv > hut.save.max) {
+    if (lv > hut.save.max) {
       if (lv !== hut.save.max + 1) return;
       if (hutInGems(lv)) { if (state.gems < price) return message(`تحتاج ${price} جوهرة 💎`); state.gems -= price; }
       else { if (state.money < price) return message(`تحتاج ${fmt(price)} د.ع`); state.money -= price; }
     }
     if (spot) hut.place(spot[0], spot[1]);
-    if (id !== 'move') hut.setLevel(lv);
+    hut.setLevel(lv);
     save(false); updateHud(); message('🛖 الكوخ جاهز، روح اگعد على المسطبة');
   }
 };
@@ -532,7 +531,7 @@ const estateShop = (kind: EstateKind) => ({
       if (lv === state.estate[kind]) return;
       let swMoves: [string, number, number][] = [];
       if (PEN_KINDS.includes(kind) && lv >= 2 && lv > state.estate[kind]) {   // تفعيل مستوى أكبر = تكبير: نفس التخطيط
-        if (mv || pm) return message('أنت تنقل شيئاً الآن: ثبّته أو ألغِ أول.');
+        if (mv || pm || hm) return message('أنت تنقل شيئاً الآن: ثبّته أو ألغِ أول.');
         const plan = world.planPenGrow(kind as 'coop' | 'goatpen' | 'cowpen', lv, (a, b2, c2, d) => farm.anyIn(a, b2, c2, d));
         if (plan.fail) return message(plan.fail === 'crops' ? 'ما كفى المكان لتكبير الحظيرة: في محاصيل (نخيل أو شتلات) بكل الأماكن القريبة. انقل بعض المحاصيل وجرب.'
           : 'ما كفى المكان لتكبير الحظيرة بالمزرعة. انقل بعض المحاصيل أو المباني وجرب.');
@@ -910,6 +909,7 @@ canvas.addEventListener('pointerdown', e => { dragId = e.pointerId; lastX = down
 canvas.addEventListener('pointermove', e => {
   if (visiting && touches.size >= 2) { lastX = e.clientX; lastY = e.clientY; return; }   // قرص بإصبعين = تكبير/تصغير فقط
   if (e.pointerId !== dragId) return;
+  if (hut.seated) { hut.look(e.clientX - lastX, e.clientY - lastY); lastX = e.clientX; lastY = e.clientY; return; }
   cameraAngle -= (e.clientX - lastX) * 0.006;
   cameraPitch = THREE.MathUtils.clamp(cameraPitch + (e.clientY - lastY) * 0.004, 0.15, 1.1);
   lastX = e.clientX; lastY = e.clientY;
@@ -1108,7 +1108,7 @@ const actions: Record<string, () => void> = {
   },
   build: startUpgrade,
   move() {
-    if (mv || pm) return message('أنت تنقل شيئاً الآن: ثبّته أو ألغِ.');
+    if (mv || pm || hm) return message('أنت تنقل شيئاً الآن: ثبّته أو ألغِ.');
     if (player.sleeping) return message('قم من النوم أولاً.');
     $('#side').classList.add('hidden'); $('#seedBar').classList.add('hidden');
     document.querySelectorAll<HTMLButtonElement>('[data-move]').forEach(b => {   // الحظائر تظهر بالقائمة بس إذا مشتراة
@@ -1116,6 +1116,7 @@ const actions: Record<string, () => void> = {
       if (PEN_KINDS.includes(k)) b.style.display = state.estate[k] >= 1 ? '' : 'none';
     });
     document.querySelectorAll<HTMLButtonElement>('[data-move="rest"]').forEach(b => { b.style.display = worker.owned ? '' : 'none'; });
+    $('[data-move="hut"]').style.display = hut.save.level ? '' : 'none';
     $('#moveMenu').classList.toggle('hidden');
     message('اختر المبنى الذي تريد نقله.');
   },
@@ -1202,6 +1203,31 @@ const MOVE_DIST: Record<PlaceKind, number> = { house: 10, well: 7, tank: 7, towe
 let mv: { kind: PlaceKind; orig: [number, number]; x: number; z: number; ok: boolean; nx: number; nz: number; why?: PlaceKind | 'crops'; refund?: number; refundGems?: number; revert?: { lv: number; max: number } } | null = null;
 // ---------- نقل نبتة (نخلة أو أي شتلة) ----------
 let pm: { crop: Crop; ox: number; oz: number; ok: boolean } | null = null;
+// 🛖 نقل الكوخ: يتبع اللاعب، أخضر = صالح
+let hm: { ox: number; oz: number; nx: number; nz: number; ok: boolean; mark: THREE.Mesh } | null = null;
+function startHutMove() {
+  const mark = new THREE.Mesh(new THREE.PlaneGeometry(9.6, 8), new THREE.MeshBasicMaterial({ color: 0x33dd55, transparent: true, opacity: 0.35, depthWrite: false }));
+  mark.rotation.x = -Math.PI / 2; scene.add(mark);
+  hm = { ox: hut.save.x, oz: hut.save.z, nx: 0, nz: 0, ok: false, mark };
+  $('#moveMenu').classList.add('hidden'); $('#moveBar').classList.remove('hidden');
+  message('امشِ ودوّر الكاميرا: الكوخ يتبعك. أخضر = صالح، أحمر = غير صالح، وبعدين تثبيت.');
+}
+function updateHutMove() {
+  if (!hm) return;
+  const x = Math.round(player.position.x - Math.sin(cameraAngle) * 6.5) + hm.nx, z = Math.round(player.position.z - Math.cos(cameraAngle) * 6.5) + hm.nz;
+  hut.place(x, z); hm.mark.position.set(x, 0.12, z);
+  hm.ok = Math.abs(x) <= 40 && Math.abs(z) <= 40;
+  for (let dx = -4.8; hm.ok && dx <= 4.81; dx += 1.1) for (let dz = -4; hm.ok && dz <= 4.01; dz += 1) {
+    const px = x + dx, pz = z + dz;
+    hm.ok = !world.isBlocked(px, pz, 0.6) && !pavers.covers(px, pz) && !world.onTrack(px, pz) && !worker.blocks(px, pz, 0.6) && farmCrops().every(c => Math.hypot(c.x - px, c.z - pz) > 1);
+  }
+  (hm.mark.material as THREE.MeshBasicMaterial).color.set(hm.ok ? 0x33dd55 : 0xee3333);
+}
+function endHutMove(restore: boolean) {
+  if (!hm) return;
+  if (restore) hut.place(hm.ox, hm.oz);
+  scene.remove(hm.mark); hm = null; $('#moveBar').classList.add('hidden');
+}
 function startPlantMove(target?: Crop) {
   const c = target ?? farm.nearestCrop(player.position, 4.5);
   if (!c) return message('قرّب من النبتة اللي تريد تنقلها (أقل من 4 أمتار) وجرب مرة ثانية.');
@@ -1233,10 +1259,12 @@ function beginMove(kind: PlaceKind, refund?: number, revert?: { lv: number; max:
 }
 document.querySelectorAll<HTMLButtonElement>('[data-move]').forEach(b => b.addEventListener('click', () => {
   if (b.dataset.move === 'plant') return startPlantMove();
+  if (b.dataset.move === 'hut') return startHutMove();
   beginMove(b.dataset.move as PlaceKind);
 }));
 // أسهم التحريك الدقيق: تزحزح المبنى متر متر بالنسبة لاتجاه الكاميرا (تبقى الإزاحة وانت تمشي)
 document.querySelectorAll<HTMLButtonElement>('[data-nudge]').forEach(b => b.addEventListener('click', () => {
+  if (hm) { const f = snap(-Math.sin(cameraAngle), -Math.cos(cameraAngle)), r = snap(Math.cos(cameraAngle), -Math.sin(cameraAngle)), d = b.dataset.nudge, [dx, dz] = d === 'up' ? f : d === 'down' ? [-f[0], -f[1]] : d === 'right' ? r : [-r[0], -r[1]]; hm.nx += dx; hm.nz += dz; return; }
   if (!mv) return message('الأسهم تحرّك المباني بس (مو النبتة).');
   const f = snap(-Math.sin(cameraAngle), -Math.cos(cameraAngle)), rt = snap(Math.cos(cameraAngle), -Math.sin(cameraAngle));
   const d = b.dataset.nudge, [dx, dz] = d === 'up' ? f : d === 'down' ? [-f[0], -f[1]] : d === 'right' ? rt : [-rt[0], -rt[1]];
@@ -1245,6 +1273,10 @@ document.querySelectorAll<HTMLButtonElement>('[data-nudge]').forEach(b => b.addE
 $('#moveMenuCancel').addEventListener('click', () => { $('#moveMenu').classList.add('hidden'); message('تم إلغاء النقل.', 2000); });
 function endMove() { world.endMove(); mv = null; $('#moveBar').classList.add('hidden'); }
 $('#moveOk').addEventListener('click', () => {
+  if (hm) {
+    if (!hm.ok) return message('المكان غير صالح (أحمر) للكوخ.');
+    endHutMove(false); save(false); return message('تم نقل الكوخ وتثبيته.');
+  }
   if (pm) {
     if (!pm.ok) return message('المكان غير صالح (أحمر): قريب من نبتة ثانية أو من عائق.');
     endPlantMove(false); save(false); return message('تم نقل النبتة وتثبيتها.');
@@ -1255,6 +1287,7 @@ $('#moveOk').addEventListener('click', () => {
   endMove(); save(false); message(`تم نقل ${name} وتثبيته.`);
 });
 $('#moveCancel').addEventListener('click', () => {
+  if (hm) { endHutMove(true); return message('تم إلغاء نقل الكوخ.'); }
   if (pm) { endPlantMove(true); return message('تم إلغاء نقل النبتة.'); }
   if (!mv) return;
   world.setPosition(mv.kind, mv.orig[0], mv.orig[1]);
@@ -1455,6 +1488,7 @@ function animate() {
     tgtY + Math.sin(pitch) * R,
     player.position.z + Math.cos(cameraAngle) * Math.cos(pitch) * R);
   camera.lookAt(player.position.x, 1.2, player.position.z);
+  updateHutMove();
   hut.update(player.position);
   if (hut.seated) {
     if (!hutSat) { hutSat = true; player.setSeated(true); }
