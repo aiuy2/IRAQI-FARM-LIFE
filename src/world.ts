@@ -1291,12 +1291,12 @@ export function createWorld(scene: THREE.Scene) {
     tvScreenMat.needsUpdate = true;
   };
   applyScreen();
-  const fitVideo = () => {   // قص الأطراف حسب شكل الشاشة الحالية حتى ما تتمدد الصورة
+  function fitVideo() {   // قص الأطراف حسب شكل الشاشة الحالية حتى ما تتمدد الصورة
     const vt = tvVid, el = tvVideo; if (!vt || !el) return;
     const sa = (0.62 * tvScreen.scale.x) / (0.46 * tvScreen.scale.y), va = el.videoWidth / el.videoHeight || sa;
     if (va > sa) { vt.repeat.set(sa / va, 1); vt.offset.set((1 - sa / va) / 2, 0); }
     else { vt.repeat.set(1, va / sa); vt.offset.set(0, (1 - va / sa) / 2); }
-  };
+  }
   const tvEnsure = () => {
     if (tvVideo) return tvVideo;
     const v = document.createElement('video');
