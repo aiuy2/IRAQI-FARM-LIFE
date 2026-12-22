@@ -514,4 +514,4 @@ body.hunt-climb #joyZone, body.hunt-climb #autoBtn, body.hunt-top #autoBtn, body
 /* صور مستويات برج القنص بالمتجر */
 .store-thumb.tower-thumb { background: linear-gradient(#8fcdf0, #e6f1d8 78%, #7aa65a) !important; }
 .store-thumb.tower-thumb img { object-fit: contain; padding: 2px; }
-.store-tool .store-thumb.tower-thumb { width: 62px; height: 78px; border-radius: 14px; }
+.store-tool .store-thumb.tower-thumb { width: 96px; height: 96px; border-radius: 14px; }

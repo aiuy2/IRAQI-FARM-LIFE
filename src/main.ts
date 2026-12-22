@@ -14,6 +14,7 @@ import { Pavers, PAVERS, PAVER_BY_ID, PAVER_REFUND, paverThumb, PAVER_LIMIT, typ
 import { Hunting, TOWER } from './systems/hunting';
 import { createWorker, WORKER_PRICE_GEMS, type WorkerOps } from './systems/worker';
 import { towerThumb } from './systems/towerLevels';
+import { snapshot } from './systems/thumbs';
 import { Atmosphere, QUALITY_NAMES, QUALITY_ORDER, getQuality, setQuality } from './systems/weather';
 import {
   CROPS, CROP_ORDER, CROP_BY_NAME, REFUND_RATE, type CropType, START_MONEY, TANK_TIERS, PUMP_TIERS,
@@ -405,6 +406,28 @@ function checkBuild() {
   upgrade.setLevel(world.houseLevel, world.houseGroup); atm.scan(); save(false);
   message(`مبروك 🎉 اكتمل البناء: ${HOUSE_NAMES[world.houseLevel]}`);
 }
+// ---------- صور مصغرة للبيت والباب (تنرسم مرة وحدة من المجسمات نفسها) ----------
+const thumbs = new Map<string, string | undefined>();
+function houseThumb(lv: number) {
+  const k = 'house' + lv;
+  if (!thumbs.has(k)) {
+    const cur = world.houseLevel;
+    world.setHouseLevel(lv); upgrade.setLevel(lv, world.houseGroup);
+    const p = HOUSE_POS;
+    thumbs.set(k, snapshot(scene, new THREE.Vector3(p.x + 8, p.y + 10, p.z + 30), new THREE.Vector3(p.x + 2, p.y + 4, p.z), [world.houseGroup, upgrade.group]));
+    world.setHouseLevel(cur); upgrade.setLevel(cur, world.houseGroup);
+  }
+  return thumbs.get(k);
+}
+function gateThumb(lv: number) {
+  const k = 'gate' + lv;
+  if (!thumbs.has(k)) {
+    world.setEstate('gate', lv);
+    thumbs.set(k, snapshot(scene, new THREE.Vector3(0, 7, 78), new THREE.Vector3(0, 4, 45)));
+    world.setEstate('gate', state.estate.gate);
+  }
+  return thumbs.get(k);
+}
 const houseShop = {
   money: () => state.money,
   rows: (): ShopRow[] => HOUSE_COSTS.map((price, i) => {
@@ -412,7 +435,7 @@ const houseShop = {
     const status = lv === cur ? 'current' : lv < cur ? 'owned' : lv === cur + 1 && !buildEndsAt ? 'available' : 'locked';
     return {
       id: String(lv), name: `${lv}. ${HOUSE_NAMES[lv]}`, emoji: lv >= 9 ? '🏰' : lv >= 4 ? '🏘️' : '🏠',
-      bg: lv >= 9 ? '#b8962e' : '#7a6a3a', price, status,
+      bg: lv >= 9 ? '#b8962e' : '#7a6a3a', price, status, thumb: houseThumb(lv),
       desc: `مدة البناء: ${duration(HOUSE_HOURS[i])}`,
       label: buildEndsAt && lv === cur + 1 ? `👷 ${timeLeft()}` : undefined
     };
@@ -426,7 +449,7 @@ const estateShop = (kind: EstateKind) => ({
   money: () => state.money,
   rows: (): ShopRow[] => ESTATE[kind].tiers.map((t, lv) => {
     const cur = state.estate[kind], max = state.estateMax[kind];
-    const base = { id: `${kind}:${lv}`, name: `${lv + 1}. ${t.name}`, emoji: ESTATE[kind].icon, bg: ESTATE[kind].bg, price: t.gems ? t.gems : t.cost, gem: !!t.gems, desc: t.desc, thumb: kind === 'tower' ? towerThumb(lv) : undefined };
+    const base = { id: `${kind}:${lv}`, name: `${lv + 1}. ${t.name}`, emoji: ESTATE[kind].icon, bg: ESTATE[kind].bg, price: t.gems ? t.gems : t.cost, gem: !!t.gems, desc: t.desc, thumb: kind === 'tower' ? towerThumb(lv) : kind === 'gate' ? gateThumb(lv) : undefined };
     if (lv === cur) return { ...base, status: 'current' } as ShopRow;
     if (PEN_KINDS.includes(kind) && lv < cur) return { ...base, status: 'owned', dim: true } as ShopRow;   // الحظائر: المستوى الأقل يطلع رمادي بدون زر (ما اكو رجوع)
     if (lv <= max) return { ...base, status: 'owned', btn: 'تفعيل' } as ShopRow;   // مملوك: تقدر ترجع له أو تبدّل بأي وقت

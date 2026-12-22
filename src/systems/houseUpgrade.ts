@@ -135,6 +135,8 @@ export class HouseUpgrade {
 
   constructor(scene: THREE.Scene) { this.extra.add(this.upper, this.yard); scene.add(this.extra, this.site); }
 
+  get group() { return this.extra; }
+
   setLevel(lv: number, house?: THREE.Object3D) {
     this.level = lv; clear(this.upper); clear(this.yard); this.top = 0;
     const u = this.upper, y = this.yard;
@@ -172,12 +174,7 @@ export class HouseUpgrade {
       cyl(y, .14, 1.1, 0xd8d3c4, 8.8, .9, 5.8); cyl(y, .55, .12, 0x3fb4e6, 8.8, 1.45, 5.8);
     }
     if (lv >= 10) {  // الفيلا الفخمة: قبة وأبراج وبوابة ذهبية
-      const dome = (r: number, x: number, h: number, z: number) => {
-        add(u, new THREE.SphereGeometry(r, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), 0xd4af37, x, h, z);
-        cyl(u, .05, .8, 0xd4af37, x, h + r + .3, z);
-      };
-      dome(2, .5, this.top, 0);
-      for (const x of [-4.4, 9.2]) { cyl(u, .75, this.top - 1.9, wall, x, (this.top + 1.9) / 2 + 1, 2.4); dome(.9, x, this.top + 1, 2.4); }
+      for (const x of [-4.4, 9.2]) { cyl(u, .75, this.top - 1.9, wall, x, (this.top + 1.9) / 2 + 1, 2.4); box(u, 1.8, .25, 1.8, trim, x, this.top + 1.1, 2.4); }
     }
     // لون الطابق الأرضي يتبدل مع الفخامة
     house?.traverse(o => {

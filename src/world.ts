@@ -583,11 +583,6 @@ export function createWorld(scene: THREE.Scene) {
     mesh(new THREE.CylinderGeometry(.07, .09, 1.6, 6), mm(0x6b4a2b, .9), x, 1.5, z);
     for (let a = 0; a < 6; a++) { const f = new THREE.Group(); f.position.set(x, 2.3, z); f.rotation.y = a * 1.05; gateG.add(f); bx(1, .05, .22, mm(0x3f7a32, .8), .5, -.05, 0, f).rotation.z = -.4; }
   };
-  const onionDome = (r: number, x: number, y: number, z: number, m: THREE.Material) => {
-    const pr: [number, number][] = [[1, 0], [1.15, .25], [1.12, .55], [.85, .95], [.45, 1.35], [.18, 1.65], [.05, 1.85], [0, 1.95]];
-    const g = new THREE.LatheGeometry(pr.map(([a, b]) => new THREE.Vector2(a * r, b * r)), 24);
-    return mesh(g, m, x, y, z);
-  };
   const urns = (xs: number[]) => { for (const x of xs) for (const dz of [-1.7, 1.7]) urn(x, GATE_Z + dz); };
 
   // ======================================================================
@@ -732,8 +727,6 @@ export function createWorld(scene: THREE.Scene) {
       bx(1.75, .16, 1.95, gold, x, 3.0, GATE_Z);
       bx(1.95, .25, 2.15, stone, x, 4.52, GATE_Z); bx(2.15, .22, 2.35, stone, x, 4.76, GATE_Z); bx(2.0, .1, 2.2, gold, x, 4.92, GATE_Z);
       mesh(new THREE.CylinderGeometry(.75, .85, .35, 20), stone, x, 5.1, GATE_Z);
-      onionDome(.8, x, 5.27, GATE_Z, gold);
-      B.cyl(.03, .05, .7, gold, x, 7.15, GATE_Z, 6); crescent(x, 7.7, GATE_Z, .26);
     }
     const lw = 2 * (px - .8) + .4;
     tbx(lw, .8, 1.5, brick, 0, 3.95, GATE_Z, 1);
@@ -837,7 +830,7 @@ export function createWorld(scene: THREE.Scene) {
     const W = GATE_HALF - .05, A = 3, C = 1.2, SPY = 3.4;
     const lime = tmat(limeTex(), .9), limeD = mm(0xcdbf9f, .9), cobalt = mm(0x0a2a6e, .35, .2), turq = mm(0x14a3b8, .3, .2), white = mm(0xf4efe0, .6);
     const tile = tmat(tileTex(), .3, .15), wood = tmat(woodTex(), .55), woodD = mm(0x24140a, .7);
-    const tileBand = tmat(texRep('tileBand', tileTex(), 9, 1.4), .3, .15), tileDome = tmat(texRep('tileDome', tileTex(), 10, 5), .25, .2);
+    const tileBand = tmat(texRep('tileBand', tileTex(), 9, 1.4), .3, .15);
     const water = mm(0x4fd0e8, .1, .2, 0x0a5a70, .6), jet = mm(0xcff6ff, .2, 0, 0x6ad0f0, .5);
     bx(2 * GATE_HALF + 3.4, .14, 3, limeD, 0, .07, GATE_Z);
     for (const s of [-1, 1]) {                                          // ركيزتا القوس
@@ -891,8 +884,6 @@ export function createWorld(scene: THREE.Scene) {
       mesh(new THREE.CylinderGeometry(.95, 1.05, 1.3, 20), lime, x, 6.9, z);
       for (let a = 0; a < 4; a++) bx(.3, .7, .06, mm(0xffe9a0, .3, 0, 0xffc860, .7), x + Math.sin(a * Math.PI / 2) * .98, 6.92, z + Math.cos(a * Math.PI / 2) * .98).rotation.y = a * Math.PI / 2;
       mesh(new THREE.CylinderGeometry(1.1, 1.1, .12, 20), gold, x, 7.6, z);
-      onionDome(1.1, x, 7.65, z, tileDome);
-      mesh(new THREE.CylinderGeometry(.03, .06, .9, 8), gold, x, 10.2, z); crescent(x, 10.85, z, .32);
     }
     for (const s of [-1, 1]) {                                          // جناحان حجريان بمحاريب وقبّة
       const x = s * 9.4;
@@ -900,8 +891,6 @@ export function createWorld(scene: THREE.Scene) {
       for (const dx of [-1.2, 1.2]) { extrude(archPts(.7, .28, 12), 1.52, gold, x + dx, .9, GATE_Z); extrude(archPts(.58, .25, 12), 1.56, cobalt, x + dx, .9, GATE_Z); }
       for (const zf of [-1, 1]) tbx(4.0, .6, .06, tile, x, 3.7, GATE_Z + zf * .76, .5);
       bx(4.7, .12, 1.8, gold, x, 4.2, GATE_Z); bx(4.6, .25, 1.7, limeD, x, 4.45, GATE_Z); bx(4.7, .1, 1.8, gold, x, 4.63, GATE_Z);
-      onionDome(1.05, x, 4.7, GATE_Z, tileDome);
-      B.cyl(.03, .05, .7, gold, x, 6.9, GATE_Z, 6); crescent(x, 7.45, GATE_Z, .25);
     }
     for (const s of [-1, 1]) {                                          // نافورتان أمام البوابة
       const x = s * 5.4, z = GATE_Z + 4.4;
@@ -1674,10 +1663,6 @@ export function createWorld(scene: THREE.Scene) {
   const buildGrandMarket = () => {
     const gold = 0xd4af37, cream = 0xefe6cf, red = 0x8b1e2d;
     const add = (o: THREE.Object3D) => marketX.add(o);
-    const dome = (r: number, c: number, x: number, y: number, z: number) => {
-      const m = new THREE.Mesh(new THREE.SphereGeometry(r, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), material(c));
-      m.position.set(x, y, z); m.scale.y = 1.15; add(m);
-    };
     add(box(15, .08, 8, 0xcbbd9b, 0, .04, 0));                                // الأرضية الحجرية
     add(box(10.4, .015, 4.1, gold, 0, .09, 1.2)); add(box(10, .02, 3.7, red, 0, .1, 1.2));   // سجادة ملكية بإطار ذهبي
     add(box(14.4, 6.2, .4, 0xe3d5b1, 0, 3.1, -3.6));                          // الجدار الخلفي
@@ -1689,12 +1674,9 @@ export function createWorld(scene: THREE.Scene) {
     }
     add(box(14.8, .5, .9, cream, 0, 6.1, 3.5)); add(box(14.8, .12, .95, gold, 0, 6.42, 3.5));   // العتبة
     add(box(14.8, .4, 8.2, red, 0, 6.65, 0)); add(box(15, .1, 8.4, gold, 0, 6.88, 0));           // السقف وحافته الذهبية
-    add(cyl(2.5, 2.5, .9, cream, 0, 7.3, 0, 20)); dome(2.4, 0x1f7a8c, 0, 7.75, 0);               // القبة الكبيرة
-    add(cyl(.05, .05, 1, gold, 0, 10.6, 0, 6)); { const b = new THREE.Mesh(new THREE.SphereGeometry(.16, 8, 6), material(gold)); b.position.set(0, 11.15, 0); add(b); }
-    for (const sx of [-5, 5]) { add(cyl(1.3, 1.3, .6, cream, sx, 7.1, 0, 14)); dome(1.3, 0x1f7a8c, sx, 7.4, 0); }   // قبتان جانبيتان
     for (const sx of [-1, 1]) {   // مئذنتان
       add(cyl(.45, .55, 8, cream, sx * 6.9, 4, -3.2, 12)); add(cyl(.6, .6, .15, gold, sx * 6.9, 6.4, -3.2, 12));
-      add(cyl(.5, .5, .5, cream, sx * 6.9, 8.25, -3.2, 12)); dome(.5, gold, sx * 6.9, 8.5, -3.2);
+      add(cyl(.5, .5, .5, cream, sx * 6.9, 8.25, -3.2, 12));
     }
     // لوحة الاسم الكبيرة
     const sg = new THREE.Mesh(new THREE.PlaneGeometry(8, 1.5), new THREE.MeshBasicMaterial({ map: signTex() }));
