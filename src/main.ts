@@ -1,3 +1,4 @@
+import { WALL_BLOCKS, WALL_LV, WALL_MAX, wallCount, wallFlagLv, wallThumb } from './wall';
 import * as THREE from 'three';
 import './style.css';
 import { createWorld, PUMP_POS, WELL_POS, TANK_POS, MARKET_POS, HOUSE_POS, type PlaceKind } from './world';
@@ -93,8 +94,8 @@ const state = {
   time: (typeof saved.time === 'number' && saved.time >= 0.3 && saved.time < 0.7) ? saved.time : 0.3,   // ما فيه ليل: اليوم نهار بس (07:12 → 16:48)
   day: saved.day ?? 1,
   selected: 'tomato' as CropType,
-  estate: Object.fromEntries(ESTATE_KINDS.map(k => [k, clampLv(saved.estate?.[k], ESTATE[k].tiers.length - 1)])) as Record<EstateKind, number>,   // تطوير السوق/البوابة/الحائط
-  estateMax: Object.fromEntries(ESTATE_KINDS.map(k => [k, Math.max(clampLv(saved.estate?.[k], ESTATE[k].tiers.length - 1), clampLv(saved.estateMax?.[k], ESTATE[k].tiers.length - 1))])) as Record<EstateKind, number>,   // أعلى مستوى اشتراه اللاعب (يقدر يرجع لأي مستوى أقل منه)
+  estate: Object.fromEntries(ESTATE_KINDS.map(k => [k, k === 'wall' ? 1000 + wallCount(Number(saved.estate?.wall)) : clampLv(saved.estate?.[k], ESTATE[k].tiers.length - 1)])) as Record<EstateKind, number>,   // تطوير السوق/البوابة/الحائط
+  estateMax: Object.fromEntries(ESTATE_KINDS.map(k => [k, k === 'wall' ? 1000 + wallCount(Number(saved.estate?.wall)) : Math.max(clampLv(saved.estate?.[k], ESTATE[k].tiers.length - 1), clampLv(saved.estateMax?.[k], ESTATE[k].tiers.length - 1))])) as Record<EstateKind, number>,   // أعلى مستوى اشتراه اللاعب (يقدر يرجع لأي مستوى أقل منه)
   flag: (typeof saved.flag === 'string' && saved.flag ? saved.flag : DEFAULT_FLAG) as string,   // العلم المختار
   paverSel: null as string | null,   // آخر رصيف اشتراه اللاعب (زر «قطعة ثانية»)
   inventory: { ...Object.fromEntries(CROP_ORDER.map(t => [t, 0])), ...Object.fromEntries(Object.entries(saved.inventory ?? {}).filter(([k, v]) => CROPS[k] && Number.isFinite(v))) } as Record<CropType, number>
@@ -511,6 +512,38 @@ const houseShop = {
 };
 if (buildEndsAt) upgrade.setBuilding(houseMax + 1);
 
+// ---------- الحائط: شراء بلوكة بلوكة ----------
+let wallArmed = 0;
+const wallShop = {
+  money: () => state.money,
+  rows: (): ShopRow[] => {
+    const n = wallCount(state.estate.wall), cur = Math.floor(n / WALL_BLOCKS), done = n % WALL_BLOCKS;
+    return WALL_LV.slice(1).map((s, i): ShopRow => {
+      const lv = i + 1, gem = lv === WALL_MAX;
+      const base = { id: `one:${lv}`, name: `لفل ${lv} · ${s.name}`, emoji: '🧱', bg: '#a88c5e', thumb: wallThumb(lv), price: s.price, gem,
+        desc: `${WALL_BLOCKS} بلوكة · اللفل كامل ${fmt(s.price * WALL_BLOCKS)} ${gem ? 'جوهرة' : 'عملة'}` };
+      if (lv <= cur) return { ...base, status: 'owned', label: '✅ مكتمل' };
+      if (lv > cur + 1) return { ...base, status: 'locked' };
+      return { ...base, status: 'available', desc: `${done} / ${WALL_BLOCKS} بلوكة · السعر للبلوكة`, btn: 'بلوكة', showPrice: true };
+    }).flatMap(r => r.status !== 'available' ? [r] : [r, { ...r, id: r.id.replace('one', 'max'), name: 'اشتري بقد رصيدك', btn: wallArmed ? 'أكّد ✅' : 'الكل',
+      price: r.price * Math.max(1, Math.min(WALL_BLOCKS - done, Math.floor((r.gem ? state.gems : state.money) / r.price))),
+      desc: `${Math.min(WALL_BLOCKS - done, Math.floor((r.gem ? state.gems : state.money) / r.price))} بلوكة دفعة وحدة` }]);
+  },
+  buy(id: string) {
+    const [mode, l] = id.split(':'), lv = Number(l), n = wallCount(state.estate.wall);
+    if (lv !== Math.floor(n / WALL_BLOCKS) + 1 || lv > WALL_MAX) return;
+    const gem = lv === WALL_MAX, price = WALL_LV[lv].price, have = gem ? state.gems : state.money;
+    const k = Math.min(mode === 'max' ? WALL_BLOCKS : 1, WALL_BLOCKS - n % WALL_BLOCKS, Math.floor(have / price));
+    if (k < 1) return message(`البلوكة سعرها ${fmt(price)} ${gem ? 'جوهرة 💎' : 'عملة'}، رصيدك ما يكفي.`);
+    if (mode === 'max' && !wallArmed) { wallArmed = window.setTimeout(() => wallArmed = 0, 4000); return; }
+    clearTimeout(wallArmed); wallArmed = 0;
+    if (gem) state.gems -= k * price; else state.money -= k * price;
+    state.estate.wall = state.estateMax.wall = 1000 + n + k;
+    applyEstate('wall'); save(false); updateHud();
+    message(`تطورت ${k} بلوكة 🧱 (${(n + k) % WALL_BLOCKS || WALL_BLOCKS} / ${WALL_BLOCKS} باللفل ${lv})`);
+  }
+};
+
 // ---------- تطوير المزرعة: السوق · باب المزرعة · الحائط · إضاءة الكهرباء ----------
 const estateShop = (kind: EstateKind) => ({
   money: () => state.money,
@@ -795,7 +828,7 @@ const plantStore = initStore(name => {
   updateHud();
 }, waterShop, () => state.selected, houseShop, paverShop,
   Object.assign(Object.fromEntries(ESTATE_KINDS.map(k => [k, {
-    icon: ESTATE[k].icon, name: ESTATE[k].name, shop: estateShop(k),
+    icon: ESTATE[k].icon, name: ESTATE[k].name, shop: k === 'wall' ? wallShop : estateShop(k),
     extra: PEN_KINDS.includes(k) ? { label: () => state.estate[k] < 1 ? '🗑️ الحظيرة مو مبنية' : penDelArmed(k) ? '⚠️ تأكيد الحذف' : '🗑️ حذف الحظيرة', run: () => deletePen(k) } : k === 'gate' ? { label: () => flagPole.isUnlocked ? '🚩 علم المزرعة' : '🔒 🚩 علم المزرعة — يفتح بشراء المستوى 3', run: () => actions.flag() } : undefined,
     animals: PEN_KINDS.includes(k) ? { get: (a: string) => animalNames[a] ?? '', set: (a: string, n: string) => { animalNames[a] = n.trim().slice(0, 20) || ANIMAL_DEFAULTS[a]; save(false); message(`تم تغيير الاسم إلى «${animalNames[a]}» ✅`); } } : undefined,
     rename: k === 'market' ? { get: () => world.marketName, set: (n: string) => { world.setMarketName(n); save(false); message(`تم تغيير اسم السوق إلى «${world.marketName}» ✅`); } } : undefined
@@ -1365,7 +1398,7 @@ function animate() {
     state.time += dt / DAY_SECONDS * 0.4;
     if (state.time >= 0.7) { state.time = 0.3 + (state.time - 0.7); state.day++; }
     world.update(dt, vx, vz, false);
-    flagPole.setWallLevel(state.estate.wall);
+    flagPole.setWallLevel(wallFlagLv(state.estate.wall));
     flagPole.update(dt, camera.position.x, camera.position.z);
     atm.houseLevel = world.houseLevel;
     atm.update(dt, state.time, state.day, player.position, false);
@@ -1381,7 +1414,7 @@ function animate() {
     state.time += dt / DAY_SECONDS * 0.4;
     if (state.time >= 0.7) { state.time = 0.3 + (state.time - 0.7); state.day++; }
     world.update(dt, player.position.x, player.position.z, false);
-    flagPole.setWallLevel(state.estate.wall);
+    flagPole.setWallLevel(wallFlagLv(state.estate.wall));
     flagPole.update(dt, camera.position.x, camera.position.z);
     atm.houseLevel = world.houseLevel;
     atm.update(dt, state.time, state.day, player.position, false);
@@ -1449,7 +1482,7 @@ function animate() {
   player.animate(dt, auto ? 1 : moving ? (running ? 1 : power * 0.7) : 0);
 
   world.update(dt, player.position.x, player.position.z, player.sleeping);
-  flagPole.setWallLevel(state.estate.wall);
+  flagPole.setWallLevel(wallFlagLv(state.estate.wall));
   flagPole.update(dt, camera.position.x, camera.position.z);
   const inHouse = player.sleeping || world.inside(player.position.x, player.position.z);   // النايم داخل البيت دائماً: الطوابق العلوية تختفي ويبقى ظاهر
   const basePitch = inHouse ? Math.max(cameraPitch, 1.05) : cameraPitch;

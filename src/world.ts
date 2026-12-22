@@ -3,6 +3,7 @@ import { HOUSE_COSTS, TV_ALBUMS } from './config';
 import { createTraffic } from './systems/traffic';
 import { makeRealisticCow, setCowShadowOpacity } from './systems/cow';
 import { makeRealisticAnimal, setAnimalShadowOpacity } from './systems/animals';
+import { WALL_BLOCKS, WALL_LV, wallCount } from './wall';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 export type PlaceKind = 'house' | 'well' | 'tank' | 'tower' | 'market' | 'coop' | 'goatpen' | 'cowpen' | 'rest';
@@ -494,28 +495,34 @@ export function createWorld(scene: THREE.Scene) {
 
   // ---------- سياج/جدار المزرعة (يتطور بالمتجر: 0..3) ----------
   const wallG = new THREE.Group(); scene.add(wallG);
-  const setWall = (lv: number) => {
+  const setWall = (v: number) => {
     clearG(wallG);
-    const h = [1.2, 1.4, 1.7, 2.0][lv], col = [0xb59a6b, 0xb59a6b, 0xb5643c, 0xeee6d2][lv];
-    const cap = [0, 0x7a6a50, 0x6b4a3a, 0xc9a640][lv];
-    // [الطول بـ x, الطول بـ z, x, z]
-    const W: [number, number, number, number][] = [[90, .5, 0, -45], [42, .5, -24, 45], [42, .5, 24, 45], [.5, 90, -45, 0], [.5, 90, 45, 0]];
-    for (const [w, d, x, z] of W) {
-      wallG.add(box(w, h, d, col, x, h / 2, z));
-      if (lv >= 1) wallG.add(box(w > d ? w : w + .3, .15, w > d ? d + .3 : d, cap, x, h + .07, z));
-    }
-    if (lv >= 2) {
-      const P = [-45, -30, -15, 0, 15, 30, 45];
-      const post = (x: number, z: number) => {
-        wallG.add(box(.9, h + .5, .9, lv >= 3 ? 0xf4ecd8 : 0x9c5232, x, (h + .5) / 2, z));
-        wallG.add(box(1.1, .18, 1.1, lv >= 3 ? 0xc9a640 : 0x6b4a3a, x, h + .59, z));
-        if (lv >= 3) { const ball = new THREE.Mesh(new THREE.SphereGeometry(.28, 12, 8), material(0xd4af37)); ball.position.set(x, h + 1, z); wallG.add(ball); }
-      };
-      for (const v of P) {
-        post(v, -45); post(-45, v); post(45, v);
-        if (Math.abs(v) > GATE_HALF + 2) post(v, 45);
-      }
-    }
+    const n = wallCount(v), base = Math.floor(n / WALL_BLOCKS), done = n % WALL_BLOCKS;
+    const parts = new Map<number, THREE.BufferGeometry[]>();   // دمج حسب اللون حتى تبقى اللعبة خفيفة
+    const add = (c: number, g: THREE.BufferGeometry, x: number, y: number, z: number) => {
+      g.translate(x, y, z); const ni = g.index ? g.toNonIndexed() : g;
+      (parts.get(c) ?? parts.set(c, []).get(c)!).push(ni);
+    };
+    const P: [number, number, boolean][] = [];   // مركز كل بلوكة بالترتيب (من يمين البوابة ودورة كاملة)
+    for (let i = 0; i < 21; i++) P.push([4 + i * 2, 45, true]);
+    for (let i = 0; i < 45; i++) P.push([45, 44 - i * 2, false]);
+    for (let i = 0; i < 45; i++) P.push([44 - i * 2, -45, true]);
+    for (let i = 0; i < 45; i++) P.push([-45, -44 + i * 2, false]);
+    for (let i = 0; i < 21; i++) P.push([-44 + i * 2, 45, true]);
+    P.forEach(([x, z, alongX], i) => {
+      const s = WALL_LV[base + (i < done ? 1 : 0)], h = s.h;
+      const b = (c: number, len: number, hh: number, th: number, y: number) => add(c, new THREE.BoxGeometry(alongX ? len : th, hh, alongX ? th : len), x, y, z);
+      b(s.body, 1.86, h, .6, h / 2);
+      b(s.band, 1.9, .16, .66, h * .55);
+      b(s.cap, 1.94, .18, .76, h + .09);
+      const y = h + .18;
+      if (s.top === 1) b(s.cap, .8, .2, .6, y + .1);
+      if (s.top === 2) add(s.cap, new THREE.SphereGeometry(.25, 8, 6), x, y + .2, z);
+      if (s.top === 3) add(s.cap, new THREE.ConeGeometry(.3, .7, 4), x, y + .35, z);
+      if (s.top === 4) { b(s.band, .5, .2, .5, y + .1); add(s.cap, new THREE.OctahedronGeometry(.3), x, y + .5, z); }
+      if (s.top === 5) { b(s.band, .9, .22, .7, y + .11); add(s.cap, new THREE.OctahedronGeometry(.45), x, y + .7, z); }
+    });
+    for (const [c, list] of parts) { wallG.add(new THREE.Mesh(mergeGeometries(list)!, material(c))); list.forEach(g => g.dispose()); }
   };
   setWall(0);
 
@@ -2555,8 +2562,9 @@ export function createWorld(scene: THREE.Scene) {
       if (kind === 'tankfence') { fenceLv = n >= 1 ? 1 : 0; buildTank(tankLevel); return; }
       if (kind === 'tower') { towerLv = Math.max(0, Math.min(6, n)); towerLvCb?.(towerLv); return; }
       if (kind === 'coop' || kind === 'goatpen' || kind === 'cowpen') { setPen(kind, n); return; }
-      const v = Math.max(0, Math.min(kind === 'market' ? 4 : kind === 'gate' ? 5 : 3, n));
-      if (kind === 'market') setMarket(v); else if (kind === 'gate') setGate(v); else if (kind === 'wall') setWall(v);
+      if (kind === 'wall') { setWall(n); return; }
+      const v = Math.max(0, Math.min(kind === 'market' ? 4 : 5, n));
+      if (kind === 'market') setMarket(v); else if (kind === 'gate') setGate(v);
     },
     /** اسم السوق على اللوحة */
     get marketName() { return marketName; },
