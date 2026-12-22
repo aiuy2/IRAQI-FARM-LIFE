@@ -1423,6 +1423,7 @@ export function createWorld(scene: THREE.Scene) {
     L1.visible = houseLevel >= 1; L2.visible = houseLevel >= 2; L3.visible = houseLevel >= 3;
     house.visible = houseLevel >= 1;
     roofTank.visible = houseLevel < 4;
+    roofMesh.visible = true;   // حتى تطلع الصورة المصغرة كاملة؛ التحديث يخفيه إذا اللاعب جوّه
     // التلفزيون حسب مستوى البيت
     const flat = houseLevel >= 7 ? tv75 : houseLevel >= 4 ? tv32 : null;
     tvOld.visible = !flat; tv32.g.visible = flat === tv32; tv75.g.visible = flat === tv75;

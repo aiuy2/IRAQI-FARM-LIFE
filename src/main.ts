@@ -438,7 +438,7 @@ const houseShop = {
     return {
       id: String(lv), name: `${lv}. ${HOUSE_NAMES[lv]}`, emoji: lv >= 9 ? '🏰' : lv >= 4 ? '🏘️' : '🏠',
       bg: lv >= 9 ? '#b8962e' : '#7a6a3a', price, status, thumb: houseThumb(lv),
-      desc: `مدة البناء: ${duration(HOUSE_HOURS[i])}`,
+      desc: `📺 ${lv >= 7 ? 'بلازما 75 بوصة' : lv >= 4 ? 'بلازما 32 بوصة' : 'تلفزيون قديم أبو الهوائي'} · مدة البناء: ${duration(HOUSE_HOURS[i])}`,
       btn: lv !== cur && lv <= houseMax ? 'تفعيل' : undefined,
       label: buildEndsAt && lv === houseMax + 1 ? `👷 ${timeLeft()}` : undefined
     };

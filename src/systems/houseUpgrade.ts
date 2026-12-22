@@ -138,7 +138,7 @@ export class HouseUpgrade {
   get group() { return this.extra; }
 
   setLevel(lv: number, house?: THREE.Object3D) {
-    this.level = lv; clear(this.upper); clear(this.yard); this.top = 0;
+    this.level = lv; this.upper.visible = true; clear(this.upper); clear(this.yard); this.top = 0;
     const u = this.upper, y = this.yard;
     const wall = lv >= 10 ? 0xf4ead0 : lv >= 6 ? 0xeeeae0 : 0xd2bc96;
     const trim = lv >= 10 ? 0xd4af37 : lv >= 6 ? 0x7a5a3a : 0x8b765e;
