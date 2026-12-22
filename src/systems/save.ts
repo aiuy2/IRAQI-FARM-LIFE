@@ -9,6 +9,7 @@ export type SaveData = {
   player: [number, number, number];
   houseBuilt: boolean;     // للتوافق مع الحفظ القديم
   houseLevel?: number;
+  hut?: import('./hut').HutSave;
   houseMax?: number;      // أعلى بيت مملوك
   buildEndsAt?: number;    // وقت انتهاء بناء البيت (ms)، 0 = ماكو
   crops?: CropSave[];

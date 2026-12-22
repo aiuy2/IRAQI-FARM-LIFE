@@ -15,6 +15,7 @@ import { Hunting, TOWER } from './systems/hunting';
 import { createWorker, WORKER_PRICE_GEMS, type WorkerOps } from './systems/worker';
 import { towerThumb } from './systems/towerLevels';
 import { snapshot } from './systems/thumbs';
+import { createHut, HUT_PRICES, hutInGems } from './systems/hut';
 import { Atmosphere, QUALITY_NAMES, QUALITY_ORDER, getQuality, setQuality } from './systems/weather';
 import {
   CROPS, CROP_ORDER, CROP_BY_NAME, REFUND_RATE, type CropType, START_MONEY, TANK_TIERS, PUMP_TIERS,
@@ -72,6 +73,8 @@ let pe: PaverEdit | null = null;
 
 // ---------- الحالة والتحميل ----------
 const saved = loadGame();
+const hut = createHut(scene, saved.hut);
+{ const paved0 = farm.paved; farm.paved = (x, z) => paved0!(x, z) || hut.covers(x, z, 0.3); }
 const clampLv = (v: unknown, max: number) => Math.max(0, Math.min(max, Math.floor(Number(v)) || 0));
 const tankLv0 = clampLv(saved.tankLevel, TANK_TIERS.length - 1);
 // الكهرباء والإنارة انحذفت: نرجع للاعب فلوس أعمدة الإنارة اللي اشتراها (40,000 للعمود)
@@ -193,7 +196,7 @@ const workerOps: WorkerOps = {
     world.feedPen(pen, x, z); save(false); updateHud();
     return `طعم ${animalNames[a.id]} ${a.id === 'chicken' ? '🌾' : '🌿'}${cost ? ` (دفع ${fmt(cost)})` : ''}`;
   },
-  blocked: (x, z, fx, fz) => (world.isBlocked(x, z, 0.4) && !world.isBlocked(fx, fz, 0.4)) || farm.blockedAt(x, z, fx, fz),
+  blocked: (x, z, fx, fz) => (world.isBlocked(x, z, 0.4) && !world.isBlocked(fx, fz, 0.4)) || farm.blockedAt(x, z, fx, fz) || (hut.covers(x, z, 0.3) && !hut.covers(fx, fz, 0.3)),
   say: t => message(t, 4200),
   money: () => state.money,
   pay: n => { if (state.money < n) return false; state.money -= n; updateHud(); return true; }
@@ -430,6 +433,63 @@ function gateThumb(lv: number) {
   }
   return thumbs.get(k);
 }
+// ---------- 🛖 الكوخ والبلازما ----------
+let hutSat = false;
+const HUT_DESC = ['كوخ عادي · تلفزيون عادي · طاولة وبطل ماي', 'كوخ أكبر · بلازما 42 · ماي وعصير وورد', 'كوخ فخم · بلازما 75 · ورد وفواكه وچبس وخس'];
+/** أقرب مكان فاضي يكفي أكبر كوخ */
+function hutSpot(): [number, number] | null {
+  let best: [number, number] | null = null, bd = Infinity;
+  const free = (x: number, z: number) => !world.isBlocked(x, z, 0.6) && !pavers.covers(x, z) && !world.onTrack(x, z) && !worker.blocks(x, z, 0.6) && farmCrops().every(c => Math.hypot(c.x - x, c.z - z) > 1.2);
+  for (let x = -40; x <= 40; x += 2) for (let z = -40; z <= 40; z += 2) {
+    const d = Math.hypot(x - player.position.x, z - player.position.z);
+    if (d >= bd || d < 5) continue;
+    let ok = true;
+    for (let dx = -4.4; ok && dx <= 4.41; dx += 1.1) for (let dz = -3.5; ok && dz <= 3.51; dz += 1) ok = free(x + dx, z + dz);
+    if (ok) { best = [x, z]; bd = d; }
+  }
+  return best;
+}
+function hutThumb(lv: number) {
+  const k = 'hut' + lv;
+  if (!thumbs.has(k)) {
+    const { level, max, x, z } = hut.save;
+    hut.setLevel(lv);
+    thumbs.set(k, snapshot(scene, new THREE.Vector3(x + 3, 4.5, z + 12), new THREE.Vector3(x, 1.5, z), [hut.group]));
+    hut.setLevel(level); hut.save.max = max;
+  }
+  return thumbs.get(k);
+}
+const hutShop = {
+  money: () => state.money,
+  rows: (): ShopRow[] => {
+    const { level, max } = hut.save;
+    const rows: ShopRow[] = HUT_PRICES.map((price, i) => {
+      const lv = i + 1;
+      return {
+        id: String(lv), name: `${lv}. كوخ مستوى ${lv}`, emoji: '🛖', bg: '#7a6a3a', price, gem: hutInGems(lv), thumb: hutThumb(lv),
+        desc: HUT_DESC[lv >= 8 ? 2 : lv >= 4 ? 1 : 0],
+        status: lv === level ? 'current' : lv <= max ? 'owned' : lv === max + 1 ? 'available' : 'locked',
+        btn: lv !== level && lv <= max ? 'تفعيل' : undefined
+      };
+    });
+    if (max) rows.unshift({ id: 'move', name: 'انقل الكوخ يمّي', emoji: '📍', bg: '#3f6a4a', price: 0, desc: 'ينتقل لأقرب مكان فاضي من مكانك', status: 'available', btn: 'نقل' });
+    return rows;
+  },
+  buy: (id: string) => {
+    const lv = Number(id), price = HUT_PRICES[lv - 1];
+    const needSpot = id === 'move' || !hut.save.max;
+    const spot = needSpot ? hutSpot() : null;
+    if (needSpot && !spot) return message('ماكو مكان فاضي يكفي للكوخ. فرّغ مساحة وجرّب مرة ثانية.');
+    if (id !== 'move' && lv > hut.save.max) {
+      if (lv !== hut.save.max + 1) return;
+      if (hutInGems(lv)) { if (state.gems < price) return message(`تحتاج ${price} جوهرة 💎`); state.gems -= price; }
+      else { if (state.money < price) return message(`تحتاج ${fmt(price)} د.ع`); state.money -= price; }
+    }
+    if (spot) hut.place(spot[0], spot[1]);
+    if (id !== 'move') hut.setLevel(lv);
+    save(false); updateHud(); message('🛖 الكوخ جاهز، روح اگعد على المسطبة');
+  }
+};
 const houseShop = {
   money: () => state.money,
   rows: (): ShopRow[] => HOUSE_COSTS.map((price, i) => {
@@ -735,12 +795,12 @@ const plantStore = initStore(name => {
   message(`اخترت ${CROPS[id].name} — سعر الشتلة ${priceText(priceOf(id))}. وقف بالمكان اللي تريده واضغط «زراعة».`);
   updateHud();
 }, waterShop, () => state.selected, houseShop, paverShop,
-  Object.fromEntries(ESTATE_KINDS.map(k => [k, {
+  Object.assign(Object.fromEntries(ESTATE_KINDS.map(k => [k, {
     icon: ESTATE[k].icon, name: ESTATE[k].name, shop: estateShop(k),
     extra: PEN_KINDS.includes(k) ? { label: () => state.estate[k] < 1 ? '🗑️ الحظيرة مو مبنية' : penDelArmed(k) ? '⚠️ تأكيد الحذف' : '🗑️ حذف الحظيرة', run: () => deletePen(k) } : k === 'gate' ? { label: () => flagPole.isUnlocked ? '🚩 علم المزرعة' : '🔒 🚩 علم المزرعة — يفتح بشراء المستوى 3', run: () => actions.flag() } : undefined,
     animals: PEN_KINDS.includes(k) ? { get: (a: string) => animalNames[a] ?? '', set: (a: string, n: string) => { animalNames[a] = n.trim().slice(0, 20) || ANIMAL_DEFAULTS[a]; save(false); message(`تم تغيير الاسم إلى «${animalNames[a]}» ✅`); } } : undefined,
     rename: k === 'market' ? { get: () => world.marketName, set: (n: string) => { world.setMarketName(n); save(false); message(`تم تغيير اسم السوق إلى «${world.marketName}» ✅`); } } : undefined
-  }])) as Record<EstateKind, { icon: string; name: string; shop: ReturnType<typeof estateShop>; rename?: { get(): string; set(n: string): void }; animals?: { get(a: string): string; set(a: string, n: string): void }; extra?: { label(): string; run(): void }; note?: () => string }>,
+  }])), { hut: { icon: '🛖', name: 'الكوخ والبلازما', shop: hutShop } }) as unknown as Record<EstateKind, { icon: string; name: string; shop: ReturnType<typeof estateShop>; rename?: { get(): string; set(n: string): void }; animals?: { get(a: string): string; set(a: string, n: string): void }; extra?: { label(): string; run(): void }; note?: () => string }>,
   gemShop, name => priceOf(CROP_BY_NAME[name] ?? ''), animalShop);
 $('#gems').addEventListener('click', () => plantStore.openGems('topup'));   // علامة + بجنب العداد تفتح الشحن مباشرة
 if (legacyRefund) { save(false); setTimeout(() => message(`انحذفت الكهرباء والإنارة من اللعبة، ورجعنا لك ${fmt(legacyRefund)} د.ع ثمن أعمدة الإنارة 💰`), 800); }
@@ -762,7 +822,7 @@ function collect(): SaveData {
   return {
     money: state.money, gems: state.gems, boostEnds: state.boostEnds, lastDaily, waterLitres: Math.round(state.tank),
     player: [player.position.x, player.position.y, player.position.z],
-    houseBuilt: world.houseBuilt, houseLevel: world.houseLevel, houseMax, buildEndsAt, places: world.getPlaces(), penRot: world.getPenRots(), marketV: 5,
+    houseBuilt: world.houseBuilt, houseLevel: world.houseLevel, houseMax, hut: hut.save, buildEndsAt, places: world.getPlaces(), penRot: world.getPenRots(), marketV: 5,
     crops: farm.serialize(), pavers: pavers.serialize(), inventory: state.inventory, pumpOn: state.pumpOn,
     tankLevel: state.tankLevel, pumpLevel: state.pumpLevel, tankColor: state.tankColor,
     dripOwned: state.dripOwned, dripOn: state.dripOn, weather: atm.serialize(),
@@ -1235,7 +1295,7 @@ document.querySelectorAll<HTMLButtonElement>('[data-action]').forEach(btn => {
 // ---------- الحلقة الرئيسية ----------
 function tryMove(dx: number, dz: number) {
   const nx = player.position.x + dx, nz = player.position.z + dz;
-  if ((world.isBlocked(nx, nz, 0.45) && !world.isBlocked(player.position.x, player.position.z, 0.45)) || worker.blocks(nx, nz, 0.45)) return;
+  if ((world.isBlocked(nx, nz, 0.45) && !world.isBlocked(player.position.x, player.position.z, 0.45)) || worker.blocks(nx, nz, 0.45) || hut.blocks(nx, nz, 0.45)) return;
   player.position.x = nx; player.position.z = nz;
 }
 let sleepReady = false;
@@ -1255,6 +1315,7 @@ function animate() {
   const move = new THREE.Vector3(Number(r) - Number(l) + stick.x, 0, Number(b) - Number(f) + stick.y);
   const power = Math.min(1, move.length());
   const moving = power > 0.12;
+  if (moving && hut.seated) hut.stand();
   const running = power > 0.9;
   base.classList.toggle('run', running && stick.id !== -1);
   if (visiting) {   // كاميرا حرة فوق المزرعة: بدون لاعب ولا تفاعل
@@ -1311,7 +1372,7 @@ function animate() {
     const px = player.position.x, pz = player.position.z;
     if (auto) {
       const nx = px + move.x * step * 2, nz = pz + move.z * step * 2;   // نشوف قدامه شوية
-      if ((world.isBlocked(nx, nz, 0.5) && !world.isBlocked(px, pz, 0.5)) || worker.blocks(nx, nz, 0.5) || farm.blockedAt(nx, nz, px, pz) || Math.abs(nx) > 60 || Math.abs(nz) > 60) {
+      if ((world.isBlocked(nx, nz, 0.5) && !world.isBlocked(px, pz, 0.5)) || worker.blocks(nx, nz, 0.5) || hut.blocks(nx, nz, 0.5) || farm.blockedAt(nx, nz, px, pz) || Math.abs(nx) > 60 || Math.abs(nz) > 60) {
         autoOn = false;
       }
     }
@@ -1394,6 +1455,12 @@ function animate() {
     tgtY + Math.sin(pitch) * R,
     player.position.z + Math.cos(cameraAngle) * Math.cos(pitch) * R);
   camera.lookAt(player.position.x, 1.2, player.position.z);
+  hut.update(player.position);
+  if (hut.seated) {
+    if (!hutSat) { hutSat = true; player.setSeated(true); }
+    const q = hut.seat; player.position.set(q.x, -0.3, q.z); player.facing.set(0, 0, -1); player.group.rotation.y = Math.PI;
+    hut.camera(camera);
+  } else if (hutSat) { hutSat = false; player.setSeated(false); player.position.y = 0; }
   camera.updateMatrixWorld(); world.tvPlace(camera);   // قائمة التلفزيون فوق التلفزيون
 
   // الوقت والإضاءة
