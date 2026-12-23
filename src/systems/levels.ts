@@ -70,7 +70,7 @@ export function initLevels(saved: Progress | undefined, snapshot: () => SaveData
     top.append(button('✖', 'lb-x', () => help.classList.add('hidden')), el('b', '', 'اللفل'));
     const max = level >= MAX_LEVEL, hero = el('div', 'lv-hero'), bar = el('div', 'lv-bar'), fill = el('i');
     fill.style.width = max ? '100%' : `${Math.floor(100 * n.into / n.need)}%`; bar.append(fill);
-    hero.append(el('div', 'lv-star', String(level)), bar, el('small', '', max ? 'وصلت أعلى لفل' : `${n.into} / ${n.need} XP`));
+    hero.append(el('div', 'lv-star', String(level)), bar, el('small', '', max ? 'وصلت أعلى لفل' : `جمعت ${n.into} من ${n.need} XP`));
     const grid = el('div', 'lv-grid');
     const cards: [string, string, number][] = [['🏠', 'البيت', XP.house], ['🏗️', 'المزرعة', XP.estate], ['🧱', 'الحائط', XP.wallBlock],
       ['💧', 'الماء', XP.tank], ['🚿', 'التنقيط', XP.drip], ['🐄', 'حيوان', XP.animal], ['🌴', 'نخلة جواهر', XP.gemPalm],
