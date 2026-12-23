@@ -516,7 +516,7 @@ export function createWorld(scene: THREE.Scene) {
     const gold = 0xd4af37, px = GATE_HALF + .55;
     baseParts.forEach(o => (o.visible = lv < 2)); woodParts.forEach(o => (o.visible = lv < 2));
     if (lv === 1) buildGate2(); else if (lv === 2) buildGate3();
-    if (lv === 3) buildGate4(); else if (lv === 4) buildGate5(); else if (lv >= 5) buildGate6();
+    if (lv === 3) buildGate4(); else if (lv === 4) buildGate5(); else if (lv >= 5) { buildGate6(lv - 5); if (lv > 5) gateExtras(lv - 5); }
     setCarpetColor(lv);
     if (lv >= 5) carpetG.visible = false;   // لفل 6 عنده ممشى مرمر
   };
@@ -857,10 +857,51 @@ export function createWorld(scene: THREE.Scene) {
     }
     g.restore();
   };
-  const buildGate6 = () => {
+  // ثيمات المستويات 6..10: [مرمر غامق, عرقه, مرمر فاتح, عرقه, الراية, القبة/البلور]
+  const ROYAL: [string, string, string, string, string, number][] = [
+    ['#141212', '#a8802e', '#eadfc6', '#c9b48c', '#0c2478', 0xd4af37],
+    ['#3d0a12', '#d9a441', '#f3e6d4', '#c9a06a', '#8c0f1f', 0xc81e3a],
+    ['#06301f', '#d9b04a', '#eef0dc', '#a9bd8c', '#0a6b45', 0x12a06a],
+    ['#0b1a55', '#d9b85a', '#f6f7fb', '#aab6d8', '#1a3fb0', 0x2a7de0],
+    ['#b8860b', '#fff0b0', '#fffaf0', '#e3c56a', '#10278a', 0xffc933]];
+  /** إضافات المستويات 7..10: قباب، أبراج خارجية، نوافير، وألماسة */
+  const gateExtras = (n: number) => {
+    const B = mkBatch(gateG), gold = GOLD(), c = ROYAL[n][5];
+    const dm = mm(c, .25, .45, c, .25), stone = mm(n === 4 ? 0xfffaf0 : 0xeadfc6, .5), water = mm(0x5cc8ee, .15, .2, 0x1b6c99, .5);
+    const dome = (x: number, y: number, r: number) => {
+      B.cyl(r * .9, r, r * .5, stone, x, y + r * .25, GATE_Z, 16); B.cyl(r * 1.04, r * 1.04, .16, gold, x, y + r * .52, GATE_Z, 16);
+      mesh(new THREE.SphereGeometry(r, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), dm, x, y + r * .55, GATE_Z).scale.y = 1.25;
+      B.cone(r * .14, r * .9, gold, x, y + r * 2.15, GATE_Z, 8); B.sph(r * .14, gold, x, y + r * 1.85, GATE_Z);
+    };
+    for (const s of [-1, 1]) {
+      dome(s * 5.4, 10.6, 1.25);
+      if (n >= 2) {                                                   // برج خارجي
+        const x = s * 13.3, h = 6.5 + n;
+        B.cyl(.95, 1.1, h, stone, x, h / 2, GATE_Z, 12);
+        for (const y of [1, h * .55, h]) B.cyl(1.2, 1.2, .25, gold, x, y, GATE_Z, 12);
+        dome(x, h, .95);
+      }
+      if (n >= 3) {                                                   // نافورة
+        const x = s * 8.8, z = GATE_Z + 5.5;
+        B.cyl(1.5, 1.6, .5, stone, x, .25, z, 20); B.cyl(1.3, 1.3, .1, water, x, .52, z, 20);
+        B.cyl(.18, .25, 1.5, gold, x, 1.2, z, 8); B.cyl(.7, .4, .22, stone, x, 1.9, z, 16); B.sph(.26, water, x, 2.25, z);
+      }
+      for (const zf of [-1, 1]) mesh(new THREE.OctahedronGeometry(.3), dm, s * 3.45, 4.85, GATE_Z + zf * .5).scale.y = 1.6;
+    }
+    if (n >= 2) dome(0, 12.5, n >= 3 ? 1.5 : 1.1);
+    if (n === 4) {                                                    // ألماسة وتاج ذهبي
+      const gem = mm(0x6fe0ff, .1, .3, 0x2ab4ff, .8);
+      mesh(new THREE.OctahedronGeometry(.8), gem, 0, 17.1, GATE_Z).scale.y = 1.35;
+      mesh(new THREE.TorusGeometry(1.15, .1, 8, 32), gold, 0, 17.1, GATE_Z);
+      for (const x of [-13.3, -5.4, 5.4, 13.3]) mesh(new THREE.OctahedronGeometry(.35), gem, x, Math.abs(x) > 6 ? 13.4 : 14.2, GATE_Z);
+    }
+    B.flush();
+  };
+  const buildGate6 = (t: number) => {
+    const [dk, dkV, lt, ltV, ban] = ROYAL[t];
     const B = mkBatch(gateG), gold = GOLD();
-    const black = paint('black', 512, 512, g => marblePaint(g, 512, 512, '#141212', '#a8802e'), 0, 1);
-    const cream = paint('cream', 512, 512, g => marblePaint(g, 512, 512, '#eadfc6', '#c9b48c'), .08, 1);
+    const black = paint('black' + t, 512, 512, g => marblePaint(g, 512, 512, dk, dkV), 0, 1);
+    const cream = paint('cream' + t, 512, 512, g => marblePaint(g, 512, 512, lt, ltV), .08, 1);
     const glow = mm(0xffd978, .3, .2, 0xffb733, .9), lamp = mm(0xfff0b8, .3, 0, 0xffc45a, 1), leaf = mm(0x2f6b2c, .8), pink = mm(0xf28fbd, .8), pink2 = mm(0xffc1da, .8);
     const band = paint('band', 1024, 128, g => { g.fillStyle = '#161211'; g.fillRect(0, 0, 1024, 128); lattice(g, 1024, 128); }, .25);
     const tymp = paint('tymp', 256, 256, g => { g.fillStyle = '#161211'; g.fillRect(0, 0, 256, 256); lattice(g, 256, 256); }, .3, .8);
@@ -868,9 +909,9 @@ export function createWorld(scene: THREE.Scene) {
       g.beginPath(); g.moveTo(0, 384); g.lineTo(0, 70); g.lineTo(64, 0); g.lineTo(128, 70); g.lineTo(128, 384); g.closePath(); g.clip();
       g.fillStyle = '#161211'; g.fillRect(0, 0, 128, 384); lattice(g, 128, 384, 42); g.lineWidth = 14; g.stroke();
     }, .3);
-    const banner = paint('banner', 256, 640, g => {
+    const banner = paint('banner' + t, 256, 640, g => {
       g.beginPath(); g.moveTo(6, 6); g.lineTo(250, 6); g.lineTo(250, 530); g.lineTo(128, 634); g.lineTo(6, 530); g.closePath();
-      g.fillStyle = '#0c2478'; g.fill(); g.strokeStyle = G; g.lineWidth = 12; g.stroke(); emblem(g, 128, 270, 1.6);
+      g.fillStyle = ban; g.fill(); g.strokeStyle = G; g.lineWidth = 12; g.stroke(); emblem(g, 128, 270, 1.6);
     }, .25);
     const seal = paint('seal', 256, 256, g => {
       g.beginPath(); g.arc(128, 128, 120, 0, 7); g.fillStyle = '#1c1512'; g.fill(); g.strokeStyle = G; g.lineWidth = 16; g.stroke(); emblem(g, 128, 130, 1.45);
