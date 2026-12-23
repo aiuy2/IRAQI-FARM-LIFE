@@ -119,11 +119,11 @@ export function createTraffic(o: TrafficOpts) {
     get gatePed() { return g.visible && Math.abs(g.position.x) < 6 && Math.abs(g.position.z - GATE_Z) < 12; },
     get busy() { return st !== 'idle'; },
     /** يطلب الشاحنة وتوگف يم اللاعب. onLoad يتنفذ لما تخلص التحميل (هناك ندفع للاعب) */
-    call(onLoad: () => void, px = 0, pz = 0) {
+    call(onLoad: () => void, px = 0, pz = 0, spot: number | null = null) {
       if (st !== 'idle') return false;
       onLoaded = onLoad;
       // البك (طوله 4.4) يوگف قبل اللاعب بمترين ونص إذا هو على الممر، وإلا بمحاذاته
-      const stopZ = THREE.MathUtils.clamp(pz + (Math.abs(px) < 3.5 ? 6.9 : 0), -38, LANE_Z - R);
+      const stopZ = THREE.MathUtils.clamp(spot ?? pz + (Math.abs(px) < 3.5 ? 6.9 : 0), -38, LANE_Z - R);
       end = ARC + (LANE_Z - R - stopZ);
       g.position.set(WRAP, 0, LANE_Z); g.rotation.y = Math.PI; g.visible = true; v = 0; lt = 0; d = 0;
       for (const c of crates) { c.visible = false; c.scale.setScalar(.001); }

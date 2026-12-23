@@ -104,6 +104,8 @@ for (const k of PEN_KINDS) state.estate[k] = Math.max(state.estate[k], state.est
 // السوق انحذف: نرجّع للاعب كل الفلوس اللي دفعها عليه (مرة وحدة)
 const marketRefund = ESTATE.market.tiers.slice(1, state.estateMax.market + 1).reduce((n, t) => n + t.cost, 0);
 state.money += marketRefund; state.estate.market = state.estateMax.market = 0;
+// 🚚 موقف الشاحنة الثابت على الممر (قبل نهاية المزرعة)
+const TRUCK_STOP_Z = -24;
 let buildEndsAt = Number(saved.buildEndsAt) || 0;
 const tankCap = () => TANK_TIERS[state.tankLevel].cap;
 world.setHouseLevel(saved.houseLevel ?? (saved.houseBuilt ? 1 : 0));
@@ -1193,7 +1195,7 @@ const actions: Record<string, () => void> = {
       state.money += total;
       save(false); updateHud();   // مبيعات الشاحنة بالعملات فقط (بدون جواهر)
       message(`🚚 الشاحنة أخذت المحاصيل ودفعت ${fmt(total)} د.ع.${bonus ? ` (زيادة +${Math.round(bonus * 100)}%)` : ''}`);
-    }, player.position.x, player.position.z);
+    }, player.position.x, player.position.z, TRUCK_STOP_Z);
     message('تم طلب الشاحنة 🚚 — جاية من الباب لعندك.');
   },
   build: startUpgrade,
