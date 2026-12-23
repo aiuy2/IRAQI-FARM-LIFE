@@ -16,7 +16,7 @@ import { Hunting, TOWER } from './systems/hunting';
 import { createWorker, WORKER_PRICE_GEMS, type WorkerOps } from './systems/worker';
 import { towerThumb } from './systems/towerLevels';
 import { snapshot } from './systems/thumbs';
-import { createHut, HUT_PRICES, hutInGems } from './systems/hut';
+import { createHut, HUT_PRICES, hutInGems, hutArea } from './systems/hut';
 import { Atmosphere, QUALITY_NAMES, QUALITY_ORDER, getQuality, setQuality } from './systems/weather';
 import {
   CROPS, CROP_ORDER, CROP_BY_NAME, REFUND_RATE, type CropType, START_MONEY, TANK_TIERS, PUMP_TIERS,
@@ -437,16 +437,21 @@ function gateThumb(lv: number) {
 // ---------- 🛖 الكوخ والبلازما ----------
 let hutSat = false;
 const HUT_DESC = ['سقف سعف وطاولة دائرية وبطل ماي', 'أرضية خشب وشبابيج', 'فوانيس وغطا طاولة وفرشة مسطبة', 'حيطان طابوق وبلازما 42 وعصير', 'برادي وعتبة وورد ع الطاولة', 'نخلتين وصحن فواكه', 'سقف قرميد أحمر وسياج أبيض وچبس', 'أعمدة وأرضية رخام وبلازما 75 ونشرة ضوئية', 'نافورة وورد حول الكوخ وشمعدان', 'قصر: قوس ورد ونافورتين ورايات وكيكة'];
-/** أقرب مكان فاضي يكفي أكبر كوخ */
-function hutSpot(): [number, number] | null {
+/** هل مساحة الكوخ بهذا المستوى فاضية؟ */
+function hutFree(x: number, z: number, rot: number, lv: number) {
+  const [w, d] = hutArea(lv), c = Math.cos(rot), s = Math.sin(rot), nx = Math.ceil(w * 2), nz = Math.ceil(d * 2);
+  for (let i = 0; i <= nx; i++) for (let k = 0; k <= nz; k++) {
+    const dx = -w + (2 * w * i) / nx, dz = -d + (2 * d * k) / nz, px = x + dx * c + dz * s, pz = z - dx * s + dz * c;
+    if (world.isBlocked(px, pz, 0.6) || pavers.covers(px, pz) || world.onTrack(px, pz) || worker.blocks(px, pz, 0.6) || farmCrops().some(p => Math.hypot(p.x - px, p.z - pz) <= 1)) return false;
+  }
+  return true;
+}
+/** أقرب مكان فاضي يكفي الكوخ */
+function hutSpot(lv: number): [number, number] | null {
   let best: [number, number] | null = null, bd = Infinity;
-  const free = (x: number, z: number) => !world.isBlocked(x, z, 0.6) && !pavers.covers(x, z) && !world.onTrack(x, z) && !worker.blocks(x, z, 0.6) && farmCrops().every(c => Math.hypot(c.x - x, c.z - z) > 1.2);
   for (let x = -40; x <= 40; x += 2) for (let z = -40; z <= 40; z += 2) {
     const d = Math.hypot(x - player.position.x, z - player.position.z);
-    if (d >= bd || d < 5) continue;
-    let ok = true;
-    for (let dx = -4.8; ok && dx <= 4.81; dx += 1.1) for (let dz = -4; ok && dz <= 4.01; dz += 1) ok = free(x + dx, z + dz);
-    if (ok) { best = [x, z]; bd = d; }
+    if (d < bd && d >= 5 && hutFree(x, z, 0, lv)) { best = [x, z]; bd = d; }
   }
   return best;
 }
@@ -479,14 +484,15 @@ const hutShop = {
   buy: (id: string) => {
     const lv = Number(id), price = HUT_PRICES[lv - 1];
     const needSpot = !hut.save.max;
-    const spot = needSpot ? hutSpot() : null;
+    const spot = needSpot ? hutSpot(lv) : null;
     if (needSpot && !spot) return message('ماكو مكان فاضي يكفي للكوخ. فرّغ مساحة وجرّب مرة ثانية.');
+    if (!needSpot && lv > hut.save.level && !hutFree(hut.save.x, hut.save.z, hut.rot, lv)) return message('ماكو مكان كافي للتوسيع. انقل الكوخ أو فرّغ المكان حواليه.');
     if (lv > hut.save.max) {
       if (lv !== hut.save.max + 1) return;
       if (hutInGems(lv)) { if (state.gems < price) return message(`تحتاج ${price} جوهرة 💎`); state.gems -= price; }
       else { if (state.money < price) return message(`تحتاج ${fmt(price)} د.ع`); state.money -= price; }
     }
-    if (spot) hut.place(spot[0], spot[1]);
+    if (spot) hut.place(spot[0], spot[1], 0);
     hut.setLevel(lv);
     save(false); updateHud(); message('🛖 الكوخ جاهز، روح اگعد على المسطبة');
   }
@@ -1255,7 +1261,7 @@ let pm: { crop: Crop; ox: number; oz: number; ok: boolean } | null = null;
 // 🛖 نقل الكوخ: يتبع اللاعب، أخضر = صالح
 let hm: { ox: number; oz: number; or: number; nx: number; nz: number; ok: boolean; mark: THREE.Mesh } | null = null;
 function startHutMove() {
-  const mark = new THREE.Mesh(new THREE.PlaneGeometry(9.6, 8), new THREE.MeshBasicMaterial({ color: 0x33dd55, transparent: true, opacity: 0.35, depthWrite: false }));
+  const mark = new THREE.Mesh(new THREE.PlaneGeometry(hutArea(hut.save.level)[0] * 2, hutArea(hut.save.level)[1] * 2), new THREE.MeshBasicMaterial({ color: 0x33dd55, transparent: true, opacity: 0.35, depthWrite: false }));
   mark.rotation.x = -Math.PI / 2; scene.add(mark);
   hm = { ox: hut.save.x, oz: hut.save.z, or: hut.rot, nx: 0, nz: 0, ok: false, mark };
   $('#moveMenu').classList.add('hidden'); $('#moveBar').classList.remove('hidden');
@@ -1265,13 +1271,10 @@ function updateHutMove() {
   if (!hm) return;
   const x = Math.round(player.position.x - Math.sin(cameraAngle) * 6.5) + hm.nx, z = Math.round(player.position.z - Math.cos(cameraAngle) * 6.5) + hm.nz;
   // الباب دائماً باتجاه اللاعب (بخطوات 90 درجة)
-  const rot = Math.round(cameraAngle / (Math.PI / 2)) * (Math.PI / 2), c = Math.cos(rot), s = Math.sin(rot);
+  const rot = Math.round(cameraAngle / (Math.PI / 2)) * (Math.PI / 2);
   hut.place(x, z, rot); hm.mark.position.set(x, 0.12, z); hm.mark.rotation.z = rot;
   hm.ok = Math.abs(x) <= 40 && Math.abs(z) <= 40;
-  for (let dx = -4.8; hm.ok && dx <= 4.81; dx += 1.1) for (let dz = -4; hm.ok && dz <= 4.01; dz += 1) {
-    const px = x + dx * c + dz * s, pz = z - dx * s + dz * c;
-    hm.ok = !world.isBlocked(px, pz, 0.6) && !pavers.covers(px, pz) && !world.onTrack(px, pz) && !worker.blocks(px, pz, 0.6) && farmCrops().every(c => Math.hypot(c.x - px, c.z - pz) > 1);
-  }
+  hm.ok = hm.ok && hutFree(x, z, rot, hut.save.level);
   (hm.mark.material as THREE.MeshBasicMaterial).color.set(hm.ok ? 0x33dd55 : 0xee3333);
 }
 function endHutMove(restore: boolean) {
