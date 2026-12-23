@@ -10,7 +10,7 @@ const XP = { house: 300, estate: 150, wallBlock: 3, tank: 100, pump: 100, drip: 
 const KILL_XP: Record<string, number> = { pig: 6, wolf: 8, jackal: 5, fox: 5 };
 
 export type Progress = { a: number; t: number };   // a: أعلى نقاط تطوير/شراء · t: ثواني اللعب
-const needFor = (lv: number) => lv < 14 ? 40 : 40 + (lv - 13) * 3;   // سريع حتى 14 وبعدها يطول
+const needFor = (lv: number) => lv < 14 ? 40 : Math.min(3000, 200 + (lv - 14) * 40);   // سريع حتى 14 وبعدها يثقل مثل الألعاب المعروفة
 export function levelOf(xp: number) {
   let level = 1;
   while (level < MAX_LEVEL && xp >= needFor(level)) xp -= needFor(level++);
@@ -38,8 +38,10 @@ const hours = (s: number) => s < 3600 ? `${Math.floor(s / 60)} دقيقة` : `${
 export function initLevels(saved: Progress | undefined, snapshot: () => SaveData, message: (t: string, ms?: number) => void) {
   const pr: Progress = { a: Number(saved?.a) || 0, t: Number(saved?.t) || 0 };
   let level = 0, xp = 0, pct = 0, last = Date.now();
-  const pill = el('span', 'cur-pill lv-pill');
-  document.querySelector('#gems')?.after(pill);
+  const badge = button('', 'lv-badge', () => showHelp()), num = el('b');
+  badge.setAttribute('aria-label', 'لفل اللاعب');
+  badge.append(num, el('small', '', 'لفل'));
+  if (!visiting) document.body.appendChild(badge);
 
   function refresh() {
     const s = snapshot(), r = evaluate(s);
@@ -48,7 +50,8 @@ export function initLevels(saved: Progress | undefined, snapshot: () => SaveData
     xp = pr.a + kills + Math.floor(pr.t / XP.secondsPerPoint);
     const now = levelOf(xp);
     if (level && now.level > level) message(`مبروك 🎖️ وصلت لفل ${now.level}`, 3000);
-    level = now.level; pill.textContent = `🎖️ ${level}`;
+    level = now.level; num.textContent = String(level);
+    badge.style.setProperty('--p', `${level >= MAX_LEVEL ? 100 : Math.floor(100 * now.into / now.need)}%`);
   }
 
   async function upload() {
@@ -58,6 +61,23 @@ export function initLevels(saved: Progress | undefined, snapshot: () => SaveData
     if (!mine.length) await api('rpc/create_social_profile', { method: 'POST', body: { p_name: localStorage.getItem('iraqi-farm-life-chat-name-v1') || 'مزارع' } });
     await api('leaderboard?on_conflict=user_id', { method: 'POST', prefer: 'resolution=merge-duplicates,return=minimal',
       body: { user_id: s.uid, level, xp, progress: pct, play_seconds: Math.floor(pr.t) } });
+  }
+
+  const help = el('div', 'lb hidden'); help.dir = 'rtl'; document.body.appendChild(help);
+  function showHelp() {
+    refresh();
+    const n = levelOf(xp), top = el('div', 'lb-head'), body = el('div', 'lb-list lv-help');
+    top.append(button('✖', 'lb-x', () => help.classList.add('hidden')), el('b', '', 'شلون يرتفع اللفل؟'));
+    const rules: [string, string][] = [
+      ['🏠 تطوير البيت (كل مستوى)', `${XP.house}`], ['🏗️ تطوير المزرعة والحظائر (كل مستوى)', `${XP.estate}`],
+      ['🧱 بناء الحائط (كل قطعة)', `${XP.wallBlock}`], ['💧 تطوير الخزان أو المضخة', `${XP.tank}`], ['🚿 شراء التنقيط', `${XP.drip}`],
+      ['🐄 شراء حيوان', `${XP.animal}`], ['🌴 شتل نخلة بالجواهر', `${XP.gemPalm}`],
+      ['🐗 قتل خنزير', `${KILL_XP.pig}`], ['🐺 قتل ذيب', `${KILL_XP.wolf}`], ['🦊 قتل واوي', `${KILL_XP.jackal}`],
+      [`⏱️ كل ${XP.secondsPerPoint} ثواني واللعبة مفتوحة`, '1']];
+    for (const [t, v] of rules) { const r = el('div', 'lv-rule'); r.append(el('span', '', t), el('strong', '', `+${v}`)); body.append(r); }
+    help.textContent = '';
+    help.append(top, el('div', 'lb-info', level >= MAX_LEVEL ? `لفلك ${level} (الأعلى)` : `لفلك ${level} · باقي ${n.need - n.into} نقطة للفل ${level + 1}`), body);
+    help.classList.remove('hidden');
   }
 
   const panel = el('div', 'lb hidden'); panel.dir = 'rtl'; document.body.appendChild(panel);
@@ -110,7 +130,6 @@ export function initLevels(saved: Progress | undefined, snapshot: () => SaveData
     } catch { list.textContent = 'ما كدرت أجيب الترتيب. تأكد من النت ومن تشغيل ملف supabase/leaderboard.sql'; }
   }
 
-  if (visiting) pill.remove();
   document.querySelector('#friendsSide')?.after(button('🎖️ ترتيب اللاعبين', 'lb-open', () => void open()));
   const top = button('🎖️ ترتيب اللاعبين', 'lb-open', () => void open()); top.id = 'rankBtn';
   if (!visiting) document.querySelector('#storeBtn')?.before(top);
