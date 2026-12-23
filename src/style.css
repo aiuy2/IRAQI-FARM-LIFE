@@ -621,3 +621,18 @@ body.hunt-climb #joyZone, body.hunt-climb #autoBtn, body.hunt-top #autoBtn, body
 .lv-step b{opacity:.65}
 .lv-step.got b{opacity:1}
 .lv-goal{padding:10px;border-radius:14px;background:#232f72;border:2px dashed #ffd766;text-align:center;font-weight:700;font-size:13px}
+/* إطارات حسب اللقب: برونز · ذهب · نار · برق · زمرد · ملكي · أسطوري */
+.t0{--c1:#f0b98d;--c2:#9a5a2c}.t1{--c1:#fff1a8;--c2:#e8960c}.t2{--c1:#ffd23f;--c2:#e8261a}.t3{--c1:#c9f7ff;--c2:#1596e8}.t4{--c1:#b6ffcb;--c2:#0c9a57}.t5{--c1:#f3c4ff;--c2:#7b22c9}.t6{--c1:#fff6b0;--c2:#ff3ea5}
+.lv-emblem .lv-shield{background:linear-gradient(var(--c1),var(--c2))}
+.lv-emblem .lv-shield b{background:linear-gradient(#52b4ff,#1c3fa8)}
+.lv-emblem:is(.t2,.t3,.t4,.t5,.t6)::before{content:"";position:absolute;left:4px;right:4px;top:-12px;bottom:6px;border-radius:50% 50% 46% 46%;background:radial-gradient(ellipse at 50% 65%,var(--c1) 25%,var(--c2) 52%,transparent 71%);filter:blur(3px);animation:lv-flame .5s ease-in-out infinite alternate}
+.lv-emblem.t2::after{content:"🔥";position:absolute;top:-14px;font-size:26px;animation:lv-flame .4s ease-in-out infinite alternate}
+.lv-emblem.t6::before{background:conic-gradient(#ff3ea5,#ffd23f,#3dff9a,#3ab8ff,#b44bff,#ff3ea5)}
+@keyframes lv-flame{to{transform:scale(1.1,1.16) translateY(-3px);opacity:.75}}
+.lv-badge:not(.t0){background:conic-gradient(var(--c1) var(--p,0%),var(--c2) 0);box-shadow:0 0 12px var(--c2)}
+.lv-step.got i{border-color:var(--c2);box-shadow:0 0 10px var(--c2)}
+.lb-av:is(.t0,.t1,.t2,.t3,.t4,.t5,.t6){border:3px solid var(--c2);box-shadow:0 0 0 2px var(--c1)}
+.lb-av:is(.t2,.t3,.t4,.t5,.t6){animation:lb-glow .6s ease-in-out infinite alternate}
+@keyframes lb-glow{to{box-shadow:0 0 0 2px var(--c1),0 0 16px 5px var(--c2)}}
+.lb-title{font-style:normal;font-size:12px;font-weight:800;white-space:nowrap}
+@media (prefers-reduced-motion:reduce){.lv-emblem::before,.lv-emblem::after,.lb-av{animation:none!important}}

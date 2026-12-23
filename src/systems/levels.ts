@@ -41,6 +41,8 @@ function evaluate(s: SaveData) {
 
 const TITLES: [number, string, string][] = [[1, '🌱', 'مزارع مبتدئ'], [14, '🌾', 'فلاح شاطر'], [50, '🌴', 'صاحب بستان'], [100, '🚜', 'مزارع محترف'],
   [200, '🏡', 'مختار المزارعين'], [350, '🦅', 'شيخ المزارعين'], [500, '👑', 'أسطورة الرافدين']];
+const tierOf = (lv: number) => TITLES.filter(t => lv >= t[0]).length - 1;   // درجة الإطار
+const titleOf = (lv: number) => `${TITLES[tierOf(lv)][1]} ${TITLES[tierOf(lv)][2]}`;
 type Row = { user_id: string; name: string; avatar: string | null; level: number; progress: number; play_seconds: number; pos: number };
 const el = (tag: string, cls = '', text = '') => { const e = document.createElement(tag); e.className = cls; e.textContent = text; return e; };
 const button = (text: string, cls: string, fn: () => void) => { const b = el('button', cls, text) as HTMLButtonElement; b.type = 'button'; b.onclick = fn; return b; };
@@ -61,7 +63,7 @@ export function initLevels(saved: Progress | undefined, snapshot: () => SaveData
     xp = pr.a + kills + Math.floor(pr.t / XP.secondsPerPoint);
     const now = levelOf(xp);
     if (level && now.level > level) message(`مبروك 🎖️ وصلت لفل ${now.level}`, 3000);
-    level = now.level; num.textContent = String(level);
+    level = now.level; num.textContent = String(level); badge.className = `lv-badge t${tierOf(level)}`;
     badge.style.setProperty('--p', `${level >= MAX_LEVEL ? 100 : Math.floor(100 * now.into / now.need)}%`);
   }
 
@@ -79,7 +81,7 @@ export function initLevels(saved: Progress | undefined, snapshot: () => SaveData
     refresh();
     const n = levelOf(xp), max = level >= MAX_LEVEL, done = evaluate(snapshot()).done, page = el('div', 'lv-page');
     const bar = (part: number, all: number) => { const b = el('div', 'lv-bar'), i = el('i'); i.style.width = `${Math.min(100, 100 * part / all)}%`; b.append(i); return b; };
-    const hero = el('div', 'lv-hero'), emblem = el('div', 'lv-emblem'), shield = el('div', 'lv-shield');
+    const hero = el('div', 'lv-hero'), emblem = el('div', `lv-emblem t${tierOf(level)}`), shield = el('div', 'lv-shield');
     shield.append(el('b', '', String(level))); emblem.append(el('i', 'lv-rays'), shield, el('span', 'lv-ribbon', 'لفل'));
     const track = el('div', 'lv-track');
     track.append(el('span', 'lv-next', max ? '👑' : String(level + 1)), max ? bar(1, 1) : bar(n.into, n.need));
@@ -102,7 +104,7 @@ export function initLevels(saved: Progress | undefined, snapshot: () => SaveData
     }
     const road = el('div', 'lv-road'), next = TITLES[cur + 1];
     TITLES.forEach(([lv, icon, name], i) => {
-      const step = el('div', `lv-step${i < cur ? ' got' : i === cur ? ' got now' : ''}`);
+      const step = el('div', `lv-step t${i}${i < cur ? ' got' : i === cur ? ' got now' : ''}`);
       // جزء الخط الذهبي من هذا اللقب إلى اللي بعده
       const part = i < cur ? 100 : i === cur && TITLES[i + 1] ? Math.round(100 * (level - lv) / (TITLES[i + 1][0] - lv)) : 0;
       step.style.setProperty('--f', `${part}%`);
@@ -126,14 +128,14 @@ export function initLevels(saved: Progress | undefined, snapshot: () => SaveData
   panel.append(head, picked, list, foot);
 
   function avatar(r: Row) {
-    const av = el('i', 'lb-av', r.avatar ? '' : r.name.slice(0, 1)); if (r.avatar) av.style.backgroundImage = `url(${r.avatar})`;
+    const av = el('i', `lb-av t${tierOf(r.level)}`, r.avatar ? '' : r.name.slice(0, 1)); if (r.avatar) av.style.backgroundImage = `url(${r.avatar})`;
     return av;
   }
 
   function row(r: Row, mine: boolean) {
     const box = el('div', 'lb-item'), line = el('div', `lb-row${mine ? ' me' : ''}`), more = el('div', 'lb-more hidden');
     const av = avatar(r);
-    const name = el('div', 'lb-name'); name.append(el('b', '', r.name), el('small', '', `المزرعة ${r.progress}% · ${hours(r.play_seconds)}`));
+    const name = el('div', 'lb-name'); name.append(el('b', '', r.name), el('em', 'lb-title', titleOf(r.level)), el('small', '', `المزرعة ${r.progress}% · ${hours(r.play_seconds)}`));
     line.append(el('span', 'lb-pos', ['🥇', '🥈', '🥉'][r.pos - 1] ?? String(r.pos)), av, name, el('strong', '', String(r.level)));
     box.append(line, more);
     if (!mine) {
@@ -168,7 +170,7 @@ export function initLevels(saved: Progress | undefined, snapshot: () => SaveData
       if (mine) return;
       const more = el('div', 'lb-more'); more.append(el('b', '', r.name), ...actions(r)); picked.append(more);
     });
-    b.append(el('span', 'lb-pos', ['🥇', '🥈', '🥉'][r.pos - 1]), avatar(r), el('b', '', r.name), el('small', '', `المزرعة ${r.progress}%`), el('strong', '', `لفل ${r.level}`));
+    b.append(el('span', 'lb-pos', ['🥇', '🥈', '🥉'][r.pos - 1]), avatar(r), el('b', '', r.name), el('em', 'lb-title', titleOf(r.level)), el('small', '', `المزرعة ${r.progress}%`), el('strong', '', `لفل ${r.level}`));
     return b;
   }
 
