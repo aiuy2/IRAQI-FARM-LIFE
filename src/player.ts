@@ -216,7 +216,7 @@ export function createPlayer(scene: THREE.Scene) {
       torso.rotation.set(0, 0, 0); torso.position.y = 0; head.rotation.set(0, 0, 0); skirt.rotation.set(0, 0, 0); skirt.scale.x = 1;
     },
     /** يتمدد على الجربايه (الرأس باتجاه الوسادة -x) أو يقوم واقفاً */
-    setSleeping(on: boolean, bedX = 0, bedZ = 0) {
+    setSleeping(on: boolean, bedX = 0, bedZ = 0, yaw = 0) {
       actions.stop();
       sleeping = on;
       shadow.visible = !on;
@@ -230,10 +230,15 @@ export function createPlayer(scene: THREE.Scene) {
         group.traverse(o => {
           if (o !== shadow && (o as THREE.Mesh).isMesh) bodyBox.union(tmpBox.setFromObject(o));
         });
+        // الإزاحة بإحداثيات البيت، وبعدين ندوّرها ويه البيت
+        const up = new THREE.Vector3(0, 1, 0);
         position.set(
-          bedX - 1.15 - bodyBox.min.x,            // الرأس باتجاه الوسادة (-x)
+          -1.15 - bodyBox.min.x,                  // الرأس باتجاه الوسادة (-x)
           0.6,                                    // الظهر على سطح الفراش
-          bedZ - (bodyBox.min.z + bodyBox.max.z) / 2); // منتصف الجسم = منتصف الفراش
+          -(bodyBox.min.z + bodyBox.max.z) / 2)   // منتصف الجسم = منتصف الفراش
+          .applyAxisAngle(up, yaw);
+        position.x += bedX; position.z += bedZ;
+        group.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(up, yaw));
       } else {
         position.y = 0;
         group.rotation.set(0, Math.PI, 0);

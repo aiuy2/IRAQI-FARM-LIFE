@@ -2,6 +2,7 @@ import { WALL_BLOCKS, WALL_LV, WALL_MAX, wallCount, wallFlagLv, wallThumb, start
 import * as THREE from 'three';
 import './style.css';
 import { createWorld, PUMP_POS, WELL_POS, TANK_POS, MARKET_POS, HOUSE_POS, type PlaceKind } from './world';
+import { houseToWorld, houseToLocal } from './systems/houseRot';
 import { createPlayer } from './player';
 import { initLevels, track } from './systems/levels';
 import { loadGame, saveGame, visiting, type SaveData } from './systems/save';
@@ -111,6 +112,7 @@ const TRUCK_STOP_Z = -24;
 let buildEndsAt = Number(saved.buildEndsAt) || 0;
 const tankCap = () => TANK_TIERS[state.tankLevel].cap;
 world.setHouseLevel(saved.houseLevel ?? (saved.houseBuilt ? 1 : 0));
+world.setHouseRot(saved.houseRot ?? 0);   // قبل الأماكن: الحدود تعتمد على الاتجاه
 world.setPlaces(saved.marketV === 5 ? saved.places : (saved.places ? { house: saved.places.house, well: saved.places.well } : undefined));   // مكان السوق القديم يُتجاهل مرة وحدة
 if (saved.marketName) world.setMarketName(saved.marketName);
 const ANIMAL_DEFAULTS: Record<string, string> = { chicken: 'دجاج', goat: 'ماعز', cow: 'بقرة' };
@@ -436,7 +438,7 @@ function houseThumb(lv: number) {
     const cur = world.houseLevel;
     world.setHouseLevel(lv); upgrade.setLevel(lv, world.houseGroup);
     const p = HOUSE_POS, z = lv <= 3 ? 0.6 : lv <= 7 ? 0.8 : 1;   // البيت الصغير نقرب عليه أكثر
-    thumbs.set(k, snapshot(scene, new THREE.Vector3(p.x + 6 * z, p.y + 4 + 5 * z, p.z + 27 * z), new THREE.Vector3(p.x, p.y + (lv >= 3 ? 3.4 : 2.2), p.z), [world.houseGroup, upgrade.group]));
+    thumbs.set(k, snapshot(scene, new THREE.Vector3(6 * z, 4 + 5 * z, 27 * z).applyAxisAngle(new THREE.Vector3(0, 1, 0), world.houseRot * Math.PI / 2).add(p), new THREE.Vector3(p.x, p.y + (lv >= 3 ? 3.4 : 2.2), p.z), [world.houseGroup, upgrade.group]));
     world.setHouseLevel(cur); upgrade.setLevel(cur, world.houseGroup);
   }
   return thumbs.get(k);
@@ -918,7 +920,7 @@ function collect(): SaveData {
   return {
     money: state.money, gems: state.gems, boostEnds: state.boostEnds, lastDaily, waterLitres: Math.round(state.tank),
     player: [player.position.x, player.position.y, player.position.z],
-    houseBuilt: world.houseBuilt, houseLevel: world.houseLevel, houseMax, hut: hut.save, buildEndsAt, places: world.getPlaces(), penRot: world.getPenRots(), marketV: 5,
+    houseBuilt: world.houseBuilt, houseLevel: world.houseLevel, houseMax, hut: hut.save, buildEndsAt, places: world.getPlaces(), penRot: world.getPenRots(), houseRot: world.houseRot, marketV: 5,
     crops: farm.serialize(), pavers: pavers.serialize(), inventory: state.inventory, pumpOn: state.pumpOn,
     tankLevel: state.tankLevel, pumpLevel: state.pumpLevel, tankColor: state.tankColor,
     dripOwned: state.dripOwned, dripOn: state.dripOn, weather: atm.serialize(),
@@ -938,7 +940,7 @@ function save(manual: boolean) {
 social.setFarmSource(() => {
   const c = collect();
   return {
-    houseBuilt: c.houseBuilt, houseLevel: c.houseLevel, places: c.places, penRot: c.penRot, marketV: c.marketV, marketName: c.marketName,
+    houseBuilt: c.houseBuilt, houseLevel: c.houseLevel, places: c.places, penRot: c.penRot, houseRot: c.houseRot, marketV: c.marketV, marketName: c.marketName,
     crops: c.crops, pavers: c.pavers, tankLevel: c.tankLevel, tankColor: c.tankColor, pumpLevel: c.pumpLevel, dripOwned: c.dripOwned,
     estate: c.estate, estateMax: c.estateMax, flag: c.flag === 'u:custom' ? DEFAULT_FLAG : c.flag, day: c.day, time: 0.4
   };
@@ -1303,7 +1305,7 @@ $('#plantMenu').querySelectorAll<HTMLButtonElement>('[data-pm]').forEach(b => b.
 // ---------- نقل البيت / البئر / السوق ----------
 const MOVE_NAMES: Record<PlaceKind, string> = { house: 'البيت', well: 'البئر والمضخة', tank: 'خزان الماء', tower: 'برج القنص', rest: 'استراحة العامل', market: 'السوق', coop: 'حظيرة الدجاج', goatpen: 'حظيرة الماعز', cowpen: 'حظيرة البقر' };
 const MOVE_DIST: Record<PlaceKind, number> = { house: 10, well: 7, tank: 7, tower: 8, rest: 6, market: 6, coop: 6, goatpen: 7, cowpen: 8 };
-let mv: { kind: PlaceKind; orig: [number, number]; x: number; z: number; ok: boolean; nx: number; nz: number; why?: PlaceKind | 'crops'; refund?: number; refundGems?: number; revert?: { lv: number; max: number } } | null = null;
+let mv: { kind: PlaceKind; orig: [number, number]; origRot: number; x: number; z: number; ok: boolean; nx: number; nz: number; why?: PlaceKind | 'crops'; refund?: number; refundGems?: number; revert?: { lv: number; max: number } } | null = null;
 // ---------- نقل نبتة (نخلة أو أي شتلة) ----------
 let pm: { crop: Crop; ox: number; oz: number; ok: boolean } | null = null;
 // 🛖 نقل الكوخ: يتبع اللاعب، أخضر = صالح
@@ -1356,7 +1358,7 @@ function updatePlantMove() {
 function beginMove(kind: PlaceKind, refund?: number, revert?: { lv: number; max: number }, refundGems = 0) {
   const p = world.getPlaces()[kind];
   if (kind === 'tower' && hunt.busy) return message('انزل من البرج أول وبعدين انقله.');
-  mv = { kind, orig: [p[0], p[1]], x: NaN, z: NaN, ok: true, nx: 0, nz: 0, refund, refundGems, revert };
+  mv = { kind, origRot: world.houseRot, orig: [p[0], p[1]], x: NaN, z: NaN, ok: true, nx: 0, nz: 0, refund, refundGems, revert };
   world.startMove(kind);
   if (state.pumpOn && kind === 'well') { state.pumpOn = false; world.setPumpOn(false); }
   $('#moveMenu').classList.add('hidden'); $('#moveBar').classList.remove('hidden');
@@ -1397,6 +1399,7 @@ $('#moveCancel').addEventListener('click', () => {
   if (hm) { endHutMove(true); return message('تم إلغاء نقل الكوخ.'); }
   if (pm) { endPlantMove(true); return message('تم إلغاء نقل النبتة.'); }
   if (!mv) return;
+  if (mv.kind === 'house') world.setHouseRot(mv.origRot);
   world.setPosition(mv.kind, mv.orig[0], mv.orig[1]);
   const fresh = mv, k = fresh.kind as EstateKind;
   endMove();
@@ -1412,13 +1415,20 @@ function updateMove() {
   const D = MOVE_DIST[mv.kind];
   const tx = Math.round(player.position.x - Math.sin(cameraAngle) * D) + mv.nx;
   const tz = Math.round(player.position.z - Math.cos(cameraAngle) * D) + mv.nz;
+  // البيت: الواجهة تواجه اللاعب دائماً أثناء النقل
+  let turned = false;
+  if (mv.kind === 'house' && Number.isFinite(mv.x)) {
+    const ex = player.position.x - mv.x, ez = player.position.z - mv.z;
+    const r = Math.abs(ex) > Math.abs(ez) ? (ex > 0 ? 1 : 3) : (ez > 0 ? 0 : 2);
+    if (r !== world.houseRot) { world.setHouseRot(r); turned = true; }
+  }
   // الحظيرة: الباب يواجه اللاعب دائماً أثناء النقل
   if (PEN_KINDS.includes(mv.kind as EstateKind)) {
     const ex = player.position.x - mv.x, ez = player.position.z - mv.z;
     if (Number.isFinite(ex)) world.setPenRot(mv.kind as 'coop' | 'goatpen' | 'cowpen', Math.abs(ex) > Math.abs(ez) ? (ex > 0 ? 1 : 3) : (ez > 0 ? 0 : 2));
   }
   const c = world.clampTarget(mv.kind, tx, tz);
-  if (c.x === mv.x && c.z === mv.z) return;
+  if (c.x === mv.x && c.z === mv.z && !turned) return;
   mv.x = c.x; mv.z = c.z;
   world.setPosition(mv.kind, c.x, c.z);
   const chk = world.placeCheck(mv.kind, c.x, c.z, (a, b2, c2, d) => farm.anyIn(a, b2, c2, d));
@@ -1519,9 +1529,13 @@ function animate() {
     if (!(auto && !autoOn)) { tryMove(move.x * step, 0); tryMove(0, move.z * step); }
     if (auto && autoOn && Math.hypot(player.position.x - px, player.position.z - pz) < step * 0.3) { autoOn = false; }
     // مساعدة الدخول والخروج: سحب خفيف لوسط الباب لمن يمشي باتجاهه
-    if (world.houseBuilt && !mv && Math.abs(move.z) > 0.5 && Math.abs(player.position.x - HOUSE_POS.x) < 2.4 &&
-        player.position.z > HOUSE_POS.z + 1.5 && player.position.z < HOUSE_POS.z + 4.6) {
-      tryMove((HOUSE_POS.x - player.position.x) * Math.min(1, dt * 4), 0);
+    if (world.houseBuilt && !mv) {
+      const [lx, lz] = houseToLocal(player.position.x - HOUSE_POS.x, player.position.z - HOUSE_POS.z);
+      const [, mz] = houseToLocal(move.x, move.z);
+      if (Math.abs(mz) > 0.5 && Math.abs(lx) < 2.4 && lz > 1.5 && lz < 4.6) {
+        const [dx, dz] = houseToWorld(-lx * Math.min(1, dt * 4), 0);
+        tryMove(dx, dz);
+      }
     }
     player.turn(move, dt); player.facing.copy(move);
   }
@@ -1531,12 +1545,13 @@ function animate() {
     if (moving && sleepReady) {
       const bp = world.bedPos;
       player.setSleeping(false);
-      player.position.set(bp.x, 0, bp.z + 1.5);
+      const a = world.houseRot * Math.PI / 2;
+      player.position.set(bp.x + 1.5 * Math.sin(a), 0, bp.z + 1.5 * Math.cos(a));
       message('صحيت من النوم.');
     }
   } else if (world.nearBed(player.position.x, player.position.z)) {
     const bp = world.bedPos;
-    player.setSleeping(true, bp.x, bp.z); sleepReady = false;
+    player.setSleeping(true, bp.x, bp.z, world.houseRot * Math.PI / 2); sleepReady = false;
     message('نمت على الجربايه 😴 — حرّك العصا حتى تقوم.');
   }
   // الخروج من البوابة الكبيرة إلى الشارع (الممر بعرض 5 فقط)

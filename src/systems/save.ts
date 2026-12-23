@@ -36,6 +36,7 @@ export type SaveData = {
   gems?: number;           // جواهر المزرعة
   lastDaily?: string;      // آخر يوم (حقيقي) استلم فيه مكافأة الدخول
   boostEnds?: number;      // وقت انتهاء بونص البيع (ms)
+  houseRot?: number;   // اتجاه واجهة البيت (أرباع دورة)
   penRot?: Record<string, number>; // اتجاه أبواب الحظائر (أرباع دورة)
   places?: Record<string, [number, number]>; // أماكن البيت والبئر والسوق
   produce?: Record<string, number>;   // منتجات الحيوانات بالمخزن: egg · goatMilk · cowMilk

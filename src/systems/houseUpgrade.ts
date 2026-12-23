@@ -1,6 +1,7 @@
 // تطوير البيت: المستويات 4..10 + ورشة العمال أثناء البناء
 import * as THREE from 'three';
 import { HOUSE_POS } from '../world';
+import { houseRot, houseToWorld, houseToLocal } from './houseRot';
 import { buildHouseModel, mergeByMaterial, houseMat, houseHalf, HOUSE_WALL, HOUSE_ROOF } from './houseModels';
 
 const mats = new Map<number, THREE.MeshStandardMaterial>();
@@ -205,7 +206,9 @@ export class HouseUpgrade {
   update(dt: number, progress: number, inside: boolean) {
     this.t += dt; this.inside = inside;
     this.extra.position.copy(HOUSE_POS); this.site.position.copy(HOUSE_POS);
-    this.site.position.x -= houseHalf(this.target) - 4;   // السكلة برّه الأجنحة
+    this.extra.rotation.y = this.site.rotation.y = houseRot.r * Math.PI / 2;
+    const [sx, sz] = houseToWorld(4 - houseHalf(this.target), 0);   // السكلة برّه الأجنحة
+    this.site.position.x += sx; this.site.position.z += sz;
     this.upper.visible = !inside;
     for (const w of this.workers) stepWorker(w, dt);
     if (this.mixer) this.mixer.rotation.y += dt * 3;
@@ -213,7 +216,8 @@ export class HouseUpgrade {
   }
 
   camBlocked(x: number, y: number, z: number, r: number) {
+    const [lx, lz] = houseToLocal(x - HOUSE_POS.x, z - HOUSE_POS.z);
     return !this.inside && this.level >= 3 && y > 3.4 && y < this.top &&
-      Math.abs(x - HOUSE_POS.x) < houseHalf(this.level) + r && Math.abs(z - HOUSE_POS.z) < 3.3 + r;
+      Math.abs(lx) < houseHalf(this.level) + r && Math.abs(lz) < 3.3 + r;
   }
 }

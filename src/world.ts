@@ -5,6 +5,7 @@ import { makeRealisticCow, setCowShadowOpacity } from './systems/cow';
 import { makeRealisticAnimal, setAnimalShadowOpacity } from './systems/animals';
 import { WALL_BLOCKS, wallCount, buildBlock, wallPos, lv10Mat } from './wall';
 import { houseHalf, HOUSE_HALF } from './systems/houseModels';
+import { houseRot, houseToWorld, houseToLocal } from './systems/houseRot';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 export type PlaceKind = 'house' | 'well' | 'tank' | 'tower' | 'market' | 'coop' | 'goatpen' | 'cowpen' | 'rest';
@@ -179,8 +180,10 @@ export function createWorld(scene: THREE.Scene) {
   const block = (kind: PlaceKind, dx: number, dz: number, hw: number, hd: number, active?: () => boolean, h = 3.4) =>
     obstacles.push({ kind, cx: dx, cz: dz, hw, hd, active, h });
   const hit = (o: Rect, x: number, z: number, r: number) => {
-    const a = anchors[o.kind], cx = a.x + o.cx, cz = a.z + o.cz;
-    return x > cx - o.hw - r && x < cx + o.hw + r && z > cz - o.hd - r && z < cz + o.hd + r;
+    const isH = o.kind === 'house', odd = isH && houseRot.r % 2 === 1;
+    const [ox, oz] = isH ? houseToWorld(o.cx, o.cz) : [o.cx, o.cz];
+    const a = anchors[o.kind], cx = a.x + ox, cz = a.z + oz, hw = odd ? o.hd : o.hw, hd = odd ? o.hw : o.hd;
+    return x > cx - hw - r && x < cx + hw + r && z > cz - hd - r && z < cz + hd + r;
   };
 
   // ---------- الأرض ----------
@@ -315,6 +318,10 @@ export function createWorld(scene: THREE.Scene) {
       const a = anchors[k], e = k === 'house'
         ? { minX: -houseHalf(houseLevel) - 0.4, maxX: houseHalf(houseLevel) + 0.4, minZ: -3.4, maxZ: houseLevel >= 10 ? 9.2 : houseLevel >= 3 ? 5 : 3.6 }
         : (PEN_ACT[k] ?? EXT[k]);
+      if (k === 'house') {
+        const [x0, z0] = houseToWorld(e.minX, e.minZ), [x1, z1] = houseToWorld(e.maxX, e.maxZ);
+        return [a.x + Math.min(x0, x1) - 0.4, a.x + Math.max(x0, x1) + 0.4, a.z + Math.min(z0, z1) - 0.4, a.z + Math.max(z0, z1) + 0.4];
+      }
       return [a.x + e.minX - 0.4, a.x + e.maxX + 0.4, a.z + e.minZ - 0.4, a.z + e.maxZ + 0.4];
     });
     const arr = grass.instanceMatrix.array as Float32Array;
@@ -1002,7 +1009,8 @@ export function createWorld(scene: THREE.Scene) {
   const tvAnchorV = new THREE.Vector3();
   const tvPlace = (cam: THREE.Camera) => {
     if (!tvPanel || !tvPanelOn) return;
-    tvAnchorV.set(HOUSE_POS.x + 0.9, houseLevel >= 7 ? 2.15 : 1.95, HOUSE_POS.z - 2.4).project(cam);
+    const [ax, az] = hp(0.9, -2.4);
+    tvAnchorV.set(ax, houseLevel >= 7 ? 2.15 : 1.95, az).project(cam);
     if (tvAnchorV.z > 1) { tvPanel.style.visibility = 'hidden'; return; }   // التلفزيون خلف الكاميرا
     tvPanel.style.visibility = 'visible';
     const hw = tvPanel.offsetWidth / 2 + 6;
@@ -1050,6 +1058,18 @@ export function createWorld(scene: THREE.Scene) {
     if (hw > 4) for (const s of [-1, 1]) block('house', s * (4 + hw) / 2, -0.1, (hw - 4) / 2, 3, () => houseLevel === lv, 3.5);
   });
   block('house', 0, 7.6, 1.2, 1.2, () => houseLevel >= 10, 1.3);   // النافورة
+  const HOUSE_EXT0 = { ...EXT.house };
+  function setHouseRot(n: number) {
+    houseRot.r = ((Math.round(n) % 4) + 4) % 4 || 0;
+    house.rotation.y = houseRot.r * Math.PI / 2;
+    const e = HOUSE_EXT0, [x0, z0] = houseToWorld(e.minX, e.minZ), [x1, z1] = houseToWorld(e.maxX, e.maxZ);
+    EXT.house = { minX: Math.min(x0, x1), maxX: Math.max(x0, x1), minZ: Math.min(z0, z1), maxZ: Math.max(z0, z1) };
+    refreshGrass();
+  }
+  /** مكان نقطة محلية من البيت بإحداثيات العالم */
+  const hp = (x: number, z: number): [number, number] => { const [dx, dz] = houseToWorld(x, z); return [HOUSE_POS.x + dx, HOUSE_POS.z + dz]; };
+  /** نقطة العالم بإحداثيات البيت المحلية */
+  const hl = (x: number, z: number) => houseToLocal(x - HOUSE_POS.x, z - HOUSE_POS.z);
   function setHouseLevel(n: number) {
     houseLevel = Math.max(0, Math.min(10, Math.floor(n) || 0));
     L1.visible = houseLevel >= 1;
@@ -1428,8 +1448,10 @@ export function createWorld(scene: THREE.Scene) {
   };
 
   let playerInside = false;
-  const inside = (x: number, z: number) => houseLevel >= 1 && moving !== 'house' &&
-    Math.abs(x - HOUSE_POS.x) < 4 && Math.abs(z - HOUSE_POS.z) < 3;
+  const inside = (x: number, z: number) => {
+    const [lx, lz] = hl(x, z);
+    return houseLevel >= 1 && moving !== 'house' && Math.abs(lx) < 4 && Math.abs(lz) < 3;
+  };
 
   // ---------- الحظائر: دجاج · ماعز · بقر (تنشرى من المتجر، وتنوضع وتنتقل بحرية) ----------
   const penGroups = {} as Record<PenKind, THREE.Group>;
@@ -2135,11 +2157,14 @@ export function createWorld(scene: THREE.Scene) {
     get doorOpen() { return doorOpen; },
     toggleDoor() { /* الباب صار أوتوماتيكي */ },
     /** موقع الجربايه (السرير) داخل البيت */
-    get bedPos() { return new THREE.Vector3(HOUSE_POS.x - 2.5, 0, HOUSE_POS.z - 2.0); },
+    get bedPos() { const [x, z] = hp(-2.5, -2.0); return new THREE.Vector3(x, 0, z); },
+    setHouseRot,
+    get houseRot() { return houseRot.r; },
     nearBed(x: number, z: number) {
-      return houseLevel >= 1 && moving !== 'house' && Math.abs(x - (HOUSE_POS.x - 2.5)) < 1.4 && Math.abs(z - (HOUSE_POS.z - 2.0)) < 0.9;
+      const [lx, lz] = hl(x, z);
+      return houseLevel >= 1 && moving !== 'house' && Math.abs(lx + 2.5) < 1.4 && Math.abs(lz + 2.0) < 0.9;
     },
-    nearDoor(x: number, z: number) { return houseLevel >= 1 && Math.hypot(x - HOUSE_POS.x, z - HOUSE_POS.z - 3) < 2.6; },
+    nearDoor(x: number, z: number) { const [lx, lz] = hl(x, z); return houseLevel >= 1 && Math.hypot(lx, lz - 3) < 2.6; },
     inside,
     /** حركة الباب وإخفاء السقف عند الدخول */
     tvPlace,
@@ -2152,14 +2177,14 @@ export function createWorld(scene: THREE.Scene) {
       tickWorkers(dt, x, z);
       tickAnimals(dt);
       // الباب أوتوماتيكي: ينفتح عند الاقتراب منه، وينقفل لمن يدخل البيت أو يبتعد
-      const dd = Math.hypot(x - HOUSE_POS.x, z - (HOUSE_POS.z + 3));
-      doorOpen = houseLevel >= 1 && !sleeping && dd < 2.8 && z > HOUSE_POS.z + 1.4;
+      const [lx, lz] = hl(x, z), dd = Math.hypot(lx, lz - 3);
+      doorOpen = houseLevel >= 1 && !sleeping && dd < 2.8 && lz > 1.4;
       door.rotation.y += ((doorOpen ? Math.PI * 0.55 : 0) - door.rotation.y) * Math.min(1, dt * 8);
       const inHouse = inside(x, z);
       playerInside = inHouse;
       roofMesh.visible = !inHouse;
       if (inHouse !== tvInside) { tvInside = inHouse; if (!inHouse) tvTurn(false); }   // يطلع اللاعب: التلفزيون ينطفي (ويدخل وهو مطفي)
-      const tvDist = Math.hypot(x - (HOUSE_POS.x + 0.78), z - (HOUSE_POS.z - 2.065));
+      const tvDist = Math.hypot(lx - 0.78, lz + 2.065);
       tvShowPanel(inHouse && tvDist < (tvPanelOn ? 1.9 : 1.5));   // تطلع القائمة بس يوصل قدام التلفزيون (وما تختفي بسرعة إذا تحرك شوي)
       if (inHouse) {   // شاشة التلفزيون ونار المدفأة تتحرك فقط لما اللاعب داخل الغرفة
         if (tvPower && !tvLive) { tvClock += dt; if (tvClock > 0.1) { tvClock = 0; drawTv(0.1); } }   // التشويش فقط إذا الفيديو مو شغال
@@ -2217,7 +2242,7 @@ export function createWorld(scene: THREE.Scene) {
       }
       // سقف البيت (يظهر فقط والاعب برّه)
       return houseLevel >= 1 && moving !== 'house' && !playerInside && y > 3.0 && y < 3.6 &&
-        Math.abs(x - HOUSE_POS.x) < 4.3 + r && Math.abs(z - HOUSE_POS.z) < 3.3 + r;
+        Math.abs(hl(x, z)[0]) < 4.3 + r && Math.abs(hl(x, z)[1]) < 3.3 + r;
     },
     /** هل النقطة فوق رصيف؟ */
     onPaver(x: number, z: number) { return onPaver(x, z); },
