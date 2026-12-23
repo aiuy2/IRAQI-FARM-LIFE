@@ -599,3 +599,15 @@ body.hunt-climb #joyZone, body.hunt-climb #autoBtn, body.hunt-top #autoBtn, body
 @keyframes lv-shine{40%,100%{background-position:-100% 0}}
 @keyframes lv-fill{from{width:0}}
 @media (prefers-reduced-motion:reduce){.lv-hero .lv-shield,.lv-shield::after,.lv-bar i{animation:none}}
+/* رأس أصغر لصفحة اللفل */
+.lv-hero{gap:6px;padding:calc(env(safe-area-inset-top,0px) + 8px) 16px 10px}
+.lv-emblem{width:100px;height:100px}
+.lv-shield{width:72px;height:84px;padding:5px}
+.lv-shield b{font-size:30px}
+.lv-ribbon{bottom:0;padding:1px 22px;font-size:12px}
+.lv-rays{inset:-40px}
+.lv-title{padding:2px 14px;font-size:14px}
+.lv-next{min-width:30px;height:30px;font-size:13px}
+.lv-track .lv-bar{height:14px}
+.lv-hero small{font-size:12px}
+.lv-close{width:32px;height:32px;font-size:15px}
