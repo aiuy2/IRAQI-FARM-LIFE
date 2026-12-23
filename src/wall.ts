@@ -19,40 +19,40 @@ export const WALL_LV = [
 export const wallCount = (v: number) => Math.min(WALL_BLOCKS * WALL_MAX, v >= 1000 ? Math.floor(v) - 1000 : Math.max(0, Math.min(3, Math.floor(v) || 0)) * WALL_BLOCKS);
 export const wallFlagLv = (v: number) => Math.floor(wallCount(v) / WALL_BLOCKS);
 // ---------- أشكال اللفلات (0..10) ----------
-// [طابوق1, طابوق2, المفصل, العمود, رأس العمود, الزخرفة, الراية, الجوهرة, توهج]
-const ST: [string, string, string, string, string, string, string, string, number][] = [
-  ['#b08d5c', '#9a784b', '#7d613d', '#9a784b', '#9a784b', '#8a6c43', '', '', 0],
-  ['#a8632c', '#7c441c', '#5a3014', '#8f5222', '#e8b96a', '#aeb4bd', '', '', 0],          // جذوع خشب
-  ['#a3a3a8', '#86868d', '#55555c', '#96969d', '#b9b9bf', '#a8a8ae', '', '', 0],          // حجر رمادي
-  ['#e0b266', '#c8944a', '#8d6530', '#d6a558', '#efcd8a', '#e8c07a', '', '', 0],          // حجر رملي
-  ['#d9d2c4', '#bdb5a6', '#8a8274', '#d8b978', '#f2b824', '#e6e0d2', '#173a8c', '', 0],
-  ['#dcb878', '#c29a58', '#8a6a34', '#e6c27a', '#f5bd22', '#f5bd22', '#1c46b0', '#35b8ff', 0],
-  ['#e4e6ee', '#c4c8d6', '#8d93a8', '#eef0f6', '#cfd4e2', '#f4f5fa', '#1f55d8', '#28c8ff', 0],
-  ['#46434c', '#302e36', '#17161b', '#3a3741', '#55515d', '#77727f', '#b01722', '#e81f3c', 0],
-  ['#7a3cc4', '#57279a', '#2c1258', '#6a30b4', '#8e52d8', '#b58be6', '#3d1580', '#b43cff', .12],
-  ['#ece3cc', '#d5c8a8', '#9c8a62', '#f0d99a', '#f8c11c', '#f8c11c', '#1a47b8', '#2aa8ff', .06],
-  ['#ffd14a', '#e0a012', '#8a5c00', '#ffc62a', '#ffd23c', '#ffdc5a', '#1238b0', '#2ab4ff', .22]];
+// [اللوح, العرق, العمود, الإطار, الراية, الجوهرة]
+const ST: string[][] = [
+  ['#b08d5c', '#7d613d', '#9a784b', '#8a6c43', '', ''],
+  ['#8a4a20', '#3d1f0c', '#aaa6a2', '#8d8985', '', ''],
+  ['#b4b1ae', '#6c6966', '#c4c0bc', '#d8d5d0', '#173a9c', ''],
+  ['#35333a', '#0f0e12', '#b5aca0', '#d9ae3a', '#17161c', '#dfe6f0'],
+  ['#e8ddcc', '#a8987c', '#efdfb8', '#efb422', '#173a9c', '#2a9dff'],
+  ['#1d1c22', '#a8842c', '#eed9a4', '#f5b81c', '#17161c', '#ffd23c'],
+  ['#0f6b45', '#8fd9a8', '#eed9a4', '#f5b81c', '#0d5236', '#35c8ff'],
+  ['#9c101c', '#ee8a70', '#eed9a4', '#f5b81c', '#a3101c', '#ff4a5a'],
+  ['#57209e', '#d29cff', '#d9cbe8', '#e8b640', '#2c1a8a', '#d04cff'],
+  ['#10397e', '#7fbcff', '#f3dc9c', '#ffbe1c', '#173a9c', '#35b8ff'],
+  ['#efe7d6', '#c9a040', '#ffe0a0', '#ffc21c', '#173a9c', '#35b8ff']];
 const mats = new Map<string, THREE.MeshStandardMaterial>();
 function solid(c: string, metal = 0, rough = .8, glow = 0) {
   const key = [c, metal, rough, glow].join(); let m = mats.get(key);
   if (!m) mats.set(key, m = new THREE.MeshStandardMaterial({ color: c, metalness: metal, roughness: rough, emissive: c, emissiveIntensity: glow, flatShading: true }));
   return m;
 }
-function brick(lv: number) {
-  const key = 'b' + lv; let m = mats.get(key); if (m) return m;
-  const [c1, c2, line, , , , , , glow] = ST[lv];
+function panel(lv: number) {
+  const key = 'p' + lv; let m = mats.get(key); if (m) return m;
+  const [c, line] = ST[lv];
   const cv = document.createElement('canvas'); cv.width = cv.height = 256; const g = cv.getContext('2d')!;
   let seed = lv * 97 + 13; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  g.fillStyle = line; g.fillRect(0, 0, 256, 256);
-  if (lv === 1) for (let x = 0; x < 256; x += 8) { g.fillStyle = rnd() > .5 ? c1 : c2; g.fillRect(x, 0, 4 + rnd() * 4, 256); }
-  else for (let r = 0; r < 5; r++) for (let k = -1; k < 3; k++) {
-    const x = k * 85 + (r % 2 ? 42 : 0) + 3, y = r * 51 + 3;
-    g.fillStyle = rnd() > .5 ? c1 : c2; g.beginPath(); g.roundRect(x, y, 79, 45, 7); g.fill();
-    g.fillStyle = 'rgba(255,255,255,.28)'; g.fillRect(x + 4, y + 2, 71, 5);
-    g.fillStyle = 'rgba(0,0,0,.22)'; g.fillRect(x + 4, y + 38, 71, 5);
+  g.fillStyle = c; g.fillRect(0, 0, 256, 256); g.strokeStyle = line; g.lineWidth = 4;
+  if (lv === 1) for (let y = 0; y < 256; y += 42) { g.strokeRect(-4, y, 264, 42); g.fillStyle = 'rgba(255,190,110,.18)'; g.fillRect(0, y + 5, 256, 6); }
+  else if (lv <= 3) for (let r = 0; r < 5; r++) for (let k = -1; k < 4; k++) g.strokeRect(k * 72 + (r % 2) * 36, r * 52, 72, 52);
+  else for (let i = 0; i < 16; i++) {               // عروق المرمر
+    g.lineWidth = 1 + rnd() * 2.5; let x = rnd() * 256, y = rnd() * 256; g.beginPath(); g.moveTo(x, y);
+    for (let j = 0; j < 4; j++) g.lineTo(x += rnd() * 70 - 35, y += rnd() * 70 - 35);
+    g.stroke();
   }
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
-  m = new THREE.MeshStandardMaterial({ map: t, roughness: .7, metalness: lv === 10 ? .3 : 0, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: glow });
+  m = new THREE.MeshStandardMaterial({ map: t, roughness: lv >= 5 ? .35 : .8 });
   mats.set(key, m); return m;
 }
 function plate(pts: [number, number][], depth: number) {
@@ -61,60 +61,46 @@ function plate(pts: [number, number][], depth: number) {
 /** يبني بلوكة وحدة ويرجع أجزاءها (كل جزء مع خامته) */
 export function buildBlock(lv: number, x: number, z: number, alongX: boolean, add: (m: THREE.Material, g: THREE.BufferGeometry) => void) {
   const h = WALL_LV[lv].h;
-  const [, , , pil, capC, trimC, ban, gemC] = ST[lv];
-  const gold = lv === 4 || lv === 5 || lv >= 9;
+  const [, , pil, tr, ban, gemC] = ST[lv];
   const put = (m: THREE.Material, g: THREE.BufferGeometry, u: number, y: number, v = 0) => {
     g.translate(u, y, v); if (!alongX) g.rotateY(-Math.PI / 2); add(m, g.translate(x, 0, z));
   };
   const box = (m: THREE.Material, w: number, hh: number, d: number, u: number, y: number, v = 0) => put(m, new THREE.BoxGeometry(w, hh, d), u, y, v);
+  if (lv === 0) { box(panel(0), 1.94, h, .5, 0, h / 2); box(solid(tr), 2, .18, .66, 0, h + .08); return; }
 
-  if (lv === 1) {                                   // صف جذوع بحزام حديد
-    [-.8, -.4, 0, .4, .8].forEach((u, i) => {
-      const hh = h + (i % 2 ? -.2 : .15), r = i % 2 ? .19 : .23;
-      put(brick(1), new THREE.CylinderGeometry(r, r, hh, 10), u, hh / 2);
-      put(solid(capC), new THREE.CylinderGeometry(r * .88, r * .95, .08, 10), u, hh + .03);
-      put(solid(trimC, .6, .35), new THREE.CylinderGeometry(r + .025, r + .025, .16, 10), u, h * .58);
-    });
-    return;
-  }
-  box(brick(lv), 1.94, h, .5, 0, h / 2);
-  const trim = solid(trimC, gold ? .45 : 0, gold ? .35 : .8, lv === 10 ? .2 : 0);
-  box(trim, 2, .18, .66, 0, h + .08);                // تاج
-  if (lv === 0) return;
-  box(trim, 2, .2, .68, 0, .1);                      // قاعدة
-  const PU = -.74, MU = .26, top = h + .42;
-  box(solid(pil, gold ? .3 : 0, .6), .5, top, .74, PU, top / 2);     // العمود
-  box(trim, .62, .16, .86, PU, top + .06);
-  box(trim, .6, .18, .84, PU, .12);
-  if (lv <= 3) { box(solid(capC), .56, .2, .8, PU, top + .23); return; }
-
-  const cap = solid(capC, gold ? .5 : .1, .35, lv === 10 ? .25 : 0);
+  const trim = solid(tr, lv >= 3 ? .45 : 0, lv >= 3 ? .35 : .8), stone = solid(pil, lv >= 9 ? .3 : 0, .6);
+  const PU = -.74, MU = .26, top = h + .36;
+  box(panel(lv), 1.94, h, .4, 0, h / 2);
+  box(trim, 2, .14, .56, 0, h + .05); box(trim, 2, .18, .6, 0, .09);
+  box(stone, .46, top, .7, PU, top / 2);
+  box(trim, .6, .13, .82, PU, top + .05); box(trim, .58, .2, .8, PU, .1);
+  put(lv >= 4 ? trim : stone, new THREE.ConeGeometry(.4, .3, 4).rotateY(Math.PI / 4), PU, top + .26);
+  if (lv >= 6) put(solid(gemC, .2, .15, lv === 7 ? .2 : .55), new THREE.OctahedronGeometry(.13).scale(1, 1.4, 1), PU, top + .55);
+  const k = Math.round((alongX ? x : z) / 2);
   const gem = gemC ? solid(gemC, .2, .15, .55) : null;
-  if (lv >= 6 && lv <= 8) {                          // بلورة فوق العمود
-    put(gem!, new THREE.OctahedronGeometry(.27).scale(1, 1.5, 1), PU, top + .55);
-    put(solid(trimC, .2, .25, .1), new THREE.ConeGeometry(.17, .34, 4), MU, h + .34);
-  } else {                                           // هرم ذهبي
-    put(cap, new THREE.ConeGeometry(.4, .46, 4).rotateY(Math.PI / 4), PU, top + .37);
-    if (lv >= 5) put(cap, new THREE.ConeGeometry(.24, .28, 4).rotateY(Math.PI / 4), MU, h + .31);
-  }
-  const flag = solid(ban, 0, .7, .1), bh = h * .66, by = h * .9;
-  for (const s of [-1, 1]) {                         // الزخرفة على الوجهين
-    const shield = (m: THREE.Material, u: number, y: number, v: number, w: number, hh: number, d = .05) =>
-      put(m, plate([[-w / 2, 0], [w / 2, 0], [w / 2, -hh * .75], [0, -hh], [-w / 2, -hh * .75]], d), u, y, s * v);
-    shield(trim, PU, by + .05, .38, .36, bh + .1);
-    shield(flag, PU, by, .41, .26, bh);
-    if (lv === 4) continue;
-    if (lv === 5 || lv === 9) { shield(flag, -.2, by, .27, .28, bh); shield(flag, .72, by, .27, .28, bh); }
-    if (lv === 7) shield(flag, MU, by, .27, .42, bh);
-    const k = lv === 10 ? 1.3 : lv === 9 ? 1.15 : .9, ey = h * .62;
-    if (lv === 6 || lv === 10) shield(flag, MU, h * .78, .29, .72 * k, h * .7);
-    if (lv !== 7) {                                  // شعار معيّن بوسطه جوهرة
-      put(trim, new THREE.OctahedronGeometry(.34 * k).scale(1, 1.1, .2), MU, ey, s * .31);
-      put(flag, new THREE.OctahedronGeometry(.23 * k).scale(1, 1.1, .3), MU, ey, s * .35);
+  for (const s of [-1, 1]) {
+    const flat = (m: THREE.Material, pts: [number, number][], u: number, y: number, v: number, d = .05) => put(m, plate(pts, d), u, y, s * v);
+    const shield = (m: THREE.Material, w: number, hh: number, v: number, y: number) => flat(m, [[-w / 2, 0], [w / 2, 0], [w / 2, -hh * .75], [0, -hh], [-w / 2, -hh * .75]], PU, y, v);
+    if (ban && k % 2 === 0) {                        // راية زرقاء/ملونة بتاج
+      shield(trim, .4, h * .82, .37, h * .93); shield(solid(ban, 0, .7, .12), .3, h * .72, .4, h * .89);
+      flat(solid('#ffc62a', .4, .35, .15), [[-.1, -.07], [.1, -.07], [.12, .09], [.05, .02], [0, .11], [-.05, .02], [-.12, .09]], PU, h * .58, .44, .03);
+    } else box(trim, .08, h * .65, .04, PU, h * .52, s * .37);
+    if (lv < 3 || k % 5) continue;                   // الشعار الوسطي كل 5 بلوكات
+    const e = h * .6, v = s * .27, big = lv >= 5 ? 1.15 : 1;
+    if (lv === 5 || lv === 7 || lv === 10) {
+      put(trim, new THREE.TorusGeometry(.46 * big, .06, 6, 20), MU, e, v);
+      if (lv === 10) {                               // أسد ذهبي
+        put(solid('#d98a0c', .4, .4, .15), new THREE.IcosahedronGeometry(.42, 0).scale(1, 1, .3), MU, e, v);
+        put(trim, new THREE.SphereGeometry(.24, 10, 8).scale(1, 1.1, .6), MU, e - .02, s * .37);
+        for (const d of [-1, 1]) { put(trim, new THREE.SphereGeometry(.08, 6, 6), MU + d * .2, e + .22, s * .34); box(solid('#3a2406'), .06, .04, .03, MU + d * .09, e + .06, s * .52); }
+        box(solid('#3a2406'), .1, .07, .04, MU, e - .09, s * .53);
+      } else flat(trim, [[-.34, -.22], [.34, -.22], [.42, .24], [.17, .04], [0, .34], [-.17, .04], [-.42, .24]], MU, e, .3, .1);
+    } else {
+      put(trim, new THREE.OctahedronGeometry(.48).scale(1, 1.1, .2), MU, e, v);
+      put(gem!, new THREE.OctahedronGeometry(.28).scale(1, 1.1, .4), MU, e, s * .34);
+      if (lv === 9) for (const d of [-1, 1]) for (let j = 0; j < 3; j++) flat(trim, [[0, 0], [d * (.75 - j * .12), .42 - j * .1], [d * (.55 - j * .1), .08 - j * .1]], MU, e + .12, .3, .08);
     }
-    put(gem!, new THREE.OctahedronGeometry(.13 * k).scale(1, 1.2, .6), MU, ey, s * .4);
   }
-  if (lv === 10) for (const u of [-.2, .72]) box(trim, .14, h, .6, u, h / 2);
 }
 /** مكان البلوكة رقم i */
 export function wallPos(i: number): [number, number, boolean] {
