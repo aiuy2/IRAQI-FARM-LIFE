@@ -436,7 +436,7 @@ function houseThumb(lv: number) {
     const cur = world.houseLevel;
     world.setHouseLevel(lv); upgrade.setLevel(lv, world.houseGroup);
     const p = HOUSE_POS, z = lv <= 3 ? 0.6 : lv <= 7 ? 0.8 : 1;   // البيت الصغير نقرب عليه أكثر
-    thumbs.set(k, snapshot(scene, new THREE.Vector3(p.x + 2 + 6 * z, p.y + 4 + 6 * z, p.z + 30 * z), new THREE.Vector3(p.x + 2, p.y + 4, p.z), [world.houseGroup, upgrade.group]));
+    thumbs.set(k, snapshot(scene, new THREE.Vector3(p.x + 6 * z, p.y + 4 + 5 * z, p.z + 27 * z), new THREE.Vector3(p.x, p.y + (lv >= 3 ? 3.4 : 2.2), p.z), [world.houseGroup, upgrade.group]));
     world.setHouseLevel(cur); upgrade.setLevel(cur, world.houseGroup);
   }
   return thumbs.get(k);

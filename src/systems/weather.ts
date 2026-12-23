@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { SEASON_DAYS, DAY_FRAC_SUMMER, DAY_FRAC_WINTER } from '../config';
 import { HOUSE_POS } from '../world';
+import { houseHalf } from './houseModels';
 
 // ============================================================
 //  الجو والطقس: مواسم تلقائية (صيف/شتاء) + ليل ونهار + شمس وقمر ونجوم + غيوم + ضباب + ثلج خفيف (بالشتاء بس)
@@ -585,7 +586,7 @@ float snN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     this.snowU.value = this.snowCover;
     if (this.houseLevel >= 1) {
       const hx = HOUSE_POS.x, hz = HOUSE_POS.z;
-      this.houseU.value.set(hx - 4.2, hx + (this.houseLevel >= 2 ? 9.2 : 4.2), hz - 3.2, hz + 3.2);
+      this.houseU.value.set(hx - houseHalf(this.houseLevel) - .2, hx + houseHalf(this.houseLevel) + .2, hz - 3.2, hz + 3.2);
     } else this.houseU.value.set(1, -1, 1, -1);
 
     // 8) للواجهة: الحرارة والأيقونة

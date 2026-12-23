@@ -4,6 +4,7 @@ import { createTraffic } from './systems/traffic';
 import { makeRealisticCow, setCowShadowOpacity } from './systems/cow';
 import { makeRealisticAnimal, setAnimalShadowOpacity } from './systems/animals';
 import { WALL_BLOCKS, wallCount, buildBlock, wallPos, lv10Mat } from './wall';
+import { houseHalf, HOUSE_HALF } from './systems/houseModels';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 export type PlaceKind = 'house' | 'well' | 'tank' | 'tower' | 'market' | 'coop' | 'goatpen' | 'cowpen' | 'rest';
@@ -18,7 +19,7 @@ type Rect = { kind: PlaceKind; cx: number; cz: number; hw: number; hd: number; a
 
 // حدود كل مبنى (نسبة لمرساته) لفحص التداخل والحدود وعرض مربع التحديد
 const EXT: Record<PlaceKind, { minX: number; maxX: number; minZ: number; maxZ: number }> = {
-  house:  { minX: -7.7, maxX: 12.2, minZ: -3.05, maxZ: 9.2 },   // يشمل الغرفة الإضافية والحوش
+  house:  { minX: -7.7, maxX: 7.7, minZ: -3.05, maxZ: 9.2 },   // يشمل الغرفة الإضافية والحوش
   well:   { minX: -1.6, maxX: 2.8,  minZ: -1.6,  maxZ: 2.4 },   // البئر + المضخة (الخزان صار قطعة مستقلة)
   tank:   { minX: -2.2, maxX: 2.2,  minZ: -2.2,  maxZ: 2.2 },   // يتحدّث حسب مستوى الخزان (buildTank)
   tower:  { minX: -2.4, maxX: 3.6,  minZ: -2.4,  maxZ: 2.4 },   // برج القنص + السلم (شرقي)
@@ -312,7 +313,7 @@ export function createWorld(scene: THREE.Scene) {
   function refreshGrass() {
     const boxes = PLACE_KINDS.filter(k => k === 'house' ? houseLevel >= 1 : placed(k)).map(k => {
       const a = anchors[k], e = k === 'house'
-        ? { minX: -4.4, maxX: houseLevel >= 3 ? 12.2 : houseLevel >= 2 ? 9.4 : 4.4, minZ: -3.4, maxZ: houseLevel >= 3 ? 9.2 : 3.6 }
+        ? { minX: -houseHalf(houseLevel) - 0.4, maxX: houseHalf(houseLevel) + 0.4, minZ: -3.4, maxZ: houseLevel >= 10 ? 9.2 : houseLevel >= 3 ? 5 : 3.6 }
         : (PEN_ACT[k] ?? EXT[k]);
       return [a.x + e.minX - 0.4, a.x + e.maxX + 0.4, a.z + e.minZ - 0.4, a.z + e.maxZ + 0.4];
     });
@@ -848,9 +849,9 @@ export function createWorld(scene: THREE.Scene) {
 
   // ---------- البيت الريفي القابل للتطوير (3 مستويات) ----------
   const house = new THREE.Group(); house.position.copy(HOUSE_POS); scene.add(house);
-  const L1 = new THREE.Group(), L2 = new THREE.Group(), L3 = new THREE.Group();
-  house.add(L1, L2, L3);
-  const wall = 0xc9b18a, roof = 0x8b765e, dark = 0x4a3524, glass = 0x6aa6c4;
+  const L1 = new THREE.Group();
+  house.add(L1);
+  const wall = 0xc9b18a, roof = 0x8b765e, dark = 0x6e3d20;
   // المستوى 1: غرفة رئيسية بسقف مسطح وباب ونوافذ
   // غرفة مفرغة: ثلاثة جدران + واجهة بفتحة باب
   L1.add(box(8, 3.1, 0.25, wall, 0, 1.55, -2.88));
@@ -1030,20 +1031,11 @@ export function createWorld(scene: THREE.Scene) {
   let fireClock = 0;
   const roofMesh = box(8.5, 0.35, 6.5, roof, 0, 3.25, 0); L1.add(roofMesh);
   const door = new THREE.Group(); door.position.set(-1.3, 0, 2.95); L1.add(door);
-  door.add(box(2.6, 2.3, 0.1, dark, 1.3, 1.15, 0), box(0.12, 0.12, 0.2, 0xd4a83a, 2.25, 1.15, 0));
+  door.add(box(2.6, 2.3, 0.1, dark, 1.3, 1.15, 0));
+  door.add(box(0.04, 2.3, 0.14, 0x3a2414, 1.3, 1.15, 0));   // باب فردتين
+  for (const px of [0.65, 1.95]) for (const [py, ph] of [[1.68, 0.8], [0.6, 0.85]]) door.add(box(0.85, ph, 0.14, 0x8a5530, px, py, 0));
+  for (const px of [1.17, 1.43]) door.add(box(0.07, 0.22, 0.2, 0xd4a83a, px, 1.15, 0));
   let doorOpen = false;
-  L1.add(box(1.1, 0.9, 0.12, glass, -2.6, 1.9, 3.05));
-  L1.add(box(1.1, 0.9, 0.12, glass, 2.6, 1.9, 3.05));
-  // المستوى 2: غرفة إضافية وحاجز السطح
-  L2.add(box(5, 3.1, 6, 0xd2bc96, 6.5, 1.55, 0));
-  L2.add(box(5.5, 0.35, 6.5, roof, 6.5, 3.25, 0));
-  L2.add(box(1.1, 0.9, 0.12, glass, 6.5, 1.9, 3.05));
-  L2.add(box(8.5, 0.5, 0.2, wall, 0, 3.6, 3.15));
-  // المستوى 3: كرجة (مظلة بأعمدة) + سياج حوش + خزان سطح
-  for (const cx of [-3, -1, 1, 3]) L3.add(cyl(0.14, 0.14, 3, 0x6b4a2b, cx, 1.5, 4.8, 8));
-  L3.add(box(7.4, 0.2, 2.2, roof, 0, 3.05, 4.4));
-  const roofTank = cyl(0.7, 0.7, 1.2, 0x254d72, -2, 4.3, 0, 12); L3.add(roofTank);
-  // (سياج الحوش انشال)
   let houseLevel = 0;
   const built = () => houseLevel >= 1;
   block('house', 0, -2.88, 4, 0.12, built, 3.1);
@@ -1054,12 +1046,14 @@ export function createWorld(scene: THREE.Scene) {
   block('house', 0, 2.95, 1.3, 0.08, () => built() && !doorOpen, 2.4);
   block('house', 0.9, -2.35, 0.65, 0.35, built, 1.4);   // طاولة التلفزيون
   block('house', 3.0, -1.95, 0.45, 0.45, built, 1.0);   // المدفأة
-  block('house', 6.5, 0, 2.7, 3.2, () => houseLevel >= 2, 3.5);
+  HOUSE_HALF.forEach((hw, lv) => {   // الأجنحة الجانبية حسب مستوى البيت
+    if (hw > 4) for (const s of [-1, 1]) block('house', s * (4 + hw) / 2, -0.1, (hw - 4) / 2, 3, () => houseLevel === lv, 3.5);
+  });
+  block('house', 0, 7.6, 1.2, 1.2, () => houseLevel >= 10, 1.3);   // النافورة
   function setHouseLevel(n: number) {
     houseLevel = Math.max(0, Math.min(10, Math.floor(n) || 0));
-    L1.visible = houseLevel >= 1; L2.visible = houseLevel >= 2; L3.visible = houseLevel >= 3;
+    L1.visible = houseLevel >= 1;
     house.visible = houseLevel >= 1;
-    roofTank.visible = houseLevel < 4;
     roofMesh.visible = true;   // حتى تطلع الصورة المصغرة كاملة؛ التحديث يخفيه إذا اللاعب جوّه
     // التلفزيون حسب مستوى البيت
     const flat = houseLevel >= 7 ? tv75 : houseLevel >= 4 ? tv32 : null;
@@ -2174,7 +2168,6 @@ export function createWorld(scene: THREE.Scene) {
         fireMat.color.setRGB(1, 0.35 + 0.35 * f, 0.05 + 0.1 * f);
         glowMat.opacity = 0.3 + 0.25 * f;
       }
-      L2.visible = houseLevel >= 2; L3.visible = houseLevel >= 3 && !inHouse;
     },
     get houseLevel() { return houseLevel; },
     get houseBuilt() { return houseLevel >= 1; },

@@ -1,6 +1,7 @@
 // تطوير البيت: المستويات 4..10 + ورشة العمال أثناء البناء
 import * as THREE from 'three';
 import { HOUSE_POS } from '../world';
+import { buildHouseModel, mergeByMaterial, houseMat, houseHalf, HOUSE_WALL, HOUSE_ROOF } from './houseModels';
 
 const mats = new Map<number, THREE.MeshStandardMaterial>();
 const mat = (c: number) => mats.get(c) ?? mats.set(c, new THREE.MeshStandardMaterial({ color: c, roughness: .85 })).get(c)!;
@@ -139,63 +140,14 @@ export class HouseUpgrade {
 
   setLevel(lv: number, house?: THREE.Object3D) {
     this.level = lv; this.upper.visible = true; clear(this.upper); clear(this.yard); this.top = 0;
-    const u = this.upper, y = this.yard;
-    const wall = lv >= 10 ? 0xf4ead0 : lv >= 6 ? 0xeeeae0 : 0xd2bc96;
-    const trim = lv >= 10 ? 0xd4af37 : lv >= 6 ? 0x7a5a3a : 0x8b765e;
-    const floor = (w: number, x: number, base: number) => {
-      box(u, w, 2.8, 6, wall, x, base + 1.4, 0);
-      box(u, w + .5, .25, 6.5, trim, x, base + 2.9, 0);
-      for (let wx = x - w / 2 + 1.3; wx < x + w / 2 - .6; wx += 2.4) {
-        box(u, 1.2, 1.4, .08, trim, wx, base + 1.4, 3.03);
-        box(u, 1, 1.2, .1, 0x6aa6c4, wx, base + 1.4, 3.05);
-      }
-      this.top = base + 3;
-    };
-    if (lv >= 4) floor(lv >= 5 ? 13.2 : 8, lv >= 5 ? 2.4 : 0, 3.42);
-    if (lv >= 5) {   // بلكونة
-      box(u, 6, .15, 1.2, trim, 0, 3.5, 3.6);
-      box(u, 6, .1, .08, 0x24262a, 0, 4.4, 4.15);
-      for (let x = -3; x <= 3; x += .5) box(u, .06, .85, .06, 0x24262a, x, 3.97, 4.15);
-    }
-    if (lv >= 7) {   // أعمدة المدخل + نخيل الحديقة
-      for (const x of [-1.8, 1.8]) cyl(y, .22, 3.2, 0xf4f1ea, x, 1.6, 5.7);
-      box(y, 4.4, .3, .6, trim, 0, 3.3, 5.7);
-      for (const x of [-6.3, 6, 10.5]) {
-        cyl(y, .18, 3.6, 0x6b4a2b, x, 1.8, 7.6);
-        for (let i = 0; i < 6; i++) {
-          const leaf = new THREE.Group(); leaf.position.set(x, 3.6, 7.6); leaf.rotation.y = i * Math.PI / 3; y.add(leaf);
-          box(leaf, 1.5, .07, .3, 0x3f7a32, .7, -.1, 0).rotation.z = -.35;
-        }
-      }
-    }
-    if (lv >= 8) floor(9, .5, this.top);
-    if (lv >= 9) {   // نافورة بالحوش
-      cyl(y, 1.4, .4, 0xd8d3c4, 8.8, .2, 5.8); cyl(y, 1.2, .06, 0x3fb4e6, 8.8, .43, 5.8);
-      cyl(y, .14, 1.1, 0xd8d3c4, 8.8, .9, 5.8); cyl(y, .55, .12, 0x3fb4e6, 8.8, 1.45, 5.8);
-    }
-    const merlon = (x: number, base: number, z: number) => {
-      box(u, .45, .32, .28, wall, x, base + .16, z); box(u, .24, .24, .24, trim, x, base + .43, z);
-    };
-    if (lv >= 10) {  // الفيلا الفخمة: قبة وأبراج وبوابة ذهبية
-      for (const x of [-4.4, 9.2]) { cyl(u, .75, this.top - 1.9, wall, x, (this.top + 1.9) / 2 + 1, 2.4); box(u, 1.8, .25, 1.8, trim, x, this.top + 1.1, 2.4);
-        for (const dx of [-.7, 0, .7]) for (const dz of [-.7, 0, .7]) if (dx || dz) merlon(x + dx, this.top + 1.22, 2.4 + dz);
-        cyl(u, .04, 1.5, trim, x, this.top + 2, 2.4); box(u, .75, .4, .04, 0x8b1e2d, x + .4, this.top + 2.5, 2.4);
-      }
-      // شرفات سطح الطابق الأعلى + واجهة مدرجة بالنص
-      for (let x = -3.9; x <= 4.95; x += .98) { if (Math.abs(x - .5) > 1.7) merlon(x, this.top + .02, 3.05); merlon(x, this.top + .02, -3.05); }
-      for (let z = -2; z <= 2.1; z += 1) for (const x of [-4.05, 5.05]) merlon(x, this.top + .02, z);
-      for (const [bw, y] of [[3.2, .3], [2.2, .8], [1.2, 1.3]]) {
-        box(u, bw, .45, .35, wall, .5, this.top + y, 3.05); box(u, bw + .15, .1, .45, trim, .5, this.top + y + .26, 3.05);
-      }
-      // شرفات الجزء المكشوف من الطابق الثاني
-      for (let x = 5.9; x <= 8.8; x += .95) for (const z of [-3.05, 3.05]) merlon(x, this.top - 2.98, z);
-    }
-    // لون الطابق الأرضي يتبدل مع الفخامة
+    this.top = buildHouseModel(lv, this.upper, this.yard);
+    mergeByMaterial(this.upper); mergeByMaterial(this.yard);
+    // لون جدران وسقف الغرفة الأرضية حسب المستوى
     house?.traverse(o => {
       const m = o as THREE.Mesh; if (!m.isMesh) return;
       m.userData.orig ??= m.material;
-      const c = (m.userData.orig as THREE.MeshStandardMaterial).color.getHex();
-      m.material = lv >= 6 && (c === 0xc9b18a || c === 0xd2bc96) ? mat(wall) : m.userData.orig;
+      const c = (m.userData.orig as THREE.MeshStandardMaterial).color?.getHex();
+      m.material = c === 0xc9b18a ? houseMat(HOUSE_WALL[lv]) : c === 0x8b765e ? houseMat(HOUSE_ROOF[lv]) : m.userData.orig;
     });
   }
 
@@ -204,7 +156,7 @@ export class HouseUpgrade {
     if (target === this.target) return;
     this.target = target; clear(this.site); this.workers = []; this.rising = []; this.mixer = null;
     if (!target) return;
-    const s = this.site, h = Math.max(3.6, this.top + (target >= 4 ? 2.8 : 0));
+    const s = this.site, h = Math.max(3.6, this.top + (target >= 4 ? 1.5 : 0));
     // سكلة (سقالة) على الجهة الغربية
     for (const x of [-5.5, -4.4]) for (const z of [-2.6, 0, 2.6]) cyl(s, .06, h, 0x6f7478, x, h / 2, z);
     for (let y = 1.6; y < h; y += 1.8) box(s, 1.3, .1, 5.4, 0x9a7440, -4.95, y, 0);
@@ -253,6 +205,7 @@ export class HouseUpgrade {
   update(dt: number, progress: number, inside: boolean) {
     this.t += dt; this.inside = inside;
     this.extra.position.copy(HOUSE_POS); this.site.position.copy(HOUSE_POS);
+    this.site.position.x -= houseHalf(this.target) - 4;   // السكلة برّه الأجنحة
     this.upper.visible = !inside;
     for (const w of this.workers) stepWorker(w, dt);
     if (this.mixer) this.mixer.rotation.y += dt * 3;
@@ -260,7 +213,7 @@ export class HouseUpgrade {
   }
 
   camBlocked(x: number, y: number, z: number, r: number) {
-    return !this.inside && this.level >= 4 && y > 3.4 && y < this.top &&
-      x > HOUSE_POS.x - 4.4 - r && x < HOUSE_POS.x + 9.2 + r && Math.abs(z - HOUSE_POS.z) < 3.3 + r;
+    return !this.inside && this.level >= 3 && y > 3.4 && y < this.top &&
+      Math.abs(x - HOUSE_POS.x) < houseHalf(this.level) + r && Math.abs(z - HOUSE_POS.z) < 3.3 + r;
   }
 }
