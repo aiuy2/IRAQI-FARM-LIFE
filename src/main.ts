@@ -1091,6 +1091,7 @@ function plantCrop(id: CropType) {
   else if (state.money < pr.coins) return message(`الرصيد لا يكفي لشراء ${def.name} (${fmt(pr.coins)} د.ع).`);
   const r = farm.plant(id, player.position, player.facing, pr.gems);
   if (r === 'ok') {
+    track('plant');
     // النبتة تبين بعد ما المزارع يغطي البذرة
     const planted = farm['crops'][farm['crops'].length - 1];
     if (!def.decor && planted) { planted.group.visible = false; player.act('plant', planted.group.position, () => { planted.group.visible = true; }); }

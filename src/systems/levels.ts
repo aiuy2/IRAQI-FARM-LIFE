@@ -17,10 +17,10 @@ type Daily = { day: string; c: Record<string, number>; got: string[] };
 export type Progress = { a: number; t: number; x?: number; d?: Daily };
 
 // نقاط كل شغلة تسويها بإيدك
-const ACTION_XP: Record<string, number> = { harvest: 2, water: 1, feed: 5, collect: 5, sell: 30 };
+const ACTION_XP: Record<string, number> = { harvest: 2, water: 1, plant: 2, feed: 5, collect: 5, sell: 30 };
 // مهام يومية: [المفتاح، الأيقونة، الاسم، الهدف، الجائزة]
 const DAILY: [string, string, string, number, number][] = [['harvest', '🧺', 'احصد 10 مرات', 10, 400], ['water', '🚿', 'اسقِ 10 مرات', 10, 300],
-  ['feed', '🌾', 'طعّم الحظائر 3 مرات', 3, 300], ['collect', '🥚', 'استلم المنتجات 3 مرات', 3, 300], ['sell', '🚚', 'بيع بالشاحنة مرة', 1, 300],
+  ['plant', '🌱', 'ازرع 5 مرات', 5, 300], ['feed', '🌾', 'طعّم الحظائر 3 مرات', 3, 300], ['collect', '🥚', 'استلم المنتجات 3 مرات', 3, 300], ['sell', '🚚', 'بيع بالشاحنة مرة', 1, 300],
   ['hunt', '🎯', 'اصطاد 10 حيوانات', 10, 600], ['play', '⏱️', 'العب 30 دقيقة', 1800, 500]];
 const ALL_DAILY_BONUS = 1500;
 let tracker: ((k: string) => void) | undefined;
@@ -68,14 +68,17 @@ const hours = (s: number) => s < 3600 ? `${Math.floor(s / 60)} دقيقة` : `${
 export function initLevels(saved: Progress | undefined, snapshot: () => SaveData, message: (t: string, ms?: number) => void) {
   const pr = { a: Number(saved?.a) || 0, t: Number(saved?.t) || 0, x: Number(saved?.x) || 0, d: saved?.d ?? { day: '', c: {}, got: [] } as Daily };
   let lastKills = -1;
+  // اللي عنده تنقيط ما يكدر يسقي، فتجيه مهمة الزراعة بدال الري
+  const todayQuests = () => { const drip = !!snapshot().dripOwned; return DAILY.filter(q => q[0] !== (drip ? 'water' : 'plant')); };
   function count(k: string, n: number) {
     if (visiting) return;
     const today = new Date().toDateString();
     if (pr.d.day !== today) pr.d = { day: today, c: {}, got: [] };
     pr.d.c[k] = (pr.d.c[k] ?? 0) + n;
-    for (const [key, , name, goal, reward] of DAILY) if ((pr.d.c[key] ?? 0) >= goal && !pr.d.got.includes(key)) {
+    const todo = todayQuests();
+    for (const [key, , name, goal, reward] of todo) if ((pr.d.c[key] ?? 0) >= goal && !pr.d.got.includes(key)) {
       pr.d.got.push(key); pr.x += reward; message(`✅ مهمة اليوم: ${name} +${reward} XP`, 3500);
-      if (pr.d.got.length === DAILY.length) { pr.x += ALL_DAILY_BONUS; message(`🎁 خلصت كل مهام اليوم +${ALL_DAILY_BONUS} XP`, 4500); }
+      if (todo.every(q => pr.d.got.includes(q[0]))) { pr.x += ALL_DAILY_BONUS; message(`🎁 خلصت كل مهام اليوم +${ALL_DAILY_BONUS} XP`, 4500); }
     }
   }
   tracker = k => { if (visiting) return; pr.x += ACTION_XP[k] ?? 0; count(k, 1); refresh(); };
@@ -148,7 +151,7 @@ export function initLevels(saved: Progress | undefined, snapshot: () => SaveData
     if (quests.childElementCount) page.append(el('h3', '', 'مهامك'), quests);
     count('play', 0);   // يصفّر المهام إذا بدا يوم جديد
     const daily = el('div');
-    for (const [key, icon, name, goal, reward] of DAILY) {
+    for (const [key, icon, name, goal, reward] of todayQuests()) {
       const have = Math.min(goal, pr.d.c[key] ?? 0), got = pr.d.got.includes(key);
       const q = el('div', 'lv-quest'), mid = el('div', 'lv-mid'), medal = el('i', 'lv-icon', icon);
       medal.style.background = got ? '#2e9e5b' : '#4a5ac0';
