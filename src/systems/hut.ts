@@ -7,8 +7,11 @@ export type HutSave = { level: number; max: number; x: number; z: number; rot?: 
 export const HUT_PRICES = [50000, 120000, 250000, 1700, 1800, 1850, 1900, 2000, 2500, 3000];
 export const hutInGems = (lv: number) => lv >= 4;
 
-/** نص عرض ونص عمق المساحة المحجوزة لكل مستوى (تكبر ويا الكوخ) */
-export const hutArea = (lv: number): [number, number] => [2.2 + lv * 0.2 + 0.6, 2.1 + lv * 0.12 + 0.9];
+/** المساحة المحجوزة لكل مستوى: [نص العرض، العمق لورا، العمق لگدّام] (على گد الكوخ) */
+export const hutArea = (lv: number): [number, number, number] => {
+  const hw = 2.2 + lv * 0.2, hd = 2.1 + lv * 0.12;
+  return [hw + (lv >= 6 ? 0.5 : 0.32), hd + 0.35, hd + (lv >= 7 ? 1 : 0.4)];
+};
 
 export function createHut(scene: THREE.Scene, saved?: HutSave) {
   const s: HutSave = { level: 0, max: 0, x: 0, z: 0, ...saved };
@@ -442,7 +445,7 @@ export function createHut(scene: THREE.Scene, saved?: HutSave) {
     setLevel(lv: number) { sit(false); s.level = lv; s.max = Math.max(s.max, lv); sync(); },
     place(x: number, z: number, rot = s.rot ?? 0) { sit(false); s.x = x; s.z = z; s.rot = rot; group.position.set(x, 0, z); group.rotation.y = rot; },
     /** المساحة المحجوزة كلها (للزراعة والعامل) */
-    covers(x: number, z: number, r: number) { const [dx, dz] = local(x, z); const [w, d] = hutArea(s.level || 1); return s.level > 0 && Math.abs(dx) < w + r && Math.abs(dz) < d + r; },
+    covers(x: number, z: number, r: number) { const [dx, dz] = local(x, z); const [w, back, front] = hutArea(s.level || 1); return s.level > 0 && Math.abs(dx) < w + r && dz > -back - r && dz < front + r; },
     /** العوائق الصلبة للاعب: الحيطان والطاولة */
     blocks(x: number, z: number, r: number) {
       if (!s.level) return false;

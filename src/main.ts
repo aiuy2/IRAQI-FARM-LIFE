@@ -437,14 +437,35 @@ function gateThumb(lv: number) {
 // ---------- 🛖 الكوخ والبلازما ----------
 let hutSat = false;
 const HUT_DESC = ['سقف سعف وطاولة دائرية وبطل ماي', 'أرضية خشب وشبابيج', 'فوانيس وغطا طاولة وفرشة مسطبة', 'حيطان طابوق وبلازما 42 وعصير', 'برادي وعتبة وورد ع الطاولة', 'نخلتين وصحن فواكه', 'سقف قرميد أحمر وسياج أبيض وچبس', 'أعمدة وأرضية رخام وبلازما 75 ونشرة ضوئية', 'نافورة وورد حول الكوخ وشمعدان', 'قصر: قوس ورد ونافورتين ورايات وكيكة'];
+/** الوجه الداخلي للحائط */
+const HUT_EDGE = 44.6;
+/** يوگف الكوخ عند الحائط (يلزگ بيه) وما يخليه يعبره */
+function hutClamp(x: number, z: number, rot: number, lv: number): [number, number] {
+  const [w, back, front] = hutArea(lv), c = Math.round(Math.cos(rot)), s = Math.round(Math.sin(rot));
+  const xs: number[] = [], zs: number[] = [];
+  for (const dx of [-w, w]) for (const dz of [-back, front]) { xs.push(dx * c + dz * s); zs.push(-dx * s + dz * c); }
+  return [
+    THREE.MathUtils.clamp(x, -HUT_EDGE - Math.min(...xs), HUT_EDGE - Math.max(...xs)),
+    THREE.MathUtils.clamp(z, -HUT_EDGE - Math.min(...zs), HUT_EDGE - Math.max(...zs))
+  ];
+}
 /** هل مساحة الكوخ بهذا المستوى فاضية؟ */
 function hutFree(x: number, z: number, rot: number, lv: number) {
-  const [w, d] = hutArea(lv), c = Math.cos(rot), s = Math.sin(rot), nx = Math.ceil(w * 2), nz = Math.ceil(d * 2);
+  const [w, back, front] = hutArea(lv), c = Math.cos(rot), s = Math.sin(rot), nx = Math.ceil(w * 2), nz = Math.ceil(back + front);
   for (let i = 0; i <= nx; i++) for (let k = 0; k <= nz; k++) {
-    const dx = -w + (2 * w * i) / nx, dz = -d + (2 * d * k) / nz, px = x + dx * c + dz * s, pz = z - dx * s + dz * c;
-    if (world.isBlocked(px, pz, 0.6) || pavers.covers(px, pz) || world.onTrack(px, pz) || worker.blocks(px, pz, 0.6) || farmCrops().some(p => Math.hypot(p.x - px, p.z - pz) <= 1)) return false;
+    const dx = -w + (2 * w * i) / nx, dz = -back + ((back + front) * k) / nz, px = x + dx * c + dz * s, pz = z - dx * s + dz * c;
+    if (world.isBlocked(px, pz, 0.05) || pavers.covers(px, pz) || world.onTrack(px, pz) || worker.blocks(px, pz, 0.05) || farmCrops().some(p => Math.hypot(p.x - px, p.z - pz) <= 0.8)) return false;
   }
   return true;
+}
+/** للتطوير: نفس المكان، وإذا ما يكفي يتزحزح لأقرب مكان (لحد 6 متر) */
+function hutFit(lv: number): [number, number] | null {
+  const { x, z } = hut.save, rot = hut.rot;
+  for (let r = 0; r <= 6; r += 0.5) for (let i = 0; i < (r ? 16 : 1); i++) {
+    const q = (i / 16) * Math.PI * 2, [px, pz] = hutClamp(x + Math.cos(q) * r, z + Math.sin(q) * r, rot, lv);
+    if (hutFree(px, pz, rot, lv)) return [px, pz];
+  }
+  return null;
 }
 /** أقرب مكان فاضي يكفي الكوخ */
 function hutSpot(lv: number): [number, number] | null {
@@ -486,13 +507,15 @@ const hutShop = {
     const needSpot = !hut.save.max;
     const spot = needSpot ? hutSpot(lv) : null;
     if (needSpot && !spot) return message('ماكو مكان فاضي يكفي للكوخ. فرّغ مساحة وجرّب مرة ثانية.');
-    if (!needSpot && lv > hut.save.level && !hutFree(hut.save.x, hut.save.z, hut.rot, lv)) return message('ماكو مكان كافي للتوسيع. انقل الكوخ أو فرّغ المكان حواليه.');
+    const fit = !needSpot && lv > hut.save.level ? hutFit(lv) : undefined;
+    if (fit === null) return message('ماكو مكان كافي للتوسيع. انقل الكوخ أو فرّغ المكان حواليه.');
     if (lv > hut.save.max) {
       if (lv !== hut.save.max + 1) return;
       if (hutInGems(lv)) { if (state.gems < price) return message(`تحتاج ${price} جوهرة 💎`); state.gems -= price; }
       else { if (state.money < price) return message(`تحتاج ${fmt(price)} د.ع`); state.money -= price; }
     }
     if (spot) hut.place(spot[0], spot[1], 0);
+    if (fit) hut.place(fit[0], fit[1]);
     hut.setLevel(lv);
     save(false); updateHud(); message('🛖 الكوخ جاهز، روح اگعد على المسطبة');
   }
@@ -1260,8 +1283,12 @@ let mv: { kind: PlaceKind; orig: [number, number]; x: number; z: number; ok: boo
 let pm: { crop: Crop; ox: number; oz: number; ok: boolean } | null = null;
 // 🛖 نقل الكوخ: يتبع اللاعب، أخضر = صالح
 let hm: { ox: number; oz: number; or: number; nx: number; nz: number; ok: boolean; mark: THREE.Mesh } | null = null;
+function hutMark(lv: number) {
+  const [w, back, front] = hutArea(lv);
+  return new THREE.PlaneGeometry(w * 2, back + front).translate(0, (back - front) / 2, 0);
+}
 function startHutMove() {
-  const mark = new THREE.Mesh(new THREE.PlaneGeometry(hutArea(hut.save.level)[0] * 2, hutArea(hut.save.level)[1] * 2), new THREE.MeshBasicMaterial({ color: 0x33dd55, transparent: true, opacity: 0.35, depthWrite: false }));
+  const mark = new THREE.Mesh(hutMark(hut.save.level), new THREE.MeshBasicMaterial({ color: 0x33dd55, transparent: true, opacity: 0.35, depthWrite: false }));
   mark.rotation.x = -Math.PI / 2; scene.add(mark);
   hm = { ox: hut.save.x, oz: hut.save.z, or: hut.rot, nx: 0, nz: 0, ok: false, mark };
   $('#moveMenu').classList.add('hidden'); $('#moveBar').classList.remove('hidden');
@@ -1269,12 +1296,13 @@ function startHutMove() {
 }
 function updateHutMove() {
   if (!hm) return;
-  const x = Math.round(player.position.x - Math.sin(cameraAngle) * 6.5) + hm.nx, z = Math.round(player.position.z - Math.cos(cameraAngle) * 6.5) + hm.nz;
   // الباب دائماً باتجاه اللاعب (بخطوات 90 درجة)
   const rot = Math.round(cameraAngle / (Math.PI / 2)) * (Math.PI / 2);
+  const [x, z] = hutClamp(
+    Math.round(player.position.x - Math.sin(cameraAngle) * 6.5) + hm.nx,
+    Math.round(player.position.z - Math.cos(cameraAngle) * 6.5) + hm.nz, rot, hut.save.level);
   hut.place(x, z, rot); hm.mark.position.set(x, 0.12, z); hm.mark.rotation.z = rot;
-  hm.ok = Math.abs(x) <= 40 && Math.abs(z) <= 40;
-  hm.ok = hm.ok && hutFree(x, z, rot, hut.save.level);
+  hm.ok = hutFree(x, z, rot, hut.save.level);
   (hm.mark.material as THREE.MeshBasicMaterial).color.set(hm.ok ? 0x33dd55 : 0xee3333);
 }
 function endHutMove(restore: boolean) {
