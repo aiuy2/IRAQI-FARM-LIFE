@@ -1,4 +1,4 @@
-import hyenaImg from '../assets/hyena.png';
+import hyenaImg from '../assets/hyena.svg';
 import * as THREE from 'three';
 import { TOWER_LOOKS } from './towerLevels';
 import { WildRig, type WildModel } from './wildModels';

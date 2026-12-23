@@ -1,5 +1,5 @@
 // لفل اللاعب (حتى 500) + ترتيب اللاعبين
-import hyenaImg from '../assets/hyena.png';
+import hyenaImg from '../assets/hyena.svg';
 import { ANIMAL_TYPES, CROPS, ESTATE, ESTATE_KINDS, HOUSE_NAMES, TANK_TIERS, PUMP_TIERS } from '../config';
 import { WALL_BLOCKS, WALL_MAX, wallCount } from '../wall';
 import { visiting, beginVisit, type SaveData } from './save';

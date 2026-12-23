@@ -348,12 +348,12 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #263b2a; fon
 
 /* ---------- الواجهة العلوية الجديدة ---------- */
 .cur-pill { display: flex !important; align-items: center; gap: 6px; width: 176px; height: 34px; padding: 0 10px !important; border-radius: 17px !important; font-size: 16px; font-weight: 800; background: linear-gradient(180deg, rgba(40, 30, 10, .82), rgba(20, 14, 4, .82)) !important; border: 1.5px solid rgba(255, 213, 74, .6); box-shadow: 0 2px 8px rgba(0, 0, 0, .4), inset 0 0 8px rgba(255, 213, 74, .12); }
-.cur-pill .coin { width: 22px; height: 22px; margin: 0; flex: 0 0 auto; vertical-align: 0; }
+.cur-pill .coin { width: 17px; height: 17px; margin: 0; flex: 0 0 auto; vertical-align: 0; }
 .cur-pill .gem { width: 26px; height: 26px; margin: 0; flex: 0 0 auto; vertical-align: 0; }
 .cur-n { flex: 1; text-align: center; font-variant-numeric: tabular-nums; letter-spacing: .3px; }
 #money { color: #ffd54a; }
 .stats .gems-pill:not(:empty) { border: 1.5px solid rgba(206, 160, 255, .65); background: linear-gradient(135deg, rgba(74, 28, 130, .9), rgba(38, 18, 84, .9)) !important; }
-.cur-pill .gem-plus { flex: 0 0 auto; margin: 0; width: 22px; height: 22px; line-height: 21px; font-size: 18px; font-weight: 800; background: linear-gradient(180deg, #7be07b, #2fa84f); color: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .5); }
+.cur-pill .gem-plus { flex: 0 0 auto; margin: 0; width: 17px; height: 17px; line-height: 21px; font-size: 18px; font-weight: 800; background: linear-gradient(180deg, #7be07b, #2fa84f); color: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .5); }
 
 #waterBox { width: 176px; padding: 5px 6px 4px; border-radius: 14px; background: rgba(8, 24, 40, .78); border: 1.5px solid rgba(110, 190, 255, .55); box-shadow: 0 2px 8px rgba(0, 0, 0, .4); }
 .wbar { position: relative; height: 22px; border-radius: 11px; overflow: hidden; background: rgba(0, 0, 0, .5); border: 1px solid rgba(255, 255, 255, .18); }
@@ -680,5 +680,5 @@ body.hunt-climb #joyZone, body.hunt-climb #autoBtn, body.hunt-top #autoBtn, body
 .pc-stats{grid-template-columns:repeat(3,1fr)}
 
 /* صورة الضبع المصغرة */
-.lv-tile i img { width: 1.5em; height: 1.5em; object-fit: contain; vertical-align: middle; }
-.hyena-ic { width: 22px; height: 22px; object-fit: contain; vertical-align: middle; }
+.lv-tile i img { width: 1.15em; height: 1.15em; object-fit: contain; vertical-align: middle; }
+.hyena-ic { width: 17px; height: 17px; object-fit: contain; vertical-align: middle; }
