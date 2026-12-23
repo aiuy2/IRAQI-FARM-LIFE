@@ -172,7 +172,7 @@ export function createWorld(scene: THREE.Scene) {
     rest: new THREE.Vector3(-40, 0, -22) };
   let restOwned = false, restCb: ((x: number, z: number) => void) | null = null;   // استراحة العامل: تظهر بس إذا اشترى العامل
   const penLv: Record<PenKind, number> = { coop: 0, goatpen: 0, cowpen: 0 };   // 0 = غير مبنية، 1..7 = مستوى الحظيرة
-  const placed = (k: PlaceKind) => k === 'rest' ? restOwned : (!isPen(k) || penLv[k] >= 1);
+  const placed = (k: PlaceKind) => k === 'market' ? false : k === 'rest' ? restOwned : (!isPen(k) || penLv[k] >= 1);
   // h = ارتفاع العائق (تستعمله الكاميرا حتى تعرف تمرّ من فوق الجدران القصيرة)
   // الإحداثيات نسبة لمرساة المبنى
   const block = (kind: PlaceKind, dx: number, dz: number, hw: number, hd: number, active?: () => boolean, h = 3.4) =>
@@ -987,9 +987,8 @@ export function createWorld(scene: THREE.Scene) {
   const asphalt = new THREE.Mesh(new THREE.PlaneGeometry(ROAD_LEN, ROAD_W), material(0x3b3e42));
   asphalt.rotation.x = -Math.PI / 2; asphalt.position.set(0, 0.0, ROAD_Z); scene.add(asphalt);
   const walk = (x0: number, x1: number, z: number) => scene.add(box(x1 - x0, 0.18, 1.0, 0xb8b2a4, (x0 + x1) / 2, 0.09, z));
-  const LOT_X0 = 14, LOT_X1 = 46, LOT_Z1 = ROAD_Z + ROAD_W / 2, LOT_Z0 = LOT_Z1 + 17;  // الكراج: الجهة الثانية من الشارع (جنوب)
   const sz = ROAD_Z + ROAD_W / 2 + 0.5;
-  walk(-200, 5, sz); walk(46, 200, sz);            // رصيف الجنوب (مفتوح عند مدخل ومخرج الكراج)
+  walk(-200, 200, sz);                             // رصيف الجنوب
   const nz = ROAD_Z - ROAD_W / 2 - 0.5;
   walk(-200, -GATE_HALF, nz); walk(GATE_HALF, 200, nz);
   for (const s of [-1, 1]) {
@@ -1001,7 +1000,6 @@ export function createWorld(scene: THREE.Scene) {
   const midY2 = midY.clone(); midY2.position.z = ROAD_Z + 0.12; scene.add(midY2);
   // أعمدة إنارة
   for (let x = -180; x <= 180; x += 30) {
-    if (x > 4 && x < 58) continue;   // لا أعمدة داخل مدخل الكراج
     scene.add(cyl(0.07, 0.09, 5, 0x44484d, x, 2.5, ROAD_Z + ROAD_W / 2 + 0.9, 8));
     scene.add(box(1.4, 0.1, 0.1, 0x44484d, x, 5.0, ROAD_Z + ROAD_W / 2 + 0.3));
     scene.add(box(0.5, 0.12, 0.3, 0xfff1b8, x, 4.93, ROAD_Z + ROAD_W / 2 - 0.3));
@@ -1009,29 +1007,9 @@ export function createWorld(scene: THREE.Scene) {
 
   const LANE_OFF = 3.0, WRAP = 190;
   // سيارات: مسار الذهاب (+x) على الجانب الأيمن، والإياب (-x) على الجهة الأخرى
-  // ---------- كراج وقوف السيارات (زبائن السوق) ----------
-  const lotW = LOT_X1 - LOT_X0, lotD = Math.abs(LOT_Z1 - LOT_Z0);
-  const lot = new THREE.Mesh(new THREE.PlaneGeometry(lotW, lotD), material(0x4b4e52));
-  lot.rotation.x = -Math.PI / 2; lot.position.set((LOT_X0 + LOT_X1) / 2, 0.005, (LOT_Z0 + LOT_Z1) / 2); scene.add(lot);
-  for (const [ax, az, aw, ad] of [[9, 80, 10, 8], [52, 78.5, 12, 5]]) {   // أرصفة مدخل ومخرج الكراج
-    const ap = new THREE.Mesh(new THREE.PlaneGeometry(aw, ad), material(0x4b4e52)); ap.rotation.x = -Math.PI / 2; ap.position.set(ax, 0.006, az); scene.add(ap);
-  }
-  const BAYS = [19, 26, 33, 40], BAY_Z = 88.8, BAY_W = 7;
-  const stripe = (w: number, d: number, x: number, z: number) => {
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), material(0xf1efe6));
-    m.rotation.x = -Math.PI / 2; m.position.set(x, 0.012, z); scene.add(m);
-  };
-  for (let i = 0; i <= BAYS.length; i++) stripe(0.12, 3.6, BAYS[0] - BAY_W / 2 + i * BAY_W, BAY_Z);  // خطوط الفواصل
-  stripe(BAYS.length * BAY_W, 0.12, (BAYS[0] + BAYS[BAYS.length - 1]) / 2, BAY_Z - 1.8);               // حد الصف
-  scene.add(box(lotW, 0.25, 0.3, 0xb8b2a4, (LOT_X0 + LOT_X1) / 2, 0.12, LOT_Z0 - 0.15));             // رصيف تحت الجدار
-  // لوحة "كراج السوق"
-  scene.add(cyl(0.07, 0.07, 3.2, 0x44484d, LOT_X0 + 4, 1.6, LOT_Z1 + 1.5, 8));
-  scene.add(box(2.6, 0.9, 0.1, 0x1d4f8a, LOT_X0 + 4, 3.2, LOT_Z1 + 1.5));
-  scene.add(box(1.6, 0.5, 0.12, 0xffffff, LOT_X0 + 4, 3.2, LOT_Z1 + 1.5));
-
   const LANE = LANE_OFF;
   // ---------- شاحنة المحاصيل (systems/traffic.ts) ----------
-  const traffic = createTraffic({ scene, ROAD_Z, ROAD_W, WRAP, LANE, LOT_X0, LOT_X1, LOT_Z1, BAYS, BAY_Z, GATE_Z, marketFront: () => new THREE.Vector3(MARKET_POS.x, 0, MARKET_POS.z + (marketLv >= 4 ? 5.4 : 2.6)) });
+  const traffic = createTraffic({ scene, ROAD_Z, ROAD_W, WRAP, LANE, GATE_Z, marketFront: () => new THREE.Vector3(MARKET_POS.x, 0, MARKET_POS.z + (marketLv >= 4 ? 5.4 : 2.6)) });
 
   // ---------- البئر والمضخة (قطعة) · الخزان (قطعة مستقلة تنتقل لحالها) ----------
   const wellG = new THREE.Group(); wellG.position.copy(WELL_POS); scene.add(wellG);
@@ -1424,7 +1402,7 @@ export function createWorld(scene: THREE.Scene) {
   setHouseLevel(0);
 
   // ---------- السوق ----------
-  const market = new THREE.Group(); market.position.copy(MARKET_POS); scene.add(market);
+  const market = new THREE.Group(); market.position.copy(MARKET_POS);   // السوق انحذف: ما ينضاف للمشهد
   const tent = new THREE.Group(); market.add(tent);   // الخيمة الأصلية (تختفي بالمستوى 5)
   tent.add(box(5, 1, 1.4, 0x7a5a37, 0, 0.5, 0));                     // طاولة
   for (const sx of [-2.4, 2.4]) tent.add(cyl(0.1, 0.1, 3, 0x5b3d22, sx, 1.5, -0.6, 8));
@@ -1435,8 +1413,6 @@ export function createWorld(scene: THREE.Scene) {
       kit.crate(tent, { kind, x, y: 1, z: .1, w: .95, d: .55, h: .26, ry: (i % 2 ? .03 : -.03), tag: true }));
     kit.flush(tent);
   }
-  block('market', 0, 0, 2.7, 0.9, () => marketLv < 4, 3.1);
-  block('market', 0, -0.9, 7.1, 2.9, () => marketLv >= 4, 6.6);   // سوق السلطان الكبير (المستوى 5)
   const marketX = new THREE.Group(); market.add(marketX);
   let marketName = 'سوق المزارع', marketLv = 0;
   const signTex = () => {
@@ -1787,7 +1763,6 @@ export function createWorld(scene: THREE.Scene) {
     if (workersLv !== lv) buildWorkers(lv);
     refreshGrass();
   };
-  setMarket(0);
 
   let playerInside = false;
   const inside = (x: number, z: number) => houseLevel >= 1 && moving !== 'house' &&
@@ -2544,7 +2519,7 @@ export function createWorld(scene: THREE.Scene) {
       if (kind === 'coop' || kind === 'goatpen' || kind === 'cowpen') { setPen(kind, n); return; }
       if (kind === 'wall') { setWall(n); return; }
       const v = Math.max(0, Math.min(kind === 'market' ? 4 : 5, n));
-      if (kind === 'market') setMarket(v); else if (kind === 'gate') setGate(v);
+      if (kind === 'gate') setGate(v);
     },
     /** اسم السوق على اللوحة */
     get marketName() { return marketName; },
@@ -2630,7 +2605,7 @@ export function createWorld(scene: THREE.Scene) {
       // المباني الثابتة (بيت / بئر وخزان / سوق): ما تتحرك، والحظيرة تنزاح عنها
       const fixed: Rc[] = [];
       for (const f of PLACE_KINDS) {
-        if (isPen(f) || !placed(f) || (f === 'house' && houseLevel < 1)) continue;
+        if (f === 'market' || isPen(f) || !placed(f) || (f === 'house' && houseLevel < 1)) continue;
         const a = anchors[f], o = EXT[f];
         const fr = { x0: a.x + o.minX, x1: a.x + o.maxX, z0: a.z + o.minZ, z1: a.z + o.maxZ };
         if (f === 'well' || f === 'tank') { fr.x0 -= 2; fr.x1 += 2; fr.z0 -= 2; fr.z1 += 2; }   // حرم البئر والخزان: ممر للاعب
