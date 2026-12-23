@@ -20,11 +20,12 @@ export type Progress = { a: number; t: number; x?: number; d?: Daily };
 const ACTION_XP: Record<string, number> = { harvest: 2, water: 1, plant: 2, feed: 5, collect: 5, sell: 30 };
 // مهام يومية: [المفتاح، الأيقونة، الاسم، الهدف، الجائزة]
 const DAILY: [string, string, string, number, number][] = [['harvest', '🧺', 'احصد 10 مرات', 10, 400], ['water', '🚿', 'اسقِ 10 مرات', 10, 300],
-  ['plant', '🌱', 'ازرع 5 مرات', 5, 300], ['feed', '🌾', 'طعّم الحظائر 3 مرات', 3, 300], ['collect', '🥚', 'استلم المنتجات 3 مرات', 3, 300], ['sell', '🚚', 'بيع بالشاحنة مرة', 1, 300],
+  ['plant', '🌱', 'ازرع 5 مرات', 5, 300], ['feed', '🌾', 'طعّم حظيرة', 1, 300], ['collect', '🥚', 'استلم منتجات حظيرة', 1, 300], ['sell', '🚚', 'بيع بالشاحنة مرة', 1, 300],
   ['hunt', '🎯', 'اصطاد 10 حيوانات', 10, 600], ['play', '⏱️', 'العب 30 دقيقة', 1800, 500]];
 const ALL_DAILY_BONUS = 1500;
-let tracker: ((k: string) => void) | undefined;
-export const track = (k: string) => tracker?.(k);
+let tracker: ((k: string, byWorker?: boolean) => void) | undefined;
+// byWorker: شغل العامل يحسب للمهمة بس بدون نقاط الشغل
+export const track = (k: string, byWorker = false) => tracker?.(k, byWorker);
 const needFor = (lv: number) => lv < 14 ? 40 : Math.min(3000, 200 + (lv - 14) * 40);   // سريع حتى 14 وبعدها يثقل مثل الألعاب المعروفة
 export function levelOf(xp: number) {
   let level = 1;
@@ -80,7 +81,7 @@ export function initLevels(saved: Progress | undefined, snapshot: () => SaveData
       if (todo.every(q => pr.d.got.includes(q[0]))) { pr.x += ALL_DAILY_BONUS; message(`🎁 خلصت كل مهام اليوم +${ALL_DAILY_BONUS} XP`, 4500); }
     }
   }
-  tracker = k => { if (visiting) return; pr.x += ACTION_XP[k] ?? 0; count(k, 1); refresh(); };
+  tracker = (k, byWorker) => { if (visiting) return; if (!byWorker) pr.x += ACTION_XP[k] ?? 0; count(k, 1); refresh(); };
   let level = 0, xp = 0, pct = 0, last = Date.now();
   const badge = button('', 'lv-badge', () => showHelp()), num = el('b');
   badge.setAttribute('aria-label', 'لفل اللاعب');

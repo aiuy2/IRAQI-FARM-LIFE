@@ -193,7 +193,7 @@ const workerOps: WorkerOps = {
     const n = animalCount[a.id], cr = care[a.id], cfg = ANIMAL_CARE[a.id]; if (n < 1) return null;
     if (kind === 'collect') {
       if (cr.pending < 1 || Date.now() < cr.readyAt) return null;
-      const k = cr.pending; produce[cfg.produce] += k; cr.pending = 0; save(false); updateHud();
+      const k = cr.pending; produce[cfg.produce] += k; cr.pending = 0; track('collect', true); save(false); updateHud();
       return `استلم ${k} ${cfg.unit} ${cfg.emoji}`;
     }
     const cost = penFeedCost(a.id);
@@ -201,7 +201,7 @@ const workerOps: WorkerOps = {
     state.money -= cost;
     if (a.id !== 'chicken') { cr.feed = 1; cr.feedAt = Date.now(); }
     if (cr.pending === 0) { cr.pending = n; cr.readyAt = Date.now() + PRODUCE_HOURS * 3600000; }
-    world.feedPen(pen, x, z); save(false); updateHud();
+    world.feedPen(pen, x, z); track('feed', true); save(false); updateHud();
     return `طعم ${animalNames[a.id]} ${a.id === 'chicken' ? '🌾' : '🌿'}${cost ? ` (دفع ${fmt(cost)})` : ''}`;
   },
   blocked: (x, z, fx, fz) => (world.isBlocked(x, z, 0.4) && !world.isBlocked(fx, fz, 0.4)) || farm.blockedAt(x, z, fx, fz) || (hut.covers(x, z, 0.3) && !hut.covers(fx, fz, 0.3)),
