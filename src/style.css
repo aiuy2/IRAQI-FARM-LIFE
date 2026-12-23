@@ -589,11 +589,6 @@ body.hunt-climb #joyZone, body.hunt-climb #autoBtn, body.hunt-top #autoBtn, body
 .lv-emblem{filter:drop-shadow(0 10px 14px #0008)}
 .lv-title{padding:5px 22px;border-radius:20px;border:2px solid #ffd766;background:linear-gradient(#3a47a8,#1d2768);font-weight:800;font-size:18px;color:#ffe98a}
 .lv-bar i{animation:lv-fill 1s ease-out}
-.lv-road{display:flex;gap:10px;overflow-x:auto;padding:6px 4px 10px}
-.lv-step{flex:none;width:104px;display:flex;flex-direction:column;align-items:center;gap:5px;padding:12px 4px;border-radius:18px;background:#1c2559;opacity:.6;text-align:center;font-size:12px}
-.lv-step i{font-size:34px;font-style:normal}
-.lv-step.got{opacity:1;background:linear-gradient(#34429c,#232f72)}
-.lv-step.now{border:3px solid #ffd23f;box-shadow:0 0 18px #ffd23faa}
 .lv-quest{border:2px solid #4a5ac0}
 @keyframes lv-pop{from{transform:scale(.3)}}
 @keyframes lv-shine{40%,100%{background-position:-100% 0}}
@@ -611,3 +606,18 @@ body.hunt-climb #joyZone, body.hunt-climb #autoBtn, body.hunt-top #autoBtn, body
 .lv-track .lv-bar{height:14px}
 .lv-hero small{font-size:12px}
 .lv-close{width:32px;height:32px;font-size:15px}
+
+.lv-road{display:flex;overflow-x:auto;scrollbar-width:none;margin:0 -12px;padding:2px 12px 8px}
+.lv-road::-webkit-scrollbar{display:none}
+.lv-step{position:relative;flex:none;width:104px;display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;font-size:12px}
+.lv-step:not(:last-child)::before,.lv-step:not(:last-child)::after{content:"";position:absolute;top:52px;right:50%;width:100%;height:10px;background:#0a1033}
+.lv-step:not(:last-child)::after{width:var(--f);background:linear-gradient(#ffe98a,#f5a300)}
+.lv-tag{height:16px;font-size:11px;font-weight:800;color:#ffd766}
+.lv-step i{position:relative;z-index:1;width:64px;height:64px;border-radius:50%;display:grid;place-items:center;font-size:32px;font-style:normal;background:#2a356f;border:4px solid #56619c;filter:grayscale(1)}
+.lv-step.got i{filter:none;background:radial-gradient(circle at 35% 30%,#52b4ff,#1c3fa8);border-color:#ffd23f}
+.lv-step.now i{transform:scale(1.15);box-shadow:0 0 18px #ffd23f}
+.lv-num{padding:1px 10px;border-radius:9px;background:#0a1033;font-weight:800}
+.lv-step.got .lv-num{background:#ffd23f;color:#4a2c00}
+.lv-step b{opacity:.65}
+.lv-step.got b{opacity:1}
+.lv-goal{padding:10px;border-radius:14px;background:#232f72;border:2px dashed #ffd766;text-align:center;font-weight:700;font-size:13px}

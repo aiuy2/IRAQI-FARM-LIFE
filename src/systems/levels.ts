@@ -100,12 +100,17 @@ export function initLevels(saved: Progress | undefined, snapshot: () => SaveData
     for (const [icon, name, v] of [['🌴', 'نخلة', XP.gemPalm], ['🐗', 'خنزير', KILL_XP.pig], ['🐺', 'ذيب', KILL_XP.wolf], ['🦊', 'واوي', KILL_XP.jackal], ['⏱️', `${XP.secondsPerPoint} ثواني`, 1]] as [string, string, number][]) {
       const t = el('div', 'lv-tile'); t.append(el('i', '', icon), el('span', '', name), el('strong', 'lv-xp', `+${v}`)); tiles.append(t);
     }
-    const road = el('div', 'lv-road');
+    const road = el('div', 'lv-road'), next = TITLES[cur + 1];
     TITLES.forEach(([lv, icon, name], i) => {
       const step = el('div', `lv-step${i < cur ? ' got' : i === cur ? ' got now' : ''}`);
-      step.append(el('i', '', level >= lv ? icon : '🔒'), el('b', '', name), el('small', '', `لفل ${lv}`)); road.append(step);
+      // جزء الخط الذهبي من هذا اللقب إلى اللي بعده
+      const part = i < cur ? 100 : i === cur && TITLES[i + 1] ? Math.round(100 * (level - lv) / (TITLES[i + 1][0] - lv)) : 0;
+      step.style.setProperty('--f', `${part}%`);
+      step.append(el('span', 'lv-tag', i === cur ? 'أنت هنا' : ''), el('i', '', icon), el('span', 'lv-num', String(lv)), el('b', '', name));
+      road.append(step);
     });
-    page.append(hero, el('h3', '', 'طريق الألقاب'), road);
+    const goal = el('div', 'lv-goal', next ? `${next[1]} اللقب الجاي: ${next[2]} · باقي ${next[0] - level} لفل` : '👑 وصلت أعلى لقب');
+    page.append(hero, el('h3', '', 'طريق الألقاب'), road, goal);
     if (quests.childElementCount) page.append(el('h3', '', 'مهامك'), quests);
     page.append(el('h3', '', 'اجمع XP كل يوم'), tiles);
     if (medals.childElementCount) page.append(el('h3', '', 'أوسمتك المكتملة'), medals);
