@@ -75,27 +75,34 @@ export function initLevels(saved: Progress | undefined, snapshot: () => SaveData
   const help = el('div', 'lb hidden'); help.dir = 'rtl'; document.body.appendChild(help);
   function showHelp() {
     refresh();
-    const n = levelOf(xp), top = el('div', 'lb-head'), body = el('div', 'lb-list');
-    top.append(button('✖', 'lb-x', () => help.classList.add('hidden')), el('b', '', 'اللفل'));
-    const max = level >= MAX_LEVEL, hero = el('div', 'lv-hero'), bar = el('div', 'lv-bar'), fill = el('i');
-    fill.style.width = max ? '100%' : `${Math.floor(100 * n.into / n.need)}%`; bar.append(fill);
-    hero.append(el('div', 'lv-star', String(level)), bar, el('small', '', max ? 'وصلت أعلى لفل' : `جمعت ${n.into} من ${n.need} XP`));
-    const grid = el('div', 'lv-grid');
-    const done = evaluate(snapshot()).done;
-    const cards: [string, string, number, string?][] = [['🏠', 'البيت', XP.house, 'house'], ['🏗️', 'المزرعة', XP.estate, 'farm'], ['🧱', 'الحائط', XP.wallBlock, 'wall'],
-      ['💧', 'الماء', XP.tank, 'water'], ['🚿', 'التنقيط', XP.drip, 'drip'], ['🐄', 'حيوان', XP.animal, 'animal'], ['🌴', 'نخلة جواهر', XP.gemPalm],
-      ['🐗', 'خنزير', KILL_XP.pig], ['🐺', 'ذيب', KILL_XP.wolf], ['🦊', 'واوي', KILL_XP.jackal], ['⏱️', `${XP.secondsPerPoint} ثواني`, 1]];
-    const full = (k?: string) => !!k && done[k][0] >= done[k][1];
-    cards.sort((x, y) => Number(full(x[3])) - Number(full(y[3])));   // المكتمل ينزل للآخر
-    for (const [icon, name, v, k] of cards) {
-      const c = el('div', `lv-card${full(k) ? ' done' : ''}`);
-      c.append(el('i', '', icon), el('span', '', name), el('strong', '', full(k) ? 'مكتمل ✅' : `+${v} XP`));
-      if (k && !full(k)) c.append(el('small', '', `${done[k][0]} من ${done[k][1]}`));
-      grid.append(c);
+    const n = levelOf(xp), max = level >= MAX_LEVEL, done = evaluate(snapshot()).done, page = el('div', 'lv-page');
+    const bar = (part: number, all: number) => { const b = el('div', 'lv-bar'), i = el('i'); i.style.width = `${Math.min(100, 100 * part / all)}%`; b.append(i); return b; };
+    const hero = el('div', 'lv-hero'), emblem = el('div', 'lv-emblem'), shield = el('div', 'lv-shield');
+    shield.append(el('b', '', String(level))); emblem.append(el('i', 'lv-rays'), shield, el('span', 'lv-ribbon', 'لفل'));
+    const track = el('div', 'lv-track');
+    track.append(el('span', 'lv-next', max ? '👑' : String(level + 1)), max ? bar(1, 1) : bar(n.into, n.need));
+    hero.append(emblem, track, el('small', '', max ? 'وصلت أعلى لفل' : `باقي ${n.need - n.into} XP للفل ${level + 1}`));
+
+    const goals: [string, string, number, string, string][] = [['🏠', 'طوّر البيت', XP.house, 'house', '#e8734a'], ['🏗️', 'طوّر المزرعة', XP.estate, 'farm', '#f0a92e'],
+      ['🧱', 'ابنِ الحائط', XP.wallBlock, 'wall', '#c95b45'], ['💧', 'قوّي الماء', XP.tank, 'water', '#2f9ae0'], ['🚿', 'ركّب التنقيط', XP.drip, 'drip', '#23b5a8'], ['🐄', 'ربّي حيوانات', XP.animal, 'animal', '#7bb342']];
+    const quests = el('div'), medals = el('div', 'lv-medals');
+    for (const [icon, name, v, k, color] of goals) {
+      const [part, all] = done[k], medal = el('i', 'lv-icon', icon); medal.style.background = color;
+      if (part >= all) { const m = el('div', 'lv-medal'); m.append(medal, el('span', '', name)); medals.append(m); continue; }
+      const q = el('div', 'lv-quest'), mid = el('div', 'lv-mid');
+      mid.append(el('b', '', name), bar(part, all), el('small', '', `${part} من ${all}`));
+      q.append(medal, mid, el('strong', 'lv-xp', `+${v} XP`)); quests.append(q);
     }
-    body.append(hero, grid);
+    const tiles = el('div', 'lv-tiles');
+    for (const [icon, name, v] of [['🌴', 'نخلة', XP.gemPalm], ['🐗', 'خنزير', KILL_XP.pig], ['🐺', 'ذيب', KILL_XP.wolf], ['🦊', 'واوي', KILL_XP.jackal], ['⏱️', `${XP.secondsPerPoint} ثواني`, 1]] as [string, string, number][]) {
+      const t = el('div', 'lv-tile'); t.append(el('i', '', icon), el('span', '', name), el('strong', 'lv-xp', `+${v}`)); tiles.append(t);
+    }
+    page.append(hero);
+    if (quests.childElementCount) page.append(el('h3', '', 'مهامك'), quests);
+    page.append(el('h3', '', 'اجمع XP كل يوم'), tiles);
+    if (medals.childElementCount) page.append(el('h3', '', 'أوسمتك المكتملة'), medals);
     help.textContent = '';
-    help.append(top, body);
+    help.append(page, button('✖', 'lv-close', () => help.classList.add('hidden')));
     help.classList.remove('hidden');
   }
 
