@@ -6,8 +6,8 @@ import { api, ensureSession, socialConfigured } from './social';
 
 export const MAX_LEVEL = 500;
 // نسب النقاط: غيّرها من هنا
-const XP = { house: 300, estate: 150, wallBlock: 3, tank: 100, pump: 100, drip: 150, animal: 30, gemPalm: 40, secondsPerPoint: 10 };
-const KILL_XP: Record<string, number> = { pig: 6, wolf: 8, jackal: 5, fox: 5 };
+const XP = { house: 300, estate: 150, wallBlock: 10, tank: 100, pump: 100, drip: 150, animal: 30, gemPalm: 40, secondsPerPoint: 10 };
+const KILL_XP: Record<string, number> = { pig: 3, wolf: 4, jackal: 5, fox: 5 };
 
 export type Progress = { a: number; t: number };   // a: أعلى نقاط تطوير/شراء · t: ثواني اللعب
 const needFor = (lv: number) => lv < 14 ? 40 : Math.min(3000, 200 + (lv - 14) * 40);   // سريع حتى 14 وبعدها يثقل مثل الألعاب المعروفة
@@ -66,17 +66,19 @@ export function initLevels(saved: Progress | undefined, snapshot: () => SaveData
   const help = el('div', 'lb hidden'); help.dir = 'rtl'; document.body.appendChild(help);
   function showHelp() {
     refresh();
-    const n = levelOf(xp), top = el('div', 'lb-head'), body = el('div', 'lb-list lv-help');
-    top.append(button('✖', 'lb-x', () => help.classList.add('hidden')), el('b', '', 'شلون يرتفع اللفل؟'));
-    const rules: [string, string][] = [
-      ['🏠 تطوير البيت (كل مستوى)', `${XP.house}`], ['🏗️ تطوير المزرعة والحظائر (كل مستوى)', `${XP.estate}`],
-      ['🧱 بناء الحائط (كل قطعة)', `${XP.wallBlock}`], ['💧 تطوير الخزان أو المضخة', `${XP.tank}`], ['🚿 شراء التنقيط', `${XP.drip}`],
-      ['🐄 شراء حيوان', `${XP.animal}`], ['🌴 شتل نخلة بالجواهر', `${XP.gemPalm}`],
-      ['🐗 قتل خنزير', `${KILL_XP.pig}`], ['🐺 قتل ذيب', `${KILL_XP.wolf}`], ['🦊 قتل واوي', `${KILL_XP.jackal}`],
-      [`⏱️ كل ${XP.secondsPerPoint} ثواني واللعبة مفتوحة`, '1']];
-    for (const [t, v] of rules) { const r = el('div', 'lv-rule'); r.append(el('span', '', t), el('strong', '', `+${v}`)); body.append(r); }
+    const n = levelOf(xp), top = el('div', 'lb-head'), body = el('div', 'lb-list');
+    top.append(button('✖', 'lb-x', () => help.classList.add('hidden')), el('b', '', 'اللفل'));
+    const max = level >= MAX_LEVEL, hero = el('div', 'lv-hero'), bar = el('div', 'lv-bar'), fill = el('i');
+    fill.style.width = max ? '100%' : `${Math.floor(100 * n.into / n.need)}%`; bar.append(fill);
+    hero.append(el('div', 'lv-star', String(level)), bar, el('small', '', max ? 'وصلت أعلى لفل' : `${n.into} / ${n.need} XP`));
+    const grid = el('div', 'lv-grid');
+    const cards: [string, string, number][] = [['🏠', 'البيت', XP.house], ['🏗️', 'المزرعة', XP.estate], ['🧱', 'الحائط', XP.wallBlock],
+      ['💧', 'الماء', XP.tank], ['🚿', 'التنقيط', XP.drip], ['🐄', 'حيوان', XP.animal], ['🌴', 'نخلة جواهر', XP.gemPalm],
+      ['🐗', 'خنزير', KILL_XP.pig], ['🐺', 'ذيب', KILL_XP.wolf], ['🦊', 'واوي', KILL_XP.jackal], ['⏱️', `${XP.secondsPerPoint} ثواني`, 1]];
+    for (const [icon, name, v] of cards) { const c = el('div', 'lv-card'); c.append(el('i', '', icon), el('span', '', name), el('strong', '', `+${v} XP`)); grid.append(c); }
+    body.append(hero, grid);
     help.textContent = '';
-    help.append(top, el('div', 'lb-info', level >= MAX_LEVEL ? `لفلك ${level} (الأعلى)` : `لفلك ${level} · باقي ${n.need - n.into} نقطة للفل ${level + 1}`), body);
+    help.append(top, body);
     help.classList.remove('hidden');
   }
 
