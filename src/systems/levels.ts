@@ -100,20 +100,29 @@ export function initLevels(saved: Progress | undefined, snapshot: () => SaveData
   }
 
   const panel = el('div', 'lb hidden'); panel.dir = 'rtl'; document.body.appendChild(panel);
-  const list = el('div', 'lb-list'), foot = el('div');
-  const info = el('div', 'lb-info');
-  const head = el('div', 'lb-head'); head.append(button('✖', 'lb-x', () => panel.classList.add('hidden')), el('b', '', 'ترتيب اللاعبين'));
-  const cols = el('div', 'lb-cols'); cols.append(el('span', '', 'الترتيب'), el('span', '', 'الاسم'), el('span', '', 'اللفل'));
-  panel.append(head, info, cols, list, foot);
+  const podium = el('div', 'lb-podium'), picked = el('div'), list = el('div', 'lb-list'), foot = el('div');
+  const head = el('div', 'lb-top'); head.append(button('✖', 'lb-x', () => panel.classList.add('hidden')), podium);
+  panel.append(head, picked, list, foot);
+
+  function avatar(r: Row) {
+    const av = el('i', 'lb-av', r.avatar ? '' : r.name.slice(0, 1)); if (r.avatar) av.style.backgroundImage = `url(${r.avatar})`;
+    return av;
+  }
 
   function row(r: Row, mine: boolean) {
     const box = el('div', 'lb-item'), line = el('div', `lb-row${mine ? ' me' : ''}`), more = el('div', 'lb-more hidden');
-    const av = el('i', 'lb-av', r.avatar ? '' : r.name.slice(0, 1)); if (r.avatar) av.style.backgroundImage = `url(${r.avatar})`;
+    const av = avatar(r);
     const name = el('div', 'lb-name'); name.append(el('b', '', r.name), el('small', '', `المزرعة ${r.progress}% · ${hours(r.play_seconds)}`));
     line.append(el('span', 'lb-pos', ['🥇', '🥈', '🥉'][r.pos - 1] ?? String(r.pos)), av, name, el('strong', '', String(r.level)));
     box.append(line, more);
     if (!mine) {
       line.onclick = () => more.classList.toggle('hidden');
+      more.append(...actions(r));
+    }
+    return box;
+  }
+
+  function actions(r: Row) {
       const ask = button('➕ إرسال طلب', '', async () => {
         ask.disabled = true;
         try {
@@ -123,29 +132,38 @@ export function initLevels(saved: Progress | undefined, snapshot: () => SaveData
           ask.textContent = old.length ? 'اكو طلب أو صداقة من قبل' : 'انرسل الطلب ✅';
         } catch { ask.disabled = false; message('ما انرسل الطلب، تأكد من النت.'); }
       });
-      more.append(ask, button('🚜 زيارة المزرعة', '', async () => {
+      return [ask, button('🚜 زيارة المزرعة', '', async () => {
         try {
           const v = (await api<{ id: string; name: string; avatar: string | null; data: Partial<SaveData> | null; updated_at: string }[]>('rpc/get_farm_visit', { method: 'POST', body: { p_id: r.user_id } }))[0];
           if (!v?.data) return message('هذا اللاعب بعد ما ناشر مزرعته.');
           if (beginVisit({ id: v.id, name: v.name, avatar: v.avatar, at: v.updated_at, data: v.data })) location.reload();
         } catch { message('ما كدرت أفتح المزرعة.'); }
-      }));
-    }
-    return box;
+      })];
+  }
+
+  function stand(r: Row, mine: boolean) {
+    const b = button('', `lb-stand p${r.pos}${mine ? ' me' : ''}`, () => {
+      picked.textContent = '';
+      if (mine) return;
+      const more = el('div', 'lb-more'); more.append(el('b', '', r.name), ...actions(r)); picked.append(more);
+    });
+    b.append(el('span', 'lb-pos', ['🥇', '🥈', '🥉'][r.pos - 1]), avatar(r), el('b', '', r.name), el('small', '', `المزرعة ${r.progress}%`), el('strong', '', `لفل ${r.level}`));
+    return b;
   }
 
   async function open() {
     refresh(); panel.classList.remove('hidden');
-    const n = levelOf(xp);
-    info.textContent = level >= MAX_LEVEL ? `لفلك ${level} (الأعلى)` : `لفلك ${level} · ${n.into}/${n.need} للفل الجاي`;
-    list.textContent = 'جاري التحميل…'; foot.textContent = '';
+    list.textContent = 'جاري التحميل…'; podium.textContent = picked.textContent = foot.textContent = '';
     try {
       await upload();
       const uid = (await ensureSession()).uid;
       const rows = await api<Row[]>('rpc/get_leaderboard', { method: 'POST', body: {} });
       list.textContent = rows.length ? '' : 'بعد ماكو لاعبين، أنت أول واحد.';
-      for (const r of rows) if (r.pos <= 100) list.append(row(r, r.user_id === uid));
-      const me = rows.find(r => r.user_id === uid); if (me) foot.append(row(me, true));
+      for (const r of rows) if (r.pos <= 100) {
+        if (r.pos <= 3) podium.append(stand(r, r.user_id === uid));
+        else list.append(row(r, r.user_id === uid));
+      }
+      const me = rows.find(r => r.user_id === uid); if (me && me.pos > 3) foot.append(row(me, true));
     } catch { list.textContent = 'ما كدرت أجيب الترتيب. تأكد من النت ومن تشغيل ملف supabase/leaderboard.sql'; }
   }
 
