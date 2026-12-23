@@ -17,59 +17,104 @@ export const WALL_LV = [
 ];
 /** القيمة المخزونة بـ estate.wall: ‏1000+عدد الترقيات. القيم القديمة 0..3 تتحول للفل نفسه كامل */
 export const wallCount = (v: number) => Math.min(WALL_BLOCKS * WALL_MAX, v >= 1000 ? Math.floor(v) - 1000 : Math.max(0, Math.min(3, Math.floor(v) || 0)) * WALL_BLOCKS);
-export const wallFlagLv = (v: number) => Math.min(3, Math.floor(wallCount(v) / WALL_BLOCKS));
-// ---------- خامات مرسومة: طوب/حجر/رخام/قاشاني ----------
-// [لون, لون ثاني, مفصل/زخرفة, صفوف, أعمدة, خشونة, معدن, توهج]
-const TX: [string, string, string, number, number, number, number, number][] = [
-  ['#b08d5c', '#9a784b', '#7d613d', 5, 3, 1, 0, 0], ['#b9774a', '#9d5c36', '#d8c4a0', 7, 3, .95, 0, 0], ['#96938b', '#6f6d68', '#3f3d39', 4, 3, .9, 0, 0],
-  ['#cf9a55', '#b57c3c', '#ead9b5', 9, 4, .85, 0, 0], ['#f3efe6', '#e2dccd', '#c9a23c', 3, 2, .25, .1, 0], ['#14539a', '#0f7f9e', '#f1e6c4', 4, 4, .2, .15, .08],
-  ['#8e1f24', '#62121a', '#d9ab45', 5, 3, .35, .2, .08], ['#2b2b30', '#17171b', '#e3b64b', 5, 3, .3, .35, 0], ['#40206e', '#2a1452', '#f0c65a', 4, 4, .25, .3, .15],
-  ['#e6b93a', '#c4901f', '#fff0b0', 4, 3, .28, .45, .18], ['#e8fbff', '#9fdcf5', '#ffffff', 5, 4, .08, .3, .4]];
+export const wallFlagLv = (v: number) => Math.floor(wallCount(v) / WALL_BLOCKS);
+// ---------- أشكال اللفلات (0..10) ----------
+// [طابوق1, طابوق2, المفصل, العمود, رأس العمود, الزخرفة, الراية, الجوهرة, توهج]
+const ST: [string, string, string, string, string, string, string, string, number][] = [
+  ['#b08d5c', '#9a784b', '#7d613d', '#9a784b', '#9a784b', '#8a6c43', '', '', 0],
+  ['#a8632c', '#7c441c', '#5a3014', '#8f5222', '#e8b96a', '#aeb4bd', '', '', 0],          // جذوع خشب
+  ['#a3a3a8', '#86868d', '#55555c', '#96969d', '#b9b9bf', '#a8a8ae', '', '', 0],          // حجر رمادي
+  ['#e0b266', '#c8944a', '#8d6530', '#d6a558', '#efcd8a', '#e8c07a', '', '', 0],          // حجر رملي
+  ['#d9d2c4', '#bdb5a6', '#8a8274', '#d8b978', '#f2b824', '#e6e0d2', '#173a8c', '', 0],
+  ['#dcb878', '#c29a58', '#8a6a34', '#e6c27a', '#f5bd22', '#f5bd22', '#1c46b0', '#35b8ff', 0],
+  ['#e4e6ee', '#c4c8d6', '#8d93a8', '#eef0f6', '#cfd4e2', '#f4f5fa', '#1f55d8', '#28c8ff', 0],
+  ['#46434c', '#302e36', '#17161b', '#3a3741', '#55515d', '#77727f', '#b01722', '#e81f3c', 0],
+  ['#7a3cc4', '#57279a', '#2c1258', '#6a30b4', '#8e52d8', '#b58be6', '#3d1580', '#b43cff', .12],
+  ['#ece3cc', '#d5c8a8', '#9c8a62', '#f0d99a', '#f8c11c', '#f8c11c', '#1a47b8', '#2aa8ff', .06],
+  ['#ffd14a', '#e0a012', '#8a5c00', '#ffc62a', '#ffd23c', '#ffdc5a', '#1238b0', '#2ab4ff', .22]];
 const mats = new Map<string, THREE.MeshStandardMaterial>();
-function mat(lv: number, part: 'w' | 'c' | 't'): THREE.MeshStandardMaterial {
-  const key = lv + part; let m = mats.get(key); if (m) return m;
-  const [c1, c2, line, rows, cols, rough, metal, glow] = TX[lv];
-  if (part === 't') m = new THREE.MeshStandardMaterial({ color: line, roughness: .35, metalness: .4, emissive: line, emissiveIntensity: lv >= 8 ? .25 : .05 });
-  else {
-    const cv = document.createElement('canvas'); cv.width = cv.height = 256; const g = cv.getContext('2d')!;
-    let seed = lv * 97 + 13; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-    g.fillStyle = line; g.fillRect(0, 0, 256, 256);
-    const rh = 256 / rows, cw = 256 / cols, gap = lv === 2 ? 7 : 4;
-    for (let r = 0; r < rows; r++) for (let k = -1; k < cols; k++) {
-      const x = k * cw + (r % 2 ? cw / 2 : 0) + gap / 2, y = r * rh + gap / 2, w = cw - gap, h = rh - gap;
-      const gr = g.createLinearGradient(x, y, x + w, y + h); gr.addColorStop(0, rnd() > .5 ? c1 : c2); gr.addColorStop(1, c2);
-      g.fillStyle = gr; g.beginPath(); g.roundRect(x, y, w, h, lv <= 2 ? 10 : 3); g.fill();
-      g.fillStyle = 'rgba(255,255,255,.22)'; g.fillRect(x + 2, y + 1, w - 4, 3);
-      g.fillStyle = 'rgba(0,0,0,.28)'; g.fillRect(x + 2, y + h - 4, w - 4, 3);
-      if (lv === 5 || lv === 8) { g.fillStyle = line; const cx = x + w / 2, cy = y + h / 2, q = h * .24;   // نجمة ثمانية
-        g.fillRect(cx - q, cy - q, q * 2, q * 2); g.save(); g.translate(cx, cy); g.rotate(Math.PI / 4); g.fillRect(-q, -q, q * 2, q * 2); g.restore(); }
-      if (lv === 10) { g.fillStyle = 'rgba(255,255,255,.75)'; g.beginPath(); g.moveTo(x, y); g.lineTo(x + w * rnd(), y + h); g.lineTo(x + w, y + h * rnd()); g.fill(); }
-    }
-    for (let i = 0; i < 1800; i++) { g.fillStyle = rnd() > .5 ? 'rgba(255,255,255,.09)' : 'rgba(0,0,0,.13)'; const d = lv <= 3 ? 1 + rnd() * 3 : 1.5; g.fillRect(rnd() * 256, rnd() * 256, d, d); }
-    if (lv === 4) { g.strokeStyle = 'rgba(110,105,100,.35)'; for (let i = 0; i < 14; i++) { let x = rnd() * 256, y = rnd() * 256; g.beginPath(); g.moveTo(x, y); for (let j = 0; j < 5; j++) g.lineTo(x += rnd() * 36 - 12, y += rnd() * 30 - 8); g.stroke(); } }
-    const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
-    m = new THREE.MeshStandardMaterial({ map: t, bumpMap: t, bumpScale: 2, roughness: rough, metalness: metal, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: glow, color: part === 'c' ? 0xbdbdbd : 0xffffff });
+function solid(c: string, metal = 0, rough = .8, glow = 0) {
+  const key = [c, metal, rough, glow].join(); let m = mats.get(key);
+  if (!m) mats.set(key, m = new THREE.MeshStandardMaterial({ color: c, metalness: metal, roughness: rough, emissive: c, emissiveIntensity: glow, flatShading: true }));
+  return m;
+}
+function brick(lv: number) {
+  const key = 'b' + lv; let m = mats.get(key); if (m) return m;
+  const [c1, c2, line, , , , , , glow] = ST[lv];
+  const cv = document.createElement('canvas'); cv.width = cv.height = 256; const g = cv.getContext('2d')!;
+  let seed = lv * 97 + 13; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  g.fillStyle = line; g.fillRect(0, 0, 256, 256);
+  if (lv === 1) for (let x = 0; x < 256; x += 8) { g.fillStyle = rnd() > .5 ? c1 : c2; g.fillRect(x, 0, 4 + rnd() * 4, 256); }
+  else for (let r = 0; r < 5; r++) for (let k = -1; k < 3; k++) {
+    const x = k * 85 + (r % 2 ? 42 : 0) + 3, y = r * 51 + 3;
+    g.fillStyle = rnd() > .5 ? c1 : c2; g.beginPath(); g.roundRect(x, y, 79, 45, 7); g.fill();
+    g.fillStyle = 'rgba(255,255,255,.28)'; g.fillRect(x + 4, y + 2, 71, 5);
+    g.fillStyle = 'rgba(0,0,0,.22)'; g.fillRect(x + 4, y + 38, 71, 5);
   }
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  m = new THREE.MeshStandardMaterial({ map: t, roughness: .7, metalness: lv === 10 ? .3 : 0, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: glow });
   mats.set(key, m); return m;
+}
+function plate(pts: [number, number][], depth: number) {
+  return new THREE.ExtrudeGeometry(new THREE.Shape(pts.map(p => new THREE.Vector2(...p))), { depth, bevelEnabled: false }).translate(0, 0, -depth / 2);
 }
 /** يبني بلوكة وحدة ويرجع أجزاءها (كل جزء مع خامته) */
 export function buildBlock(lv: number, x: number, z: number, alongX: boolean, add: (m: THREE.Material, g: THREE.BufferGeometry) => void) {
   const h = WALL_LV[lv].h;
-  const put = (part: 'w' | 'c' | 't', g: THREE.BufferGeometry, u: number, y: number) => { g.translate(alongX ? x + u : x, y, alongX ? z : z + u); add(mat(lv, part), g); };
-  const bx = (part: 'w' | 'c' | 't', len: number, hh: number, th: number, y: number, u = 0) => put(part, new THREE.BoxGeometry(alongX ? len : th, hh, alongX ? th : len), u, y);
-  bx('w', 1.94, h, .56, h / 2);
-  if (lv >= 2) bx('c', 2, .28, .78, .14);                                  // قاعدة
-  bx('c', 2, .16, .74, h + .08);                                           // تاج
-  if (lv >= 4) { bx('w', .34, h + .25, .74, (h + .25) / 2, -.84); bx('t', .46, .1, .86, h + .3, -.84); }   // عمود
-  if (lv >= 6) { bx('t', 1.96, .07, .62, h * .78); bx('t', 1.96, .07, .62, h * .3); }
-  const y = h + .16;
-  if (lv === 1) for (const u of [-.6, 0, .6]) put('c', new THREE.CylinderGeometry(.07, .09, .4, 7), u, y + .2);
-  if (lv === 2 || lv === 3) for (const u of [-.55, .35]) bx(lv === 2 ? 'w' : 'c', .5, .32, .6, y + .16, u);
-  if (lv === 4) put('t', new THREE.SphereGeometry(.2, 12, 8), -.84, y + .4);
-  if (lv === 5 || lv >= 8) { put('w', new THREE.SphereGeometry(lv >= 8 ? .36 : .28, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), .15, y); put('t', new THREE.ConeGeometry(.06, lv * .06, 8), .15, y + .3 + lv * .03); }
-  if (lv === 6 || lv === 7) { for (const u of [-.35, .2, .75]) put('t', new THREE.ConeGeometry(.11, .5, 4), u, y + .25); put('t', new THREE.OctahedronGeometry(.2), -.84, y + .45); }
-  if (lv >= 9) put('t', new THREE.TorusGeometry(.19, .045, 8, 16, Math.PI * 1.5), -.84, y + .5);
-  if (lv === 10) { put('w', new THREE.OctahedronGeometry(.34).scale(1, 1.8, 1), -.84, y + 1.15); for (const u of [-.3, .65]) put('w', new THREE.OctahedronGeometry(.2).scale(1, 2, 1), u, y + .4); }
+  const [, , , pil, capC, trimC, ban, gemC] = ST[lv];
+  const gold = lv === 4 || lv === 5 || lv >= 9;
+  const put = (m: THREE.Material, g: THREE.BufferGeometry, u: number, y: number, v = 0) => {
+    g.translate(u, y, v); if (!alongX) g.rotateY(-Math.PI / 2); add(m, g.translate(x, 0, z));
+  };
+  const box = (m: THREE.Material, w: number, hh: number, d: number, u: number, y: number, v = 0) => put(m, new THREE.BoxGeometry(w, hh, d), u, y, v);
+
+  if (lv === 1) {                                   // صف جذوع بحزام حديد
+    [-.8, -.4, 0, .4, .8].forEach((u, i) => {
+      const hh = h + (i % 2 ? -.2 : .15), r = i % 2 ? .19 : .23;
+      put(brick(1), new THREE.CylinderGeometry(r, r, hh, 10), u, hh / 2);
+      put(solid(capC), new THREE.CylinderGeometry(r * .88, r * .95, .08, 10), u, hh + .03);
+      put(solid(trimC, .6, .35), new THREE.CylinderGeometry(r + .025, r + .025, .16, 10), u, h * .58);
+    });
+    return;
+  }
+  box(brick(lv), 1.94, h, .5, 0, h / 2);
+  const trim = solid(trimC, gold ? .45 : 0, gold ? .35 : .8, lv === 10 ? .2 : 0);
+  box(trim, 2, .18, .66, 0, h + .08);                // تاج
+  if (lv === 0) return;
+  box(trim, 2, .2, .68, 0, .1);                      // قاعدة
+  const PU = -.74, MU = .26, top = h + .42;
+  box(solid(pil, gold ? .3 : 0, .6), .5, top, .74, PU, top / 2);     // العمود
+  box(trim, .62, .16, .86, PU, top + .06);
+  box(trim, .6, .18, .84, PU, .12);
+  if (lv <= 3) { box(solid(capC), .56, .2, .8, PU, top + .23); return; }
+
+  const cap = solid(capC, gold ? .5 : .1, .35, lv === 10 ? .25 : 0);
+  const gem = gemC ? solid(gemC, .2, .15, .55) : null;
+  if (lv >= 6 && lv <= 8) {                          // بلورة فوق العمود
+    put(gem!, new THREE.OctahedronGeometry(.27).scale(1, 1.5, 1), PU, top + .55);
+    put(solid(trimC, .2, .25, .1), new THREE.ConeGeometry(.17, .34, 4), MU, h + .34);
+  } else {                                           // هرم ذهبي
+    put(cap, new THREE.ConeGeometry(.4, .46, 4).rotateY(Math.PI / 4), PU, top + .37);
+    if (lv >= 5) put(cap, new THREE.ConeGeometry(.24, .28, 4).rotateY(Math.PI / 4), MU, h + .31);
+  }
+  const flag = solid(ban, 0, .7, .1), bh = h * .66, by = h * .9;
+  for (const s of [-1, 1]) {                         // الزخرفة على الوجهين
+    const shield = (m: THREE.Material, u: number, y: number, v: number, w: number, hh: number, d = .05) =>
+      put(m, plate([[-w / 2, 0], [w / 2, 0], [w / 2, -hh * .75], [0, -hh], [-w / 2, -hh * .75]], d), u, y, s * v);
+    shield(trim, PU, by + .05, .38, .36, bh + .1);
+    shield(flag, PU, by, .41, .26, bh);
+    if (lv === 4) continue;
+    if (lv === 5 || lv === 9) { shield(flag, -.2, by, .27, .28, bh); shield(flag, .72, by, .27, .28, bh); }
+    if (lv === 7) shield(flag, MU, by, .27, .42, bh);
+    const k = lv === 10 ? 1.3 : lv === 9 ? 1.15 : .9, ey = h * .62;
+    if (lv === 6 || lv === 10) shield(flag, MU, h * .78, .29, .72 * k, h * .7);
+    if (lv !== 7) {                                  // شعار معيّن بوسطه جوهرة
+      put(trim, new THREE.OctahedronGeometry(.34 * k).scale(1, 1.1, .2), MU, ey, s * .31);
+      put(flag, new THREE.OctahedronGeometry(.23 * k).scale(1, 1.1, .3), MU, ey, s * .35);
+    }
+    put(gem!, new THREE.OctahedronGeometry(.13 * k).scale(1, 1.2, .6), MU, ey, s * .4);
+  }
+  if (lv === 10) for (const u of [-.2, .72]) box(trim, .14, h, .6, u, h / 2);
 }
 /** مكان البلوكة رقم i */
 export function wallPos(i: number): [number, number, boolean] {
@@ -84,7 +129,7 @@ const thumbs: string[] = [];
 export function wallThumb(lv: number) {
   if (!thumbs.length) {
     const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); r.setSize(160, 160);
-    const cam = new THREE.PerspectiveCamera(35, 1, .1, 50); cam.position.set(2.6, 3.2, 5); cam.lookAt(0, 1.6, 0);
+    const cam = new THREE.PerspectiveCamera(35, 1, .1, 50); cam.position.set(2.8, 3.7, 5.9); cam.lookAt(0, 1.7, 0);
     for (let l = 0; l <= WALL_MAX; l++) {
       const sc = new THREE.Scene(); sc.background = new THREE.Color(0xa9d6ee);
       const sun = new THREE.DirectionalLight(0xffffff, 2); sun.position.set(3, 5, 4); sc.add(sun, new THREE.HemisphereLight(0xffffff, 0x7a6a50, 1.4));
