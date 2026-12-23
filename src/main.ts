@@ -906,8 +906,11 @@ $('#friendsSide').addEventListener('click', () => { $('#side').classList.add('hi
 const profile = initProfile({
   social, gems: () => state.gems, message,
   spendGems: n => { const ok = spendGems(n); if (ok) { save(false); updateHud(); } return ok; },
-  onQuality: () => actions.quality(), onSave: () => save(true), onChange: () => { save(false); updateHud(); }
+  onQuality: () => actions.quality(), onSave: () => save(true), onChange: () => { save(false); updateHud(); showOwner(); }
 });
+// لوحة البوابة: «مزرعة + اسم اللاعب» (وبالزيارة اسم صاحب المزرعة). الاسم الافتراضي ما ينكتب
+function showOwner() { const n = visiting ? visiting.name : profile.name; world.setOwnerName(n === 'مزارع' ? '' : n); thumbs.forEach((_, k) => { if (k.startsWith('gate')) thumbs.delete(k); }); }
+showOwner();
 $('#settingsBtn').addEventListener('click', () => profile.open());
 
 // ---------- الحفظ ----------
