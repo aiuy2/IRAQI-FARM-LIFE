@@ -167,9 +167,9 @@ export function initLevels(saved: Progress | undefined, snapshot: () => SaveData
   }
 
   const panel = el('div', 'lb hidden'); panel.dir = 'rtl'; document.body.appendChild(panel);
-  const podium = el('div', 'lb-podium'), picked = el('div'), list = el('div', 'lb-list'), foot = el('div');
+  const podium = el('div', 'lb-podium'), list = el('div', 'lb-list'), foot = el('div');
   const head = el('div', 'lb-top'); head.append(button('✖', 'lb-x', () => panel.classList.add('hidden')), podium);
-  panel.append(head, picked, list, foot);
+  panel.append(head, list, foot);
 
   function avatar(r: Row) {
     const av = el('i', `lb-av t${tierOf(r.level)}`, r.avatar ? '' : r.name.slice(0, 1)); if (r.avatar) av.style.backgroundImage = `url(${r.avatar})`;
@@ -177,15 +177,12 @@ export function initLevels(saved: Progress | undefined, snapshot: () => SaveData
   }
 
   function row(r: Row, mine: boolean) {
-    const box = el('div', 'lb-item'), line = el('div', `lb-row${mine ? ' me' : ''}`), more = el('div', 'lb-more hidden');
+    const box = el('div', 'lb-item'), line = el('div', `lb-row${mine ? ' me' : ''}`);
     const av = avatar(r);
     const name = el('div', 'lb-name'); name.append(el('b', '', r.name), el('em', 'lb-title', titleOf(r.level)), el('small', '', `المزرعة ${r.progress}% · ${hours(r.play_seconds)}`));
     line.append(el('span', 'lb-pos', ['🥇', '🥈', '🥉'][r.pos - 1] ?? String(r.pos)), av, name, el('strong', '', String(r.level)));
-    box.append(line, more);
-    if (!mine) {
-      line.onclick = () => more.classList.toggle('hidden');
-      more.append(...actions(r));
-    }
+    box.append(line);
+    line.onclick = () => showCard(r, mine);
     return box;
   }
 
@@ -208,19 +205,27 @@ export function initLevels(saved: Progress | undefined, snapshot: () => SaveData
       })];
   }
 
+  const card = el('div', 'pc hidden'); panel.append(card);
+  card.onclick = e => { if (e.target === card) card.classList.add('hidden'); };
+  function showCard(r: Row, mine: boolean) {
+    const box = el('div', 'pc-box'), stats = el('div', 'pc-stats');
+    for (const [v, t] of [[String(r.level), 'اللفل'], [`#${r.pos}`, 'الترتيب'], [`${r.progress}%`, 'المزرعة'], [hours(r.play_seconds), 'وقت اللعب']]) {
+      const c = el('div'); c.append(el('b', '', v), el('small', '', t)); stats.append(c);
+    }
+    box.append(button('✖', 'lv-close', () => card.classList.add('hidden')), avatar(r), el('h3', '', r.name), el('div', 'lv-title', titleOf(r.level)), stats);
+    if (!mine) { const act = el('div', 'lb-more'); act.append(...actions(r)); box.append(act); }
+    card.textContent = ''; card.append(box); card.classList.remove('hidden');
+  }
+
   function stand(r: Row, mine: boolean) {
-    const b = button('', `lb-stand p${r.pos}${mine ? ' me' : ''}`, () => {
-      picked.textContent = '';
-      if (mine) return;
-      const more = el('div', 'lb-more'); more.append(el('b', '', r.name), ...actions(r)); picked.append(more);
-    });
+    const b = button('', `lb-stand p${r.pos}${mine ? ' me' : ''}`, () => showCard(r, mine));
     b.append(el('span', 'lb-pos', ['🥇', '🥈', '🥉'][r.pos - 1]), avatar(r), el('b', '', r.name), el('em', 'lb-title', titleOf(r.level)), el('small', '', `المزرعة ${r.progress}%`), el('strong', '', `لفل ${r.level}`));
     return b;
   }
 
   async function open() {
     refresh(); panel.classList.remove('hidden');
-    list.textContent = 'جاري التحميل…'; podium.textContent = picked.textContent = foot.textContent = '';
+    list.textContent = 'جاري التحميل…'; podium.textContent = foot.textContent = ''; card.classList.add('hidden');
     try {
       await upload();
       const uid = (await ensureSession()).uid;
