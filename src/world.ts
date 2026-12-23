@@ -3,7 +3,7 @@ import { HOUSE_COSTS, TV_ALBUMS } from './config';
 import { createTraffic } from './systems/traffic';
 import { makeRealisticCow, setCowShadowOpacity } from './systems/cow';
 import { makeRealisticAnimal, setAnimalShadowOpacity } from './systems/animals';
-import { WALL_BLOCKS, wallCount, buildBlock, wallPos } from './wall';
+import { WALL_BLOCKS, wallCount, buildBlock, wallPos, lv10Mat } from './wall';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 export type PlaceKind = 'house' | 'well' | 'tank' | 'tower' | 'market' | 'coop' | 'goatpen' | 'cowpen' | 'rest';
@@ -540,6 +540,30 @@ export function createWorld(scene: THREE.Scene) {
     clearG(gateG); leafX.forEach(clearG);
     dynamicMats.forEach(m => { m.map?.dispose(); m.dispose(); }); dynamicMats = [];
     carpetG.visible = false; setCarpetColor(lv);
+    if (lv === 9) {   // لفل 10: نفس تصميم الصورة بالضبط
+      const Z = GATE_Z;
+      for (const s of [1, -1]) {
+        const p = new THREE.Mesh(new THREE.PlaneGeometry(16.62, 10.31), lv10Mat('gate'));
+        p.position.set(0, 5.155, Z + s * .45); if (s < 0) p.rotation.y = Math.PI; gateG.add(p);
+      }
+      for (const x of [-5.6, 5.6]) mesh(new THREE.BoxGeometry(1.8, 6.6, .86), mm(0x2a2118, .8), x, 3.3, Z);
+      leafX.forEach((leaf, i) => {
+        const s = i ? 1 : -1;
+        for (const f of [1, -1]) {
+          const g = new THREE.PlaneGeometry(2.95, 5.79), uv = g.attributes.uv, half = f > 0 ? i : 1 - i;
+          for (let k = 0; k < uv.count; k++) uv.setX(k, (half + uv.getX(k)) / 2);
+          const p = mesh(g, lv10Mat('door'), -s * 1.525, 3.05, f * .08, leaf); if (f < 0) p.rotation.y = Math.PI;
+        }
+      });
+      const sign = canvasMat(1024, 210, c => {
+        c.fillStyle = '#14100c'; c.strokeStyle = '#f2c14e'; c.lineWidth = 14; c.beginPath(); c.roundRect(10, 10, 1004, 190, 80); c.fill(); c.stroke();
+        c.fillStyle = '#ffe9a0'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.direction = 'rtl'; c.font = 'bold 115px sans-serif';
+        c.fillText(ownerName ? `مزرعة ${ownerName}` : 'مزرعة', 512, 112, 930);
+      });
+      dynamicMats.push(sign);
+      for (const s of [1, -1]) { const p = mesh(new THREE.PlaneGeometry(5, 1.03), sign, 0, 10.3, Z + s * .05); if (s < 0) p.rotation.y = Math.PI; }
+      return;
+    }
     const [pc, tc, dc, bc, jc] = LOOK[lv];
     const pillar = mm(pc, .7, lv >= 8 ? .3 : 0), trim = mm(tc, .4, lv >= 2 ? .45 : 0), gold = GOLD(), gem = mm(jc, .2, .2, jc, .5);
     const door = mm(dc, lv < 2 ? .8 : .45), iron = mm(0x26262b, .45, .55);

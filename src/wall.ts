@@ -58,6 +58,15 @@ function panel(lv: number) {
 function plate(pts: [number, number][], depth: number) {
   return new THREE.ExtrudeGeometry(new THREE.Shape(pts.map(p => new THREE.Vector2(...p))), { depth, bevelEnabled: false }).translate(0, 0, -depth / 2);
 }
+/** صور لفل 10 (مقصوصة من تصميم صاحب اللعبة) بألوانها الأصلية */
+const imgs = new Map<string, THREE.MeshBasicMaterial>();
+export function lv10Mat(name: 'gate' | 'door' | 'wall') {
+  let m = imgs.get(name); if (m) return m;
+  const t = new THREE.TextureLoader().load(`lv10/${name}.png`); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  imgs.set(name, m = new THREE.MeshBasicMaterial({ map: t, alphaTest: .5, toneMapped: false }));
+  return m;
+}
+lv10Mat('gate'); lv10Mat('door'); lv10Mat('wall');   // تحميل مسبق حتى تطلع صور المتجر
 /** يبني بلوكة وحدة ويرجع أجزاءها (كل جزء مع خامته) */
 export function buildBlock(lv: number, x: number, z: number, alongX: boolean, add: (m: THREE.Material, g: THREE.BufferGeometry) => void) {
   const h = WALL_LV[lv].h;
@@ -66,6 +75,17 @@ export function buildBlock(lv: number, x: number, z: number, alongX: boolean, ad
     g.translate(u, y, v); if (!alongX) g.rotateY(-Math.PI / 2); add(m, g.translate(x, 0, z));
   };
   const box = (m: THREE.Material, w: number, hh: number, d: number, u: number, y: number, v = 0) => put(m, new THREE.BoxGeometry(w, hh, d), u, y, v);
+  if (lv === 10) {                                   // كل 4 بلوكات = لوحة الصورة كاملة
+    const j = ((Math.round((alongX ? x : z) / 2) % 4) + 4) % 4;
+    for (const s of [1, -1]) {
+      const g = new THREE.PlaneGeometry(2, 3.84), uv = g.attributes.uv, q = s > 0 ? j : 3 - j;
+      for (let i = 0; i < uv.count; i++) uv.setX(i, (q + uv.getX(i)) / 4);
+      if (s < 0) g.rotateY(Math.PI);
+      put(lv10Mat('wall'), g, 0, 1.92, s * .27);
+    }
+    box(solid('#2a2118'), 2, 2.6, .5, 0, 1.35);
+    return;
+  }
   if (lv === 0) { box(panel(0), 1.94, h, .5, 0, h / 2); box(solid(tr), 2, .18, .66, 0, h + .08); return; }
 
   const trim = solid(tr, lv >= 3 ? .45 : 0, lv >= 3 ? .35 : .8), stone = solid(pil, lv >= 9 ? .3 : 0, .6);
@@ -119,7 +139,8 @@ export function wallThumb(lv: number) {
     for (let l = 0; l <= WALL_MAX; l++) {
       const sc = new THREE.Scene(); sc.background = new THREE.Color(0xa9d6ee);
       const sun = new THREE.DirectionalLight(0xffffff, 2); sun.position.set(3, 5, 4); sc.add(sun, new THREE.HemisphereLight(0xffffff, 0x7a6a50, 1.4));
-      buildBlock(l, 0, 0, true, (m, g) => sc.add(new THREE.Mesh(g, m)));
+      for (const bx of l === 10 ? [0, 2, 4, 6] : [0]) buildBlock(l, bx, 0, true, (m, g) => sc.add(new THREE.Mesh(g, m)));
+      if (l === 10) { cam.position.set(3, 2.4, 13.5); cam.lookAt(3, 1.9, 0); }
       r.render(sc, cam); thumbs.push(r.domElement.toDataURL());
       sc.traverse(o => (o as THREE.Mesh).geometry?.dispose());
     }
