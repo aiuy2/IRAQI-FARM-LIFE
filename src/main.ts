@@ -1181,8 +1181,8 @@ const actions: Record<string, () => void> = {
       state.money += total;
       save(false); updateHud();   // مبيعات الشاحنة بالعملات فقط (بدون جواهر)
       message(`🚚 الشاحنة أخذت المحاصيل ودفعت ${fmt(total)} د.ع.${bonus ? ` (زيادة +${Math.round(bonus * 100)}%)` : ''}`);
-    });
-    message('تم طلب الشاحنة 🚚 — جاية للسوق.');
+    }, player.position.x, player.position.z);
+    message('تم طلب الشاحنة 🚚 — جاية من الباب لعندك.');
   },
   build: startUpgrade,
   move() {

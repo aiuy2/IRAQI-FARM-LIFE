@@ -2772,7 +2772,7 @@ export function createWorld(scene: THREE.Scene) {
     setPenProduce(c: Record<string, number>) { for (const k of PEN_KINDS) prodCount[k] = Math.max(0, Math.floor(c[k] ?? 0)); },
     getPenRots(): Record<string, number> { return { ...penRot }; },
     setPenRots(r: Record<string, number> | undefined) { if (r) for (const k of PEN_KINDS) if (Number.isFinite(r[k])) { penRot[k] = ((Math.round(r[k]) % 4) + 4) % 4; if (penLv[k] >= 1) buildPen(k, penLv[k]); } },
-    callTruck: (onLoaded: () => void) => traffic.call(onLoaded),
+    callTruck: (onLoaded: () => void, px: number, pz: number) => traffic.call(onLoaded, px, pz),
     get truckBusy() { return traffic.busy; },
     setPosition,
     /** هل يصلح وضع المبنى هنا؟ (لا تداخل مع مبنى آخر ولا مع محاصيل) */
