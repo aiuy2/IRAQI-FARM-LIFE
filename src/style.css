@@ -550,3 +550,7 @@ body.hunt-climb #joyZone, body.hunt-climb #autoBtn, body.hunt-top #autoBtn, body
 .lv-card{display:flex;flex-direction:column;align-items:center;gap:4px;padding:10px 4px;background:#fff;border-radius:14px;box-shadow:0 2px 0 #b5d8cd;font-size:13px}
 .lv-card i{font-size:30px;font-style:normal}
 .lv-card strong{background:#ffcb1f;color:#4a3300;border-radius:9px;padding:2px 8px;font-size:12px}
+.lv-card.done{background:#d5dedb;box-shadow:none}
+.lv-card.done i{filter:grayscale(1);opacity:.6}
+.lv-card.done strong{background:#2e9e5b;color:#fff}
+.lv-card small{font-size:11px;opacity:.75}

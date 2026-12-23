@@ -1,5 +1,5 @@
 // لفل اللاعب (حتى 500) + ترتيب اللاعبين
-import { CROPS, ESTATE, ESTATE_KINDS, HOUSE_NAMES, TANK_TIERS, PUMP_TIERS } from '../config';
+import { ANIMAL_TYPES, CROPS, ESTATE, ESTATE_KINDS, HOUSE_NAMES, TANK_TIERS, PUMP_TIERS } from '../config';
 import { WALL_BLOCKS, WALL_MAX, wallCount } from '../wall';
 import { visiting, beginVisit, type SaveData } from './save';
 import { api, ensureSession, socialConfigured } from './social';
@@ -27,7 +27,16 @@ function evaluate(s: SaveData) {
   for (const n of Object.values(s.animals ?? {})) xp += n * XP.animal;
   xp += (s.crops ?? []).filter(c => c.gem && CROPS[c.type]?.kind === 'palm').length * XP.gemPalm;
   const pct = Math.floor(100 * parts.reduce((n, [v, m]) => n + Math.min(1, v / Math.max(1, m)), 0) / parts.length);
-  return { xp, pct };
+  const farm = ESTATE_KINDS.filter(k => k !== 'wall');
+  const stock = ANIMAL_TYPES.reduce((n, t) => n + Math.floor(t.capBase + t.capPerLv * (ESTATE[t.pen].tiers.length - 2)), 0);
+  // [المنجز، الكل] لكل شي إله نهاية
+  const done: Record<string, [number, number]> = {
+    house: parts[0], wall: parts[1], drip: parts[4],
+    water: [tank + pump, TANK_TIERS.length - 1 + PUMP_TIERS.length - 1],
+    farm: [farm.reduce((n, k) => n + (est[k] ?? 0), 0), farm.reduce((n, k) => n + ESTATE[k].tiers.length - 1, 0)],
+    animal: [Object.values(s.animals ?? {}).reduce((n, v) => n + v, 0), stock]
+  };
+  return { xp, pct, done };
 }
 
 type Row = { user_id: string; name: string; avatar: string | null; level: number; progress: number; play_seconds: number; pos: number };
@@ -72,10 +81,18 @@ export function initLevels(saved: Progress | undefined, snapshot: () => SaveData
     fill.style.width = max ? '100%' : `${Math.floor(100 * n.into / n.need)}%`; bar.append(fill);
     hero.append(el('div', 'lv-star', String(level)), bar, el('small', '', max ? 'وصلت أعلى لفل' : `جمعت ${n.into} من ${n.need} XP`));
     const grid = el('div', 'lv-grid');
-    const cards: [string, string, number][] = [['🏠', 'البيت', XP.house], ['🏗️', 'المزرعة', XP.estate], ['🧱', 'الحائط', XP.wallBlock],
-      ['💧', 'الماء', XP.tank], ['🚿', 'التنقيط', XP.drip], ['🐄', 'حيوان', XP.animal], ['🌴', 'نخلة جواهر', XP.gemPalm],
+    const done = evaluate(snapshot()).done;
+    const cards: [string, string, number, string?][] = [['🏠', 'البيت', XP.house, 'house'], ['🏗️', 'المزرعة', XP.estate, 'farm'], ['🧱', 'الحائط', XP.wallBlock, 'wall'],
+      ['💧', 'الماء', XP.tank, 'water'], ['🚿', 'التنقيط', XP.drip, 'drip'], ['🐄', 'حيوان', XP.animal, 'animal'], ['🌴', 'نخلة جواهر', XP.gemPalm],
       ['🐗', 'خنزير', KILL_XP.pig], ['🐺', 'ذيب', KILL_XP.wolf], ['🦊', 'واوي', KILL_XP.jackal], ['⏱️', `${XP.secondsPerPoint} ثواني`, 1]];
-    for (const [icon, name, v] of cards) { const c = el('div', 'lv-card'); c.append(el('i', '', icon), el('span', '', name), el('strong', '', `+${v} XP`)); grid.append(c); }
+    const full = (k?: string) => !!k && done[k][0] >= done[k][1];
+    cards.sort((x, y) => Number(full(x[3])) - Number(full(y[3])));   // المكتمل ينزل للآخر
+    for (const [icon, name, v, k] of cards) {
+      const c = el('div', `lv-card${full(k) ? ' done' : ''}`);
+      c.append(el('i', '', icon), el('span', '', name), el('strong', '', full(k) ? 'مكتمل ✅' : `+${v} XP`));
+      if (k && !full(k)) c.append(el('small', '', `${done[k][0]} من ${done[k][1]}`));
+      grid.append(c);
+    }
     body.append(hero, grid);
     help.textContent = '';
     help.append(top, body);
