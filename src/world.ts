@@ -339,8 +339,28 @@ export function createWorld(scene: THREE.Scene) {
   // ---------- البوابة الكبيرة (بنهاية الممر) ----------
   const GATE_Z = 45, GATE_HALF = 3;
   const brick = 0xa88c5e, brickDark = 0x8c7249, wood = 0x4a2f1b, iron = 0x24262a;
-  // مصراعا الباب (يفتحان تلقائياً)، وشكلهما ينبني مع كل بوابة
-  const leaves = [-1, 1].map(s => { const l = new THREE.Group(); l.position.set(s * GATE_HALF, 0, GATE_Z); scene.add(l); return l; });
+  const baseParts: THREE.Object3D[] = [];   // أجزاء البوابة الأصلية (تُخفى بالمستويات الملكية)
+  const keep = <T extends THREE.Object3D>(o: T): T => { scene.add(o); baseParts.push(o); return o; };
+  for (const s of [-1, 1]) {
+    keep(box(1.1, 4.6, 1.3, brick, s * (GATE_HALF + 0.55), 2.3, GATE_Z));      // العمود
+    keep(box(1.5, 0.35, 1.7, brickDark, s * (GATE_HALF + 0.55), 4.75, GATE_Z)); // تاج العمود
+    keep(box(1.3, 0.4, 1.5, brickDark, s * (GATE_HALF + 0.55), 0.2, GATE_Z));   // قاعدة
+  }
+  keep(box(2 * GATE_HALF + 2.2, 0.7, 1.1, brick, 0, 4.25, GATE_Z));            // العتبة العلوية
+  keep(box(2 * GATE_HALF + 2.6, 0.25, 1.4, brickDark, 0, 4.7, GATE_Z));
+  keep(box(3.6, 0.9, 0.12, 0x2f5a3a, 0, 5.3, GATE_Z));                         // لوحة خضراء
+  keep(box(3.8, 0.08, 0.14, 0xd4a83a, 0, 5.78, GATE_Z)); keep(box(3.8, 0.08, 0.14, 0xd4a83a, 0, 4.82, GATE_Z));
+  // مصراعا الباب (يفتحان للخارج تلقائياً)
+  const leaves: THREE.Group[] = [];
+  for (const s of [-1, 1]) {
+    const leaf = new THREE.Group(); leaf.position.set(s * GATE_HALF, 0, GATE_Z); scene.add(leaf);
+    const w = GATE_HALF - 0.05;
+    leaf.add(box(w, 3.6, 0.14, wood, -s * w / 2, 1.8, 0));
+    for (const y of [0.6, 1.8, 3.0]) leaf.add(box(w, 0.14, 0.18, iron, -s * w / 2, y, 0));  // أحزمة حديد
+    for (const k of [0.25, 0.5, 0.75]) leaf.add(box(0.1, 3.6, 0.18, 0x5c3b22, -s * w * k, 1.8, 0));
+    leaf.add(cyl(0.12, 0.12, 0.2, 0xd4a83a, -s * (w - 0.35), 1.7, 0.1, 10));
+    leaves.push(leaf);
+  }
   const trackExt = box(2 * GATE_HALF, 0.02, 19, TRACK_COLOR, 0, 0.03, GATE_Z + 9.5);   // امتداد الممر حتى الرصيف (نفس اللون الثابت)
   trackExt.material = trackMat; scene.add(trackExt);
 
@@ -488,7 +508,18 @@ export function createWorld(scene: THREE.Scene) {
 
   // ---------- زخارف بوابة المزرعة (0..3) ----------
   const gateG = new THREE.Group(); scene.add(gateG);
+  const woodParts: THREE.Object3D[] = leaves.flatMap(l => [...l.children]);   // خشب المصراعين الأصلي
   const leafX = [new THREE.Group(), new THREE.Group()]; leaves.forEach((l, i) => l.add(leafX[i]));
+  const setGate = (lv: number) => {
+    clearG(gateG); leafX.forEach(clearG);
+    carpetG.visible = lv >= 3;   // السجادة الحمراء: المستوى 4 وما فوق
+    const gold = 0xd4af37, px = GATE_HALF + .55;
+    baseParts.forEach(o => (o.visible = lv < 2)); woodParts.forEach(o => (o.visible = lv < 2));
+    if (lv === 1) buildGate2(); else if (lv === 2) buildGate3();
+    if (lv === 3) buildGate4(); else if (lv === 4) buildGate5(); else if (lv >= 5) { buildGate6(lv - 5); if (lv > 5) gateExtras(lv - 5); }
+    setCarpetColor(lv);
+    if (lv >= 5) carpetG.visible = false;   // لفل 6 عنده ممشى مرمر
+  };
   // ---- أدوات البوابات الملكية (المستويات 4 و5 و6) ----
   const mm = (color: number, rough = .6, metal = 0, emi = 0, emiI = 0) => {
     const k = `${color}|${rough}|${metal}|${emi}|${emiI}`; let m = gateMatCache.get(k);
@@ -497,6 +528,145 @@ export function createWorld(scene: THREE.Scene) {
   };
   const gateMatCache = new Map<string, THREE.MeshStandardMaterial>();
   const GOLD = () => mm(0xd4af37, .35, .5, 0x3a2a05, .3);
+  const IRON = () => mm(0x1b1c1f, .45, .55);
+  const SAND = 0xe0cfa8, SAND_D = 0xcdbf9f, TEAL = 0x1b8f9e, TEAL_D = 0x0f4c57;
+  const mesh = (g: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number, parent: THREE.Object3D = gateG) => {
+    const o = new THREE.Mesh(g, m); o.position.set(x, y, z); parent.add(o); return o;
+  };
+  const bx = (w: number, h: number, d: number, m: THREE.Material, x: number, y: number, z: number, parent?: THREE.Object3D) => mesh(new THREE.BoxGeometry(w, h, d), m, x, y, z, parent);
+  const torus = (r: number, t: number, m: THREE.Material, x: number, y: number, z: number, parent?: THREE.Object3D, arc = Math.PI * 2) => mesh(new THREE.TorusGeometry(r, t, 6, 20, arc), m, x, y, z, parent);
+  /** نجمة ثمانية من مربعين */
+  const star = (size: number, m: THREE.Material, x: number, y: number, z: number, parent?: THREE.Object3D) => {
+    bx(size, size, .05, m, x, y, z, parent); bx(size, size, .05, m, x, y, z, parent).rotation.z = Math.PI / 4;
+  };
+  /** هلال + نجمة */
+  const crescent = (x: number, y: number, z: number, r: number) => {
+    torus(r, r * .2, GOLD(), x, y, z, gateG, Math.PI * 1.5).rotation.z = Math.PI * .75;
+    mesh(new THREE.SphereGeometry(r * .22, 10, 8), GOLD(), x, y + r * .15, z);
+  };
+  /** حدود القوس المدبّب (مقوّس إسلامي): نقاط من الركيزة اليسرى للقمة لليمنى، y نسبة لخط الانطلاق */
+  const archPts = (a: number, c: number, n = 22): [number, number][] => {
+    const R = a + c, f1 = Math.acos(-c / R), left: [number, number][] = [];
+    for (let i = 0; i <= n; i++) { const f = Math.PI + (f1 - Math.PI) * i / n; left.push([c + R * Math.cos(f), R * Math.sin(f)]); }
+    return [...left, ...[...left].reverse().slice(1).map(([x, y]) => [-x, y] as [number, number])];
+  };
+  const extrude = (pts: [number, number][], depth: number, m: THREE.Material, x: number, y: number, z: number) => {
+    const sh = new THREE.Shape(pts.map(([px, py]) => new THREE.Vector2(px, py)));
+    const g = new THREE.ExtrudeGeometry(sh, { depth, bevelEnabled: false }); g.translate(0, 0, -depth / 2);
+    return mesh(g, m, x, y, z);
+  };
+  const archRing = (a: number, c: number, t0: number, t1: number, depth: number, m: THREE.Material, y: number) => {
+    const o = archPts(a + t1, c), i = archPts(a + t0, c);
+    return extrude([...o, ...[...i].reverse()], depth, m, 0, y, GATE_Z);
+  };
+  const lantern = (x: number, y: number, z: number, k = 1) => {
+    bx(.34 * k, .08 * k, .34 * k, GOLD(), x, y, z);
+    bx(.28 * k, .5 * k, .28 * k, mm(0xffe9a0, .3, 0, 0xffc860, .8), x, y + .3 * k, z);
+    mesh(new THREE.ConeGeometry(.3 * k, .3 * k, 4).rotateY(Math.PI / 4), GOLD(), x, y + .7 * k, z);
+    mesh(new THREE.SphereGeometry(.06 * k, 8, 6), GOLD(), x, y + .9 * k, z);
+  };
+  const urn = (x: number, z: number) => {
+    mesh(new THREE.CylinderGeometry(.5, .32, .75, 12), mm(0x8a5a3a, .8), x, .38, z);
+    torus(.5, .05, GOLD(), x, .75, z).rotation.x = Math.PI / 2;
+    mesh(new THREE.CylinderGeometry(.07, .09, 1.6, 6), mm(0x6b4a2b, .9), x, 1.5, z);
+    for (let a = 0; a < 6; a++) { const f = new THREE.Group(); f.position.set(x, 2.3, z); f.rotation.y = a * 1.05; gateG.add(f); bx(1, .05, .22, mm(0x3f7a32, .8), .5, -.05, 0, f).rotation.z = -.4; }
+  };
+  const urns = (xs: number[]) => { for (const x of xs) for (const dz of [-1.7, 1.7]) urn(x, GATE_Z + dz); };
+
+  // ======================================================================
+  //  بوابات المستوى 4 و5 و6: كل واحدة بخامات وألوان وتصميم مختلف جذرياً
+  //   4) طابوق بغدادي + نحاس + جوز منقوش + مشربية   (دافئ: برتقالي/بني/نحاسي)
+  //   5) رخام أبيض وأسود + حديد مشغول + ذهب + تاج   (فخم: أبيض/أسود/ذهبي)
+  //   6) إيوان سلطاني بالقاشاني + مقرنصات + مئذنتان + أجنحة + نافورتان (فيروزي/كوبالت/ذهبي)
+  // ======================================================================
+  const rngSeed = (seed: number) => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const gTexCache = new Map<string, THREE.CanvasTexture>();
+  const ptex = (key: string, w: number, h: number, draw: (g: CanvasRenderingContext2D, w: number, h: number) => void) => {
+    let t = gTexCache.get(key);
+    if (!t) {
+      const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d')!, w, h);
+      t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8;
+      gTexCache.set(key, t);
+    }
+    return t;
+  };
+  const texRep = (key: string, base: THREE.CanvasTexture, rx: number, ry: number) => {
+    let t = gTexCache.get(key);
+    if (!t) { t = base.clone(); t.repeat.set(rx, ry); t.needsUpdate = true; gTexCache.set(key, t); }
+    return t;
+  };
+  const tmatCache = new Map<string, THREE.MeshStandardMaterial>();
+  const tmat = (t: THREE.Texture, rough = .8, metal = 0, emi = 0, emiI = 0) => {
+    const k = `${t.uuid}|${rough}|${metal}|${emi}|${emiI}`; let m = tmatCache.get(k);
+    if (!m) { m = new THREE.MeshStandardMaterial({ map: t, roughness: rough, metalness: metal, emissive: emi, emissiveIntensity: emiI }); tmatCache.set(k, m); }
+    return m;
+  };
+  /** طابوق بغدادي: صفوف متعاقبة بألوان متفاوتة ومونة فاتحة */
+  const brickTex = () => ptex('brick', 256, 256, (g, w, h) => {
+    const r = rngSeed(11); g.fillStyle = '#cdb98f'; g.fillRect(0, 0, w, h);
+    const bw = 64, bh = 32;
+    for (let row = 0; row < h / bh; row++) for (let col = -1; col <= w / bw; col++) {
+      const x = col * bw + (row % 2 ? bw / 2 : 0) + 2, y = row * bh + 2;
+      g.fillStyle = `hsl(${18 + r() * 12},${48 + r() * 14}%,${36 + r() * 14}%)`; g.fillRect(x, y, bw - 4, bh - 4);
+      g.fillStyle = 'rgba(255,225,170,.14)'; g.fillRect(x, y, bw - 4, 3);
+      g.fillStyle = 'rgba(0,0,0,.2)'; g.fillRect(x, y + bh - 7, bw - 4, 3);
+    }
+    for (let i = 0; i < 1600; i++) { g.fillStyle = r() > .5 ? 'rgba(0,0,0,.07)' : 'rgba(255,255,255,.06)'; g.fillRect(r() * w, r() * h, 2, 2); }
+  });
+  /** خشب جوز بعروق طولية وفواصل ألواح */
+  const woodTex = () => ptex('wood', 256, 256, (g, w, h) => {
+    const r = rngSeed(5);
+    for (let x = 0; x < w; x++) { g.fillStyle = `hsl(24,48%,${21 + Math.sin(x * .35) * 3 + r() * 6}%)`; g.fillRect(x, 0, 1, h); }
+    for (let i = 0; i < 80; i++) {
+      const x = r() * w; g.strokeStyle = `rgba(${r() > .5 ? '20,10,3' : '140,85,40'},${.15 + r() * .22})`; g.lineWidth = 1 + r() * 1.6;
+      g.beginPath(); g.moveTo(x, 0); g.bezierCurveTo(x + r() * 10 - 5, h * .3, x + r() * 10 - 5, h * .6, x + r() * 6 - 3, h); g.stroke();
+    }
+    for (const x of [0, 128]) { g.fillStyle = 'rgba(0,0,0,.5)'; g.fillRect(x, 0, 2, h); }
+  });
+  /** رخام: أبيض بعروق رمادية، أو أسود بعروق ذهبية */
+  const marbleTex = (dark: boolean) => ptex(dark ? 'marD' : 'marW', 512, 512, (g, w, h) => {
+    const r = rngSeed(dark ? 3 : 9), gr = g.createLinearGradient(0, 0, w, h);
+    if (dark) { gr.addColorStop(0, '#0c0c0e'); gr.addColorStop(1, '#232327'); } else { gr.addColorStop(0, '#f6f3ec'); gr.addColorStop(1, '#dad6cc'); }
+    g.fillStyle = gr; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 28; i++) {
+      let x = r() * w, y = r() * h, a = r() * 6.28; g.beginPath(); g.moveTo(x, y);
+      for (let k = 0; k < 42; k++) { a += (r() - .5) * .9; x += Math.cos(a) * 9; y += Math.sin(a) * 9; g.lineTo(x, y); }
+      g.strokeStyle = dark ? `rgba(222,178,72,${.25 + r() * .4})` : `rgba(105,110,122,${.14 + r() * .26})`; g.lineWidth = .6 + r() * 1.8; g.stroke();
+    }
+  });
+  /** حجر جيري بكتل منتظمة */
+  const limeTex = () => ptex('lime', 256, 256, (g, w, h) => {
+    const r = rngSeed(21); g.fillStyle = '#b9a67a'; g.fillRect(0, 0, w, h);
+    for (let row = 0; row < 4; row++) for (let col = 0; col < 2; col++) {
+      const x = col * 128 + (row % 2 ? 64 : 0) - (row % 2 ? 128 : 0) * 0, y = row * 64;
+      for (const xx of [x, x - 128, x + 128]) { g.fillStyle = `hsl(41,${34 + r() * 10}%,${78 + r() * 8}%)`; g.fillRect(xx + 2, y + 2, 124, 60); }
+    }
+    for (let i = 0; i < 1500; i++) { g.fillStyle = r() > .5 ? 'rgba(90,70,30,.07)' : 'rgba(255,255,255,.08)'; g.fillRect(r() * w, r() * h, 2, 2); }
+  });
+  /** قاشاني: نجمة ثمانية فيروزية على أرضية كوبالت بحدود ذهبية */
+  const tileTex = () => ptex('tile', 256, 256, (g, w, h) => {
+    g.fillStyle = '#0b3a8f'; g.fillRect(0, 0, w, h);
+    const cell = 128;
+    for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) {
+      const cx = i * cell + cell / 2, cy = j * cell + cell / 2;
+      g.fillStyle = '#17a9b8'; g.beginPath();
+      for (let k = 0; k < 16; k++) { const rr = k % 2 ? 33 : 58, a = k * Math.PI / 8; g.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr); }
+      g.closePath(); g.fill(); g.strokeStyle = '#e8c75a'; g.lineWidth = 2.5; g.stroke();
+      g.fillStyle = '#f4efe0'; g.beginPath(); g.arc(cx, cy, 19, 0, 7); g.fill(); g.stroke();
+      g.fillStyle = '#0b3a8f'; g.beginPath(); g.arc(cx, cy, 8, 0, 7); g.fill();
+      g.strokeStyle = 'rgba(232,199,90,.9)'; g.lineWidth = 2; g.strokeRect(i * cell + 1, j * cell + 1, cell - 2, cell - 2);
+    }
+    for (const x of [0, 128, 256]) for (const y of [0, 128, 256]) {
+      g.fillStyle = '#f4efe0'; g.beginPath(); g.moveTo(x, y - 17); g.lineTo(x + 17, y); g.lineTo(x, y + 17); g.lineTo(x - 17, y); g.closePath(); g.fill();
+      g.fillStyle = '#17a9b8'; g.beginPath(); g.arc(x, y, 6, 0, 7); g.fill();
+    }
+  });
+  /** صندوق بإحداثيات خامة متناسبة مع الأبعاد (لا تتمدد الخامة) */
+  const tbx = (w: number, h: number, d: number, m: THREE.Material, x: number, y: number, z: number, tile = 1, parent?: THREE.Object3D) => {
+    const g = new THREE.BoxGeometry(w, h, d), uv = g.attributes.uv, dims = [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]];
+    for (let f = 0; f < 6; f++) for (let v = 0; v < 4; v++) { const i = f * 4 + v; uv.setXY(i, uv.getX(i) * dims[f][0] / tile, uv.getY(i) * dims[f][1] / tile); }
+    return mesh(g, m, x, y, z, parent);
+  };
   /** تجميع الأجزاء الصغيرة بمجسّم واحد لكل خامة (أداء أفضل على الجوال) */
   const mkBatch = (parent: THREE.Object3D) => {
     const map = new Map<THREE.Material, THREE.BufferGeometry[]>();
@@ -517,127 +687,386 @@ export function createWorld(scene: THREE.Scene) {
       }
     };
   };
-  const mesh = (g: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number, parent: THREE.Object3D = gateG) => {
-    const o = new THREE.Mesh(g, m); o.position.set(x, y, z); parent.add(o); return o;
+  const signPlates = (w: number, h: number, y: number, zOff: number) => {
+    for (const zf of [-1, 1]) {
+      const pl = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: gateSignTex(), transparent: true }));
+      pl.position.set(0, y, GATE_Z + zf * zOff); if (zf < 0) pl.rotation.y = Math.PI; gateG.add(pl);
+    }
   };
-  // ---------- البوابات العشر: نفس الهيكل، وكل مستوى بخاماته وزينته ----------
-  // [الحائط، الإطار، الراية، الجوهرة، الشعار]
-  const LOOK: [number, number, string, number, string][] = [
-    [0x8a5a2e, 0x5c3b1e, '#c62828', 0xc62828, 'ψ'], [0x9a958d, 0x6f6a64, '#c62828', 0x8d8880, 'ψ'],
-    [0xe3cfa6, 0xc9ad7c, '#c62828', 0xe3b964, 'ψ'], [0xe6d3ab, 0xd4a83a, '#1c3f9e', 0xd4af37, '♛'],
-    [0xeadab4, 0xd4af37, '#1c3f9e', 0x2aa8ff, '♛'], [0xeee0bd, 0xd4af37, '#1c3f9e', 0x2aa8ff, '♛'],
-    [0x45404a, 0xd4af37, '#b71c1c', 0xe53935, '🦁'], [0x57506b, 0xd4af37, '#5b21b6', 0xa855f7, '⚜'],
-    [0xf1e6c8, 0xd4af37, '#1c3f9e', 0x29b6f6, '⚜'], [0xf7efd8, 0xe8bd45, '#1c3f9e', 0x4fc3ff, '⚜']];
-  let ownerName = '', gateLv = 0;
-  const canvasMat = (w: number, h: number, draw: (g: CanvasRenderingContext2D) => void) => {
-    const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d')!);
-    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
-    return new THREE.MeshBasicMaterial({ map: t, transparent: true });
-  };
-  let dynamicMats: THREE.MeshBasicMaterial[] = [];
-  const setGate = (lv: number) => {
-    gateLv = lv;
-    clearG(gateG); leafX.forEach(clearG);
-    dynamicMats.forEach(m => { m.map?.dispose(); m.dispose(); }); dynamicMats = [];
-    carpetG.visible = false; setCarpetColor(lv);
-    const [wc, tc, bc, jc, emblem] = LOOK[lv];
-    const wall = mm(wc, .85), trim = mm(tc, .5, lv >= 3 ? .45 : 0), gold = GOLD(), gem = mm(jc, .2, .2, jc, lv >= 4 ? .6 : 0);
-    const wood = mm(lv >= 8 ? 0x1d2f6b : 0x5c351c, .7), bar = lv >= 3 ? gold : mm(0x222326, .45, .55);
-    const stone = mm(0xb9b6ae, .9), leafGreen = mm(0x3f8a34, .9), water = mm(0x9fe4ff, .2, 0, 0x2a9fd6, .8), fire = mm(0xffb02e, .4, 0, 0xff6a00, 1.4);
-    const B = mkBatch(gateG), Z = GATE_Z;
-    const plane = (w: number, h: number, m: THREE.Material, x: number, y: number, zf: number, off: number) => {
-      const p = new THREE.Mesh(new THREE.PlaneGeometry(w, h), m); p.position.set(x, y, Z + zf * off); if (zf < 0) p.rotation.y = Math.PI; gateG.add(p);
-    };
-    const banner = canvasMat(128, 256, g => {
-      g.fillStyle = bc; g.strokeStyle = '#f2c14e'; g.lineWidth = 9;
-      g.beginPath(); g.moveTo(6, 6); g.lineTo(122, 6); g.lineTo(122, 208); g.lineTo(64, 250); g.lineTo(6, 208); g.closePath(); g.fill(); g.stroke();
-      g.fillStyle = lv < 3 ? '#fff' : '#ffd766'; g.font = 'bold 78px serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(emblem, 64, 112);
-    });
-    const sign = canvasMat(1024, 210, g => {
-      g.fillStyle = '#14100c'; g.strokeStyle = '#f2c14e'; g.lineWidth = 14; g.beginPath(); g.roundRect(10, 10, 1004, 190, 80); g.fill(); g.stroke();
-      const text = ownerName ? `مزرعة ${ownerName}` : 'مزرعة';
-      g.fillStyle = '#ffe9a0'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.direction = 'rtl'; g.font = 'bold 115px sans-serif'; g.fillText(text, 512, 112, 930);
-    });
-    dynamicMats.push(banner, sign);
-    const tower = (x: number, w: number, h: number) => {
-      B.box(w + .3, .4, 1.9, trim, x, .2, Z); B.box(w, h, 1.6, wall, x, h / 2, Z); B.box(w + .3, .3, 1.9, trim, x, h + .15, Z);
-      if (lv === 0) B.cone(w * .85, 1.1, mm(0x9a6330, .8), x, h + 1.35, Z, 4, 0, Math.PI / 4);
-      else {
-        for (const e of [-1, 0, 1]) B.box(w / 5, .4, 1.6, wall, x + e * w * .4, h + .5, Z);
-        if (lv < 3) { B.sph(w * .36, trim, x, h + .55, Z); B.cyl(.07, .07, .5, gold, x, h + 1.1, Z); }
-        else { B.cyl(.3, .4, .45, gold, x, h + .7, Z); mesh(new THREE.OctahedronGeometry(lv >= 4 ? .48 : .32), gem, x, h + 1.4, Z).scale.y = 1.4; }
+
+  // ============ المستوى 4: البوابة الملكية — طابوق بغدادي ونحاس وجوز منقوش ============
+  const buildGate4 = () => {
+    const B = mkBatch(gateG), gold = GOLD();
+    const brass = mm(0xb8873a, .35, .7, 0x2a1a05, .2), stone = mm(0xd6c8a6, .9), brickD = mm(0x5e2f1a, .95), woodD = mm(0x24140a, .7);
+    const brick = tmat(brickTex(), .95), wood = tmat(woodTex(), .55);
+    const px = GATE_HALF + .8, W = GATE_HALF - .05;
+    bx(2 * GATE_HALF + 1.6, .12, 2.6, stone, 0, .06, GATE_Z);
+    for (const s of [-1, 1]) {
+      const x = s * px;
+      bx(2.1, .5, 2.2, stone, x, .25, GATE_Z);
+      tbx(1.6, 3.9, 1.8, brick, x, 2.45, GATE_Z, 1);
+      for (const zf of [-1, 1]) {                                   // حشوة غائرة بإطار نحاسي
+        const z = GATE_Z + zf * .915;
+        bx(.95, 2.3, .05, brickD, x, 2.0, z);
+        for (const dy of [-1.18, 1.18]) B.box(1.05, .06, .07, brass, x, 2.0 + dy, z);
+        for (const dx of [-.5, .5]) B.box(.06, 2.42, .07, brass, x + dx, 2.0, z);
+        star(.5, gold, x, 2.0, z + zf * .04);
       }
-      for (const zf of [-1, 1]) plane(Math.min(1.15, w * .7), 2.7, banner, x, h - 1.7, zf, .83);
+      bx(1.75, .16, 1.95, gold, x, 3.0, GATE_Z);
+      bx(1.95, .25, 2.15, stone, x, 4.52, GATE_Z); bx(2.15, .22, 2.35, stone, x, 4.76, GATE_Z); bx(2.0, .1, 2.2, gold, x, 4.92, GATE_Z);
+      mesh(new THREE.CylinderGeometry(.75, .85, .35, 20), stone, x, 5.1, GATE_Z);
+      for (let a = 0; a < 8; a++) {
+        const t = a * Math.PI / 4, px = x + Math.sin(t) * .65, pz = GATE_Z + Math.cos(t) * .65;
+        bx(.32, .26, .18, stone, px, 5.4, pz).rotation.y = t; bx(.18, .18, .18, gold, px, 5.62, pz).rotation.y = t;
+      }
+    }
+    const lw = 2 * (px - .8) + .4;
+    tbx(lw, .8, 1.5, brick, 0, 3.95, GATE_Z, 1);
+    bx(lw + .1, .1, 1.7, gold, 0, 3.58, GATE_Z); bx(lw + .1, .1, 1.7, gold, 0, 4.38, GATE_Z);
+    for (let k = -14; k <= 14; k++) for (const zf of [-1, 1]) B.box(.15, .15, .15, brass, k * .22, 4.5, GATE_Z + zf * .74, 0, 0, Math.PI / 4);
+    bx(4.8, 1.25, .22, woodD, 0, 5.1, GATE_Z);                       // لوحة جوز باسم المزرعة
+    for (const y of [4.46, 5.74]) bx(5.0, .1, .3, gold, 0, y, GATE_Z);
+    for (const x of [-2.45, 2.45]) bx(.1, 1.4, .3, gold, x, 5.1, GATE_Z);
+    signPlates(4.4, 1.16, 5.1, .125);
+    mesh(new THREE.CylinderGeometry(.03, .05, .5, 6), gold, 0, 6.0, GATE_Z); crescent(0, 6.45, GATE_Z, .32);
+    for (let i = 0; i < 2; i++) {                                     // مصراعا جوز منقوش مع مشربية
+      const s = i ? 1 : -1, L = leafX[i], X = (u: number) => -s * u, BL = mkBatch(L);
+      tbx(W, 3.6, .14, wood, X(W / 2), 1.8, 0, .8, L);
+      for (const zf of [-1, 1]) {
+        const z = zf * .1, cx = X(W / 2);
+        tbx(W - .5, 1.5, .07, wood, cx, .95, z, .45, L);
+        for (const dy of [-.78, .78]) BL.box(W - .4, .07, .09, brass, cx, .95 + dy, z);
+        for (const dx of [-1, 1]) BL.box(.07, 1.58, .09, brass, cx + dx * (W - .5) / 2, .95, z);
+        bx(W - .5, 1.25, .05, woodD, cx, 2.6, z, L);
+        for (let k = 0; k <= 8; k++) BL.box(.04, 1.25, .07, brass, X(.25 + (W - .5) * k / 8), 2.6, z + zf * .02);
+        for (let k = 0; k <= 4; k++) BL.box(W - .5, .04, .07, brass, cx, 2.0 + k * .3125, z + zf * .02);
+        for (let k = 0; k <= 8; k++) for (let j = 0; j <= 4; j++) BL.sph(.032, gold, X(.25 + (W - .5) * k / 8), 2.0 + j * .3125, z + zf * .04);
+        for (const y of [.3, 1.6, 3.35]) for (const u of [.18, W - .18]) BL.sph(.065, brass, X(u), y, z + zf * .04);
+      }
+      for (const u of [.07, W - .07]) BL.box(.14, 3.6, .2, woodD, X(u), 1.8, 0);
+      BL.tor(.2, .035, brass, X(W - .5), 1.5, .17, Math.PI * 2); BL.cyl(.12, .12, .04, brass, X(W - .5), 1.5, .135, 12, Math.PI / 2);
+      BL.flush();
+    }
+    urns([-(px + 1.9), px + 1.9]);
+    B.flush();
+  };
+
+  // ============ المستوى 5: بوابة القصر الحديدية — رخام أبيض/أسود + حديد مشغول + ذهب ============
+  const buildGate5 = () => {
+    const B = mkBatch(gateG), gold = GOLD(), iron = IRON();
+    const mar = tmat(marbleTex(false), .22, .05), marD = tmat(marbleTex(true), .2, .1), rib = mm(0xd9d5cb, .3);
+    const W = GATE_HALF - .05, px = GATE_HALF + .7, fy = 3.7;
+    bx(2 * px + 3, .1, 3.2, marD, 0, .05, GATE_Z);
+    for (const s of [-1, 1]) {
+      const x = s * px;
+      bx(2.5, .2, 2.5, marD, x, .1, GATE_Z); bx(2.1, .2, 2.1, mar, x, .3, GATE_Z);
+      tbx(1.7, .8, 1.7, marD, x, .8, GATE_Z, 1.2);
+      B.box(1.85, .1, 1.85, gold, x, 1.25, GATE_Z);
+      mesh(new THREE.CylinderGeometry(.62, .7, 4.2, 28), mar, x, 3.4, GATE_Z);
+      for (let k = 0; k < 16; k++) { const a = k * Math.PI / 8; B.cyl(.04, .04, 4.0, rib, x + Math.cos(a) * .67, 3.4, GATE_Z + Math.sin(a) * .67, 6); }
+      B.tor(.72, .05, gold, x, 1.45, GATE_Z, Math.PI * 2, Math.PI / 2); B.tor(.66, .05, gold, x, 5.3, GATE_Z, Math.PI * 2, Math.PI / 2);
+      mesh(new THREE.CylinderGeometry(.95, .68, .45, 28), mar, x, 5.72, GATE_Z);
+      for (let k = 0; k < 12; k++) { const a = k * Math.PI / 6; B.cone(.12, .5, rib, x + Math.cos(a) * .8, 5.72, GATE_Z + Math.sin(a) * .8, 5); }
+      bx(1.9, .25, 1.9, mar, x, 6.05, GATE_Z); bx(2.1, .16, 2.1, gold, x, 6.25, GATE_Z);
+      bx(1.5, .5, 1.5, marD, x, 6.58, GATE_Z);
+      lantern(x, 6.83, GATE_Z, 1.7);
+    }
+    // مروحة حديد مزخرفة (نصف دائرة) فوق المصراعين
+    archRing(3.0, 0, 0, .24, .34, iron, fy);
+    archRing(3.0, 0, -.14, 0, .38, gold, fy);
+    bx(6.2, .16, .34, iron, 0, fy - .02, GATE_Z); bx(6.2, .05, .38, gold, 0, fy + .08, GATE_Z);
+    for (let k = 1; k <= 17; k++) {
+      const t = k * Math.PI / 18, r = 2.0;
+      B.box(.045, 1.9, .07, iron, Math.cos(t) * (1.15 + r / 2 + .0), fy + Math.sin(t) * (1.15 + r / 2), GATE_Z, 0, 0, t - Math.PI / 2);
+      B.sph(.05, gold, Math.cos(t) * 1.95, fy + Math.sin(t) * 1.95, GATE_Z);
+      B.sph(.045, gold, Math.cos(t) * 2.7, fy + Math.sin(t) * 2.7, GATE_Z);
+    }
+    B.tor(1.15, .035, iron, 0, fy, GATE_Z, Math.PI); B.tor(1.95, .03, iron, 0, fy, GATE_Z, Math.PI); B.tor(2.7, .035, gold, 0, fy, GATE_Z, Math.PI);
+    B.cyl(.5, .5, .1, gold, 0, fy + .55, GATE_Z, 28, Math.PI / 2); B.tor(.56, .045, gold, 0, fy + .55, GATE_Z);
+    star(.62, iron, 0, fy + .55, GATE_Z + .07); star(.62, iron, 0, fy + .55, GATE_Z - .07);
+    // تاج ذهبي
+    B.cyl(.4, .34, .18, gold, 0, 7.05, GATE_Z, 16);
+    for (let k = 0; k < 5; k++) { const x = (k - 2) * .17; B.cone(.07, .34 + (k === 2 ? .12 : 0), gold, x, 7.28 + (k === 2 ? .06 : 0), GATE_Z, 6); B.sph(.045, gold, x, 7.5 + (k === 2 ? .12 : 0), GATE_Z); }
+    // مصراعا الحديد المشغول
+    for (let i = 0; i < 2; i++) {
+      const s = i ? 1 : -1, L = leafX[i], X = (u: number) => -s * u, BL = mkBatch(L);
+      BL.box(W, .95, .12, iron, X(W / 2), .52, 0);                       // لوح سفلي مصمت
+      for (const y of [1.02, 3.3]) BL.box(W, .16, .2, iron, X(W / 2), y, 0);
+      BL.box(W, .06, .24, gold, X(W / 2), 1.12, 0); BL.box(W, .06, .24, gold, X(W / 2), 3.2, 0);
+      for (const u of [.07, W - .07]) BL.box(.14, 3.6, .22, iron, X(u), 1.8, 0);
+      for (let k = 1; k <= 12; k++) {
+        const u = W * k / 13;
+        BL.box(.05, 2.3, .1, iron, X(u), 2.17, 0);
+        BL.cone(.075, .4, gold, X(u), 3.55, 0, 6); BL.sph(.05, gold, X(u), 3.34, 0);
+      }
+      for (let k = 0; k < 5; k++) {                                     // دوائر وأقواس زخرفية
+        const cx = X(W * (k + .5) / 5);
+        BL.tor(.24, .03, iron, cx, 2.15, 0); BL.sph(.045, gold, cx, 2.15, .02); BL.box(.17, .17, .04, gold, cx, 2.15, 0, 0, 0, Math.PI / 4);
+        BL.tor(.2, .028, gold, cx, .52, .075); BL.tor(.2, .028, gold, cx, .52, -.075);
+        BL.tor(.12, .025, iron, cx, 1.55, 0, Math.PI * 1.5, 0, 0, k % 2 ? 0 : Math.PI);
+      }
+      for (const zf of [-1, 1]) {                                       // ميدالية الأسد الذهبية عند الالتقاء
+        const z = zf * .12, ux = X(W - .55);
+        BL.cyl(.46, .46, .06, gold, ux, 2.05, z, 28, Math.PI / 2); BL.tor(.5, .04, gold, ux, 2.05, z);
+        BL.sph(.2, iron, ux, 2.05, z + zf * .05); BL.tor(.3, .025, iron, ux, 2.05, z + zf * .04);
+      }
+      BL.tor(.2, .035, gold, X(W - .25), 1.35, .16);
+      BL.flush();
+    }
+    B.flush();
+  };
+
+  // ============ المستوى 6: البوابة الملكية — مرمر أسود وكريمي وذهب ============
+  const g6Cache = new Map<string, THREE.MeshStandardMaterial>();
+  const paint = (key: string, w: number, h: number, draw: (g: CanvasRenderingContext2D) => void, glow = 0, rep = 0) => {
+    let m = g6Cache.get(key);
+    if (!m) {
+      const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d')!);
+      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+      if (rep) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rep, rep); }
+      m = new THREE.MeshStandardMaterial({ map: t, roughness: .3, metalness: .15, alphaTest: .5, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: glow });
+      g6Cache.set(key, m);
+    }
+    return m;
+  };
+  const G = '#e8bc4e';
+  const marblePaint = (g: CanvasRenderingContext2D, w: number, h: number, base: string, vein: string) => {
+    g.fillStyle = base; g.fillRect(0, 0, w, h); g.strokeStyle = vein;
+    let seed = 7; const r = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    for (let i = 0; i < 14; i++) {
+      let x = r() * w, y = r() * h; g.lineWidth = .5 + r() * 1.6; g.beginPath(); g.moveTo(x, y);
+      for (let k = 0; k < 6; k++) { x += (r() - .35) * w * .13; y += (r() - .5) * h * .13; g.lineTo(x, y); }
+      g.stroke();
+    }
+  };
+  const lattice = (g: CanvasRenderingContext2D, w: number, h: number, c = 64) => {
+    g.strokeStyle = G; g.lineWidth = 5;
+    for (let y = 0; y <= h; y += c) for (let x = 0; x <= w; x += c) {
+      for (const a of [0, Math.PI / 4]) { g.save(); g.translate(x, y); g.rotate(a); g.strokeRect(-c * .3, -c * .3, c * .6, c * .6); g.restore(); }
+      g.beginPath(); g.moveTo(x, y + c * .42); g.lineTo(x, y + c * .58); g.moveTo(x + c * .42, y); g.lineTo(x + c * .58, y); g.stroke();
+    }
+  };
+  /** نخلة وسيفين متقاطعين */
+  const emblem = (g: CanvasRenderingContext2D, x: number, y: number, k: number) => {
+    g.save(); g.translate(x, y); g.scale(k, k); g.strokeStyle = g.fillStyle = G; g.lineCap = 'round';
+    g.lineWidth = 9; g.beginPath(); g.moveTo(0, 15); g.lineTo(0, -40); g.stroke();
+    g.lineWidth = 6; for (const [ex, ey] of [[-48, -28], [-40, -58], [-18, -76], [0, -82], [18, -76], [40, -58], [48, -28]]) { g.beginPath(); g.moveTo(0, -40); g.quadraticCurveTo(ex * .6, ey - 14, ex, ey); g.stroke(); }
+    for (const d of [-1, 1]) {
+      g.lineWidth = 7; g.beginPath(); g.moveTo(d * 52, 22); g.quadraticCurveTo(0, 54, -d * 40, 56); g.stroke();
+      g.beginPath(); g.moveTo(d * 34, 22); g.lineTo(d * 48, 44); g.stroke();
+    }
+    g.restore();
+  };
+  // ثيمات المستويات 6..10: [مرمر غامق, عرقه, مرمر فاتح, عرقه, الراية, القبة/البلور]
+  const ROYAL: [string, string, string, string, string, number][] = [
+    ['#141212', '#a8802e', '#eadfc6', '#c9b48c', '#0c2478', 0xd4af37],
+    ['#3d0a12', '#d9a441', '#f3e6d4', '#c9a06a', '#8c0f1f', 0xc81e3a],
+    ['#06301f', '#d9b04a', '#eef0dc', '#a9bd8c', '#0a6b45', 0x12a06a],
+    ['#0b1a55', '#d9b85a', '#f6f7fb', '#aab6d8', '#1a3fb0', 0x2a7de0],
+    ['#b8860b', '#fff0b0', '#fffaf0', '#e3c56a', '#10278a', 0xffc933]];
+  /** إضافات المستويات 7..10: قباب، أبراج خارجية، نوافير، وألماسة */
+  const gateExtras = (n: number) => {
+    const B = mkBatch(gateG), gold = GOLD(), c = ROYAL[n][5];
+    const dm = mm(c, .25, .45, c, .25), stone = mm(n === 4 ? 0xfffaf0 : 0xeadfc6, .5), water = mm(0x5cc8ee, .15, .2, 0x1b6c99, .5);
+    const dome = (x: number, y: number, r: number) => {
+      B.cyl(r * .9, r, r * .5, stone, x, y + r * .25, GATE_Z, 16); B.cyl(r * 1.04, r * 1.04, .16, gold, x, y + r * .52, GATE_Z, 16);
+      mesh(new THREE.SphereGeometry(r, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), dm, x, y + r * .55, GATE_Z).scale.y = 1.25;
+      B.cone(r * .14, r * .9, gold, x, y + r * 2.15, GATE_Z, 8); B.sph(r * .14, gold, x, y + r * 1.85, GATE_Z);
     };
     for (const s of [-1, 1]) {
-      tower(s * 4.15, 1.9, 6);
-      tower(s * 10, 1.6, lv >= 4 ? 5.6 : 4.8);
-      // الجناح بين البرجين
-      if (lv === 0) for (let i = 0; i < 11; i++) { const x = s * (5.35 + i * .37); B.cyl(.18, .18, 3.6, wall, x, 1.8, Z, 7); B.cone(.18, .45, trim, x, 3.8, Z, 7); }
-      else {
-        B.box(4.2, 3.7, 1, wall, s * 7.15, 1.85, Z); B.box(4.2, .22, 1.2, trim, s * 7.15, 3.75, Z);
-        for (let i = 0; i < 5; i++) B.box(.45, .45, 1, wall, s * (5.45 + i * .85), 4.05, Z);
+      dome(s * 5.4, 10.6, 1.25);
+      if (n >= 2) {                                                   // برج خارجي
+        const x = s * 13.3, h = 6.5 + n;
+        B.cyl(.95, 1.1, h, stone, x, h / 2, GATE_Z, 12);
+        for (const y of [1, h * .55, h]) B.cyl(1.2, 1.2, .25, gold, x, y, GATE_Z, 12);
+        dome(x, h, .95);
       }
-      if (lv >= 4) for (const zf of [-1, 1]) plane(1.05, 2.4, banner, s * 7.2, 2.25, zf, .53);
-      // عمود القوس
-      B.box(.5, 3.4, 1.4, trim, s * 3.25, 1.7, Z); B.sph(.24, gold, s * 3.25, 3.6, Z);
-      // المشعل
-      B.cyl(.12, .28, 1.4, mm(0x232327, .5, .5), s * 3.6, .7, Z + 2); B.cyl(.42, .22, .3, gold, s * 3.6, 1.55, Z + 2); B.cone(.27, .75, fire, s * 3.6, 2.05, Z + 2, 8);
-      // شجيرات وصخور
-      for (const [dx, r] of [[8.4, .65], [9.3, .5], [11.2, .7]]) B.sph(r, leafGreen, s * dx, r * .7, Z + 1.4);
-      if (lv < 5) B.sph(.55, stone, s * 6.1, .3, Z + 1.9);
-      if (lv === 5) {   // أسود ذهبية
-        const x = s * 5.2, z = Z + 2;
-        B.box(1.1, .6, 1.2, wall, x, .3, z); B.box(.6, .9, .7, gold, x, 1.05, z); B.sph(.52, gold, x, 1.75, z + .15); B.sph(.33, trim, x, 1.72, z + .55);
-        for (const e of [-.2, .2]) B.box(.18, .55, .22, gold, x + e, .85, z + .45);
+      if (n >= 3) {                                                   // نافورة
+        const x = s * 8.8, z = GATE_Z + 5.5;
+        B.cyl(1.5, 1.6, .5, stone, x, .25, z, 20); B.cyl(1.3, 1.3, .1, water, x, .52, z, 20);
+        B.cyl(.18, .25, 1.5, gold, x, 1.2, z, 8); B.cyl(.7, .4, .22, stone, x, 1.9, z, 16); B.sph(.26, water, x, 2.25, z);
       }
-      if (lv === 7) {   // تماثيل مجنحة وبلورات
-        const x = s * 5.2, z = Z + 1.6, white = mm(0xe9e4da, .6);
-        B.box(1, .6, 1, trim, x, .3, z); B.cone(.45, 1.7, white, x, 1.45, z, 10); B.sph(.25, white, x, 2.5, z);
-        for (const e of [-1, 1]) B.box(.22, 1.4, .1, white, x + e * .45, 1.9, z - .1, 0, 0, -e * .35);
-        mesh(new THREE.OctahedronGeometry(.55), gem, s * 7.6, 1, Z + 2).scale.y = 1.8;
-      }
-      if (lv === 5 || lv >= 8) {   // نوافير، وبالمستوى 9 و10 شلالات
-        const x = s * 7.4, z = Z + 2.1;
-        B.cyl(1.15, 1.25, .45, wall, x, .22, z, 20); B.cyl(1, 1, .08, water, x, .48, z, 20);
-        if (lv === 5) B.cone(.3, 1.3, water, x, 1.1, z, 10);
-        else { B.box(1.3, .25, .8, gold, x, 3.3, Z + .85); B.box(1.1, 2.9, .2, water, x, 1.9, Z + 1.25); }
-      }
-      if (lv === 9) {   // نسور ذهبية وأعمدة بلورية
-        const x = s * 4.15;
-        B.sph(.45, gold, x, 8.35, Z); B.sph(.25, gold, x, 8.9, Z); B.cone(.1, .35, trim, x, 8.85, Z + .3, 6, Math.PI / 2);
-        for (const e of [-1, 1]) for (let k = 0; k < 3; k++) B.box(1.1 - k * .2, .2, .12, gold, x + e * (.8 - k * .08), 8.7 - k * .25, Z, 0, 0, e * (.55 - k * .08));
-        B.cyl(.12, .16, 2, water, s * 3.3, 1, Z + 3.3); mesh(new THREE.OctahedronGeometry(.3), gem, s * 3.3, 2.3, Z + 3.3).scale.y = 1.5;
-      }
+      for (const zf of [-1, 1]) mesh(new THREE.OctahedronGeometry(.3), dm, s * 3.45, 4.85, GATE_Z + zf * .5).scale.y = 1.6;
     }
-    // القوس ولوحة الاسم
-    mesh(new THREE.TorusGeometry(3.2, .28, 8, 32, Math.PI), trim, 0, 3.15, Z).scale.y = .55;
-    B.box(6.6, .5, 1.1, wall, 0, 5.1, Z);
-    for (const zf of [-1, 1]) plane(6.2, 1.27, sign, 0, 5.55, zf, .75);
-    B.box(6.3, 1.35, 1.2, trim, 0, 5.55, Z);
-    if (lv >= 3) {   // الشعار فوق اللوحة
-      mesh(new THREE.OctahedronGeometry(lv >= 6 ? .6 : .45), gem, 0, 6.85, Z).scale.y = 1.3;
-      mesh(new THREE.TorusGeometry(.65, .09, 6, 4), gold, 0, 6.85, Z);
-      if (lv === 9) for (const e of [-1, 1]) for (let k = 0; k < 3; k++) B.box(1.6 - k * .3, .18, .2, gold, e * (1.4 - k * .1), 7.2 - k * .25, Z, 0, 0, e * (.4 - k * .1));
+    if (n >= 2) dome(0, 12.5, n >= 3 ? 1.5 : 1.1);
+    if (n === 4) {                                                    // ألماسة وتاج ذهبي
+      const gem = mm(0x6fe0ff, .1, .3, 0x2ab4ff, .8);
+      mesh(new THREE.OctahedronGeometry(.8), gem, 0, 17.1, GATE_Z).scale.y = 1.35;
+      mesh(new THREE.TorusGeometry(1.15, .1, 8, 32), gold, 0, 17.1, GATE_Z);
+      for (const x of [-13.3, -5.4, 5.4, 13.3]) mesh(new THREE.OctahedronGeometry(.35), gem, x, Math.abs(x) > 6 ? 13.4 : 14.2, GATE_Z);
     }
-    B.box(9, .1, 4, stone, 0, .04, Z);
     B.flush();
-    // المصراعان المقوّسان
-    leafX.forEach((leaf, i) => {
-      const s = i ? 1 : -1, w = GATE_HALF - .05, L = mkBatch(leaf);
-      const shape = new THREE.Shape(); shape.moveTo(0, 0); shape.lineTo(-s * w, 0); shape.lineTo(-s * w, 4.6);
-      shape.quadraticCurveTo(-s * w * .35, 4.4, 0, 3.15); shape.closePath();
-      mesh(new THREE.ExtrudeGeometry(shape, { depth: .16, bevelEnabled: false }), wood, 0, 0, -.08, leaf);
-      for (const y of [.5, 1.7, 2.9]) L.box(w, .13, .24, bar, -s * w / 2, y, 0);
-      for (const k of [.2, .45, .7, .93]) L.box(.09, 3.2 + k, .22, bar, -s * w * k, (3.2 + k) / 2, 0);
-      if (lv >= 3) for (const y of [1.1, 2.3]) L.tor(.42, .05, gold, -s * w * .58, y, 0);
-      L.tor(.18, .05, gold, -s * (w - .35), 1.7, .17);
-      if (lv === 9) L.box(w * .5, 2.6, .26, mm(0xc9b6ff, .2, 0, 0x7c4dff, 1), -s * w * .75, 1.7, 0);
-      L.flush();
-    });
+  };
+  const buildGate6 = (t: number) => {
+    const [dk, dkV, lt, ltV, ban] = ROYAL[t];
+    const B = mkBatch(gateG), gold = GOLD();
+    const black = paint('black' + t, 512, 512, g => marblePaint(g, 512, 512, dk, dkV), 0, 1);
+    const cream = paint('cream' + t, 512, 512, g => marblePaint(g, 512, 512, lt, ltV), .08, 1);
+    const glow = mm(0xffd978, .3, .2, 0xffb733, .9), lamp = mm(0xfff0b8, .3, 0, 0xffc45a, 1), leaf = mm(0x2f6b2c, .8), pink = mm(0xf28fbd, .8), pink2 = mm(0xffc1da, .8);
+    const band = paint('band', 1024, 128, g => { g.fillStyle = '#161211'; g.fillRect(0, 0, 1024, 128); lattice(g, 1024, 128); }, .25);
+    const tymp = paint('tymp', 256, 256, g => { g.fillStyle = '#161211'; g.fillRect(0, 0, 256, 256); lattice(g, 256, 256); }, .3, .8);
+    const win = paint('win', 128, 384, g => {
+      g.beginPath(); g.moveTo(0, 384); g.lineTo(0, 70); g.lineTo(64, 0); g.lineTo(128, 70); g.lineTo(128, 384); g.closePath(); g.clip();
+      g.fillStyle = '#161211'; g.fillRect(0, 0, 128, 384); lattice(g, 128, 384, 42); g.lineWidth = 14; g.stroke();
+    }, .3);
+    const banner = paint('banner' + t, 256, 640, g => {
+      g.beginPath(); g.moveTo(6, 6); g.lineTo(250, 6); g.lineTo(250, 530); g.lineTo(128, 634); g.lineTo(6, 530); g.closePath();
+      g.fillStyle = ban; g.fill(); g.strokeStyle = G; g.lineWidth = 12; g.stroke(); emblem(g, 128, 270, 1.6);
+    }, .25);
+    const seal = paint('seal', 256, 256, g => {
+      g.beginPath(); g.arc(128, 128, 120, 0, 7); g.fillStyle = '#1c1512'; g.fill(); g.strokeStyle = G; g.lineWidth = 16; g.stroke(); emblem(g, 128, 130, 1.45);
+    }, .3);
+    const door = paint('door', 512, 768, g => {
+      marblePaint(g, 512, 768, '#131010', '#7d5f22'); g.strokeStyle = G;
+      for (const [m, lw] of [[10, 16], [48, 6], [78, 10]]) { g.lineWidth = lw; g.strokeRect(m, m, 512 - 2 * m, 768 - 2 * m); }
+      g.lineWidth = 5;
+      for (const fx of [-1, 1]) for (const fy of [-1, 1]) {
+        g.save(); g.translate(256, 384); g.scale(fx, fy);
+        for (const [x, y] of [[30, 120], [110, 180], [40, 250], [120, 300]]) { g.beginPath(); g.moveTo(x, y); g.bezierCurveTo(x + 90, y - 50, x + 60, y + 70, x + 15, y + 30); g.moveTo(x, y); g.quadraticCurveTo(x - 30, y + 50, x + 30, y + 55); g.stroke(); }
+        g.restore();
+      }
+      g.fillStyle = G; g.beginPath(); g.arc(256, 384, 82, 0, 7); g.fill(); g.strokeStyle = '#5a4012';
+      for (const r of [68, 42, 16]) { g.beginPath(); g.arc(256, 384, r, 0, 7); g.stroke(); }
+      for (let i = 0; i < 12; i++) { g.beginPath(); g.moveTo(256, 384); g.lineTo(256 + 68 * Math.cos(i * .5236), 384 + 68 * Math.sin(i * .5236)); g.stroke(); }
+    }, .2);
+    const flat = (w: number, h: number, m: THREE.Material, x: number, y: number, z: number, zf = 1, parent?: THREE.Object3D) => {
+      const o = mesh(new THREE.PlaneGeometry(w, h), m, x, y, z, parent); if (zf < 0) o.rotation.y = Math.PI; return o;
+    };
+    const merlons = (x: number, w: number, y: number, d: number) => {
+      bx(w, .45, d, black, x, y + .22, GATE_Z);
+      const n = Math.max(2, Math.round(w / .62));
+      for (let i = 0; i < n; i++) for (const zf of [-1, 1]) {
+        const px = x - w / 2 + w / n * (i + .5), z = GATE_Z + zf * (d / 2 - .14);
+        B.box(.36, .38, .28, black, px, y + .64, z); B.box(.4, .12, .32, gold, px, y + .89, z);
+      }
+    };
+    const finial = (x: number, y: number, z: number) => { B.box(.3, .3, .3, gold, x, y + .15, z); B.sph(.19, lamp, x, y + .45, z); B.cone(.13, .5, gold, x, y + .82, z, 8); };
+    const lantern6 = (x: number, y: number, z: number, k: number) => {
+      B.box(.42 * k, .9 * k, .42 * k, lamp, x, y, z);
+      for (const dx of [-1, 1]) for (const dz of [-1, 1]) B.box(.06 * k, .98 * k, .06 * k, gold, x + dx * .21 * k, y, z + dz * .21 * k);
+      for (const dy of [-.48, 0, .48]) B.box(.5 * k, .07 * k, .5 * k, gold, x, y + dy * k, z);
+      B.cone(.38 * k, .34 * k, gold, x, y + .68 * k, z, 4, 0, Math.PI / 4); B.cone(.3 * k, .3 * k, gold, x, y - .66 * k, z, 4, Math.PI, Math.PI / 4);
+    };
+    bx(25, .14, 3.2, cream, 0, .07, GATE_Z);
+    // الأبراج
+    for (const s of [-1, 1]) {
+      const x = s * 5.4;
+      tbx(3, 10.2, 1.9, black, x, 5.1, GATE_Z, 3);
+      for (const e of [-1.18, 1.18]) { tbx(.66, 10, 2.2, cream, x + e, 5, GATE_Z, 2); bx(.8, .2, 2.34, gold, x + e, 1.65, GATE_Z); tbx(.85, 1.4, 2.4, e * s > 0 ? black : cream, x + e, .7, GATE_Z, 2); }
+      bx(3.3, .22, 2.35, gold, x, 10.1, GATE_Z); merlons(x, 3.2, 10.2, 2.25);
+      for (const e of [-1.4, 1.4]) finial(x + e, 11.1, GATE_Z);
+      for (const zf of [-1, 1]) {
+        const z = GATE_Z + zf * 1.2;
+        flat(1.6, 4.4, banner, x, 7.55, z, zf); bx(1.75, .1, .12, gold, x, 9.8, z);
+        for (const e of [-1.18, 1.18]) lantern6(x + e, 6.4, z + zf * .14, 1.1);
+        lantern6(x, 3.5, z, 1.2);
+      }
+      // السور الجانبي
+      const wx = s * 9.6;
+      tbx(5.4, 5.2, 1.4, cream, wx, 2.6, GATE_Z, 2.5); tbx(1.1, 4.6, 1.5, black, wx, 2.6, GATE_Z, 2);
+      bx(5.6, .18, 1.65, gold, wx, 5.25, GATE_Z); merlons(wx, 5.4, 5.3, 1.55); finial(s * 12.1, 6.2, GATE_Z);
+      for (const zf of [-1, 1]) {
+        for (const e of [-1.6, 1.6]) flat(.95, 2.9, win, wx + e, 2.6, GATE_Z + zf * .72, zf);
+        lantern6(wx, 2.6, GATE_Z + zf * .9, .8);
+      }
+      // أعمدة الباب
+      tbx(.9, 4.2, 1.5, black, s * 3.45, 2.1, GATE_Z, 2);
+      for (const zf of [-1, 1]) { const z = GATE_Z + zf * .88; B.cyl(.14, .14, 3, cream, s * 3.45, 2.5, z, 12); for (const y of [1, 4]) B.cyl(.24, .2, .24, gold, s * 3.45, y, z, 12); tbx(.62, .9, .5, cream, s * 3.45, .45, z, 1); }
+      bx(1.1, .22, 2, gold, s * 3.45, 4.2, GATE_Z);
+    }
+    // القوس المدبّب والواجهة
+    const C = .6, SPY = 4.2, top = archPts(3.9, C, 30);
+    const half = top.length >> 1;
+    extrude([...top.slice(0, half + 1), [0, 5.2], [-3.9, 5.2]], 1.5, black, 0, SPY, GATE_Z);
+    extrude([...top.slice(half), [3.9, 5.2], [0, 5.2]], 1.5, black, 0, SPY, GATE_Z);
+    archRing(3, C, 0, .12, 1.72, gold, SPY); archRing(3, C, .12, .36, 1.62, cream, SPY); archRing(3, C, .36, .46, 1.76, glow, SPY); archRing(3, C, .46, .9, 1.68, cream, SPY);
+    extrude(archPts(3, C, 30), .16, tymp, 0, SPY, GATE_Z); bx(6, .14, .3, gold, 0, SPY, GATE_Z);
+    bx(7.8, 1, 1.6, black, 0, 9.7, GATE_Z);
+    for (const zf of [-1, 1]) flat(7.6, .8, band, 0, 9.65, GATE_Z + zf * .82, zf);
+    for (const y of [9.17, 10.16]) bx(7.9, .14, 1.75, gold, 0, y, GATE_Z);
+    merlons(0, 7.6, 10.2, 1.6);
+    mesh(new THREE.CylinderGeometry(1.2, 1.2, .3, 32), gold, 0, 11.45, GATE_Z).rotation.x = Math.PI / 2;
+    for (const zf of [-1, 1]) flat(2.3, 2.3, seal, 0, 11.45, GATE_Z + zf * .17, zf);
+    // الممشى والفوانيس والأشجار الوردية (جهة الشارع)
+    tbx(5.4, .06, 9, cream, 0, .15, GATE_Z + 6, 3);
+    for (const s of [-1, 1]) {
+      bx(.3, .08, 9, black, s * 2.85, .16, GATE_Z + 6); bx(.08, .1, 9, gold, s * 2.65, .17, GATE_Z + 6);
+      for (const dz of [3, 6, 9]) { B.box(.55, .35, .55, black, s * 3.4, .18, GATE_Z + dz); lantern6(s * 3.4, .72, GATE_Z + dz, .65); }
+      for (const [tx, dz] of [[6.2, 2.7], [11.2, 2.4]]) {
+        const x = s * tx, z = GATE_Z + dz;
+        bx(2.2, .4, 1.4, black, x, .2, z); B.cyl(.1, .16, 1.5, mm(0x6b4a2b, .9), x, 1.1, z, 8);
+        for (let i = 0; i < 26; i++) { const f = i * 2.4, r = .95 * Math.sqrt((i % 13 + 1) / 13); B.sph(.36, i % 3 ? pink : pink2, x + Math.cos(f) * r, 2.2 + Math.sin(i * 1.7) * .55, z + Math.sin(f) * r * .7); }
+        for (const e of [-1.5, 1.5]) B.cone(.35, 1.3, leaf, x + e, .8, z, 8);
+      }
+    }
+    for (let i = 0; i < 2; i++) {                                       // مصراعان أسود وذهب
+      const s = i ? 1 : -1, L = leafX[i], X = -s * 1.5;
+      tbx(3, 4.2, .14, black, X, 2.1, 0, 2, L);
+      for (const zf of [-1, 1]) {
+        flat(2.92, 4.12, door, X, 2.1, zf * .08, zf, L);
+        bx(.07, 1.1, .1, gold, -s * 2.78, 2.1, zf * .15, L);
+      }
+    }
+    B.flush();
+  };
+
+  // ============ المستوى 2: بوابة بفوانيس — خشب وطابوق دافئ وفوانيس وأعمدة إنارة ============
+  const buildGate2 = () => {
+    const B = mkBatch(gateG), gold = GOLD(), iron = mm(0x24262a, .5, .5), glass = mm(0xffe9a0, .3, 0, 0xffc860, .9), W = GATE_HALF - .05, px = GATE_HALF + .55;
+    const brass = mm(0xb8873a, .35, .7), cap = mm(0x8c7249, .9), wood = tmat(woodTex(), .6);
+    for (const s of [-1, 1]) {
+      const x = s * px;
+      bx(1.2, .14, 1.4, gold, x, 2.4, GATE_Z);
+      mesh(new THREE.ConeGeometry(.95, .7, 4).rotateY(Math.PI / 4), cap, x, 5.3, GATE_Z);   // قلنسوة حجرية
+      B.cyl(.05, .05, .5, iron, x, 5.85, GATE_Z, 8);
+      B.cyl(.24, .24, .55, glass, x, 6.3, GATE_Z, 10); B.cyl(.3, .08, .2, gold, x, 6.7, GATE_Z, 10); B.cyl(.3, .3, .08, gold, x, 6.0, GATE_Z, 10);
+      const lx = s * (px + 1.5);                                                           // عمود إنارة حديد على الجانب
+      B.cyl(.07, .1, 3.4, iron, lx, 1.7, GATE_Z, 8); B.cyl(.2, .26, .3, iron, lx, .15, GATE_Z, 8);
+      B.tor(.2, .03, iron, lx, 3.0, GATE_Z, Math.PI * 2, Math.PI / 2);
+      B.cyl(.2, .2, .5, glass, lx, 3.65, GATE_Z, 10); B.cone(.3, .3, gold, lx, 4.05, GATE_Z, 4, 0, Math.PI / 4); B.sph(.07, gold, lx, 4.25, GATE_Z);
+    }
+    for (let i = 0; i < 2; i++) {                                                           // لمسات نحاسية على الخشب
+      const s = i ? 1 : -1, L = leafX[i], X = (u: number) => -s * u, BL = mkBatch(L);
+      for (const zf of [-1, 1]) for (const y of [.5, 1.8, 3.1]) for (let k = 1; k <= 5; k++) BL.sph(.05, brass, X(W * k / 6), y, zf * .1);
+      BL.tor(.18, .03, brass, X(W - .3), 1.5, .13); BL.flush();
+    }
+    B.flush(); void wood;
+  };
+
+  // ============ المستوى 3: حديد مزخرف — حجر فحمي وحديد أسود وكرات ذهبية (مختلف تماماً عن 2) ============
+  const buildGate3 = () => {
+    const B = mkBatch(gateG), gold = GOLD(), iron = mm(0x101113, .4, .6), stoneC = mm(0x5a5d62, .9), stoneD = mm(0x3c3f44, .9), W = GATE_HALF - .05, px = GATE_HALF + .6;
+    bx(2 * GATE_HALF + 1.4, .1, 2.4, stoneD, 0, .05, GATE_Z);
+    for (const s of [-1, 1]) {
+      const x = s * px;
+      bx(1.7, .5, 1.8, stoneD, x, .25, GATE_Z); bx(1.2, 4.4, 1.35, stoneC, x, 2.7, GATE_Z);
+      for (const zf of [-1, 1]) { B.box(.7, 2.6, .05, stoneD, x, 2.6, GATE_Z + zf * .69); B.box(.8, .06, .07, gold, x, 3.95, GATE_Z + zf * .7); B.box(.8, .06, .07, gold, x, 1.25, GATE_Z + zf * .7); }
+      bx(1.5, .3, 1.65, stoneD, x, 5.0, GATE_Z); bx(1.2, .2, 1.35, gold, x, 5.25, GATE_Z);
+      mesh(new THREE.SphereGeometry(.42, 16, 12), gold, x, 5.78, GATE_Z); B.cone(.07, .5, gold, x, 6.3, GATE_Z, 6);
+    }
+    bx(2 * GATE_HALF + .2, .16, .3, iron, 0, 4.3, GATE_Z);                                  // عارضة حديد علوية
+    for (let k = 0; k <= 12; k++) { const x = -GATE_HALF + k * GATE_HALF / 6; B.cone(.06, .3, gold, x, 4.53, GATE_Z, 5); if (k % 2 === 0) B.tor(.28, .025, iron, x + GATE_HALF / 12 * 0, 4.0, GATE_Z, Math.PI, 0, 0, 0); }
+    B.cyl(.45, .45, .08, gold, 0, 4.85, GATE_Z, 24, Math.PI / 2); B.tor(.5, .04, gold, 0, 4.85, GATE_Z); star(.5, iron, 0, 4.85, GATE_Z + .06);
+    for (let i = 0; i < 2; i++) {
+      const s = i ? 1 : -1, L = leafX[i], X = (u: number) => -s * u, BL = mkBatch(L);
+      for (const y of [.3, 1.0, 2.7, 3.45]) BL.box(W, y === .3 || y === 3.45 ? .22 : .12, .18, iron, X(W / 2), y, 0);
+      for (const u of [.07, W - .07]) BL.box(.14, 3.6, .2, iron, X(u), 1.8, 0);
+      for (let k = 1; k <= 11; k++) { const u = W * k / 12; BL.box(.05, 3.3, .09, iron, X(u), 1.85, 0); BL.cone(.07, .34, iron, X(u), 3.77, 0, 4); BL.sph(.045, gold, X(u), 3.58, 0); }
+      for (let k = 0; k < 4; k++) { const cx = X(W * (k + .5) / 4); BL.tor(.3, .03, iron, cx, 1.85, 0); BL.tor(.15, .025, gold, cx, 1.85, .01); BL.sph(.05, gold, cx, 1.85, .03); }
+      BL.cyl(.25, .25, .06, gold, X(W - .45), 2.15, .1, 20, Math.PI / 2); BL.tor(.15, .03, gold, X(W - .3), 1.3, .12);
+      BL.flush();
+    }
+    B.flush();
+  };
+  let gateSignTexCache: THREE.CanvasTexture | null = null;
+  const gateSignTex = () => {
+    if (gateSignTexCache) return gateSignTexCache;
+    const c = document.createElement('canvas'); c.width = 1024; c.height = 270; const g = c.getContext('2d')!;
+    g.fillStyle = '#ffe9a0'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.direction = 'rtl'; g.font = 'bold 120px sans-serif';
+    g.shadowColor = 'rgba(0,0,0,.6)'; g.shadowBlur = 8; g.fillText('حياة المزارع العراقي', 512, 140);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return (gateSignTexCache = t);
   };
   setGate(0);
-
 
   // ---------- الشارع الطويل (ذهاب وإياب) ----------
   const ROAD_Z = 70, ROAD_W = 12, ROAD_LEN = 400;
@@ -2175,11 +2604,9 @@ export function createWorld(scene: THREE.Scene) {
       if (kind === 'tower') { towerLv = Math.max(0, Math.min(6, n)); towerLvCb?.(towerLv); return; }
       if (kind === 'coop' || kind === 'goatpen' || kind === 'cowpen') { setPen(kind, n); return; }
       if (kind === 'wall') { setWall(n); return; }
-      const v = Math.max(0, Math.min(9, n));
+      const v = Math.max(0, Math.min(kind === 'market' ? 4 : 5, n));
       if (kind === 'gate') setGate(v);
     },
-    /** اسم صاحب المزرعة على لوحة البوابة */
-    setOwnerName(n: string) { n = n.trim().slice(0, 24); if (n !== ownerName) { ownerName = n; setGate(gateLv); } },
     /** اسم السوق على اللوحة */
     get marketName() { return marketName; },
     setMarketName(n: string) { marketName = n.trim().slice(0, 24) || 'سوق المزارع'; setMarket(marketLv); },
