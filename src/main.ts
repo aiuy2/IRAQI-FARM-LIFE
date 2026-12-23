@@ -13,7 +13,7 @@ import { initSocial } from './systems/social';
 import { initProfile } from './systems/profile';
 import { Pavers, PAVERS, PAVER_BY_ID, PAVER_REFUND, paverThumb, PAVER_LIMIT, type PaverItem, type PaverResult } from './systems/pavers';
 import { Hunting, TOWER } from './systems/hunting';
-import { createWorker, WORKER_PRICE_GEMS, type WorkerOps } from './systems/worker';
+import { createWorker, WORKER_PRICE_GEMS, HELPER_PRICE_GEMS, type WorkerOps } from './systems/worker';
 import { towerThumb } from './systems/towerLevels';
 import { snapshot } from './systems/thumbs';
 import { createHut, HUT_PRICES, hutInGems, hutArea } from './systems/hut';
@@ -203,8 +203,17 @@ const workerOps: WorkerOps = {
   pay: n => { if (state.money < n) return false; state.money -= n; updateHud(); return true; }
 };
 const worker = createWorker(scene, workerOps, saved.worker);
+const shaghool = createWorker(scene, workerOps, saved.worker, true);
+worker.setPartner(shaghool); shaghool.setPartner(worker);
+worker.setBuyHelperHandler(() => {
+  if (!worker.owned || shaghool.owned) return false;
+  if (state.gems < HELPER_PRICE_GEMS) { message(`شاغول سعره ${fmt(HELPER_PRICE_GEMS)} جوهرة 💎 وعندك ${fmt(state.gems)} بس.`, 4500); return false; }
+  state.gems -= HELPER_PRICE_GEMS; shaghool.hire(); worker.welcome(); save(false); updateHud();
+  const r = world.getPlaces().rest; player.position.set(r[0] + 3.2, 0, r[1] + 3.2);
+  message('👨‍🌾 وصل شاغول ابن عمة العامل!', 4500); return true;
+});
 world.setRestOwned(worker.owned);
-world.onRestMove((x, z) => worker.moveTo(x, z));
+world.onRestMove((x, z) => { worker.moveTo(x, z); shaghool.moveTo(x, z); });
 /** يدور أقرب مكان فاضي (بدون مباني أو محاصيل) للاعب حتى تنبني الاستراحة عليه */
 function placeRestFree() {
   const px = player.position.x, pz = player.position.z; let best: [number, number] | null = null, bd = Infinity;
@@ -904,7 +913,7 @@ function collect(): SaveData {
     tankLevel: state.tankLevel, pumpLevel: state.pumpLevel, tankColor: state.tankColor,
     dripOwned: state.dripOwned, dripOn: state.dripOn, weather: atm.serialize(),
     time: state.time, day: state.day, estate: state.estate, estateMax: state.estateMax, marketName: world.marketName, animalNames: { ...animalNames }, animals: { ...animalCount }, flag: state.flag,
-    produce: { ...produce }, care: JSON.parse(JSON.stringify(care)), hunt: hunt.serialize(), worker: worker.serialize()
+    produce: { ...produce }, care: JSON.parse(JSON.stringify(care)), hunt: hunt.serialize(), worker: { ...worker.serialize(), helper: shaghool.owned }
   };
 }
 function save(manual: boolean) {
@@ -1607,6 +1616,7 @@ function animate() {
   runDrip(dt);
   farm.update(dt);
   worker.update(dt, player.position, state.time);
+  shaghool.update(dt, player.position, state.time);
 
   hudTimer += dt;
   if (hudTimer > 0.25) { hudTimer = 0; updateHud(); }
