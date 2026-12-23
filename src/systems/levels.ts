@@ -63,7 +63,6 @@ const titleOf = (lv: number) => `${TITLES[tierOf(lv)][1]} ${TITLES[tierOf(lv)][2
 type Row = { user_id: string; name: string; avatar: string | null; level: number; progress: number; play_seconds: number; pos: number };
 const el = (tag: string, cls = '', text = '') => { const e = document.createElement(tag); e.className = cls; e.textContent = text; return e; };
 const button = (text: string, cls: string, fn: () => void) => { const b = el('button', cls, text) as HTMLButtonElement; b.type = 'button'; b.onclick = fn; return b; };
-const hours = (s: number) => s < 3600 ? `${Math.floor(s / 60)} دقيقة` : `${Math.floor(s / 3600)} ساعة`;
 
 export function initLevels(saved: Progress | undefined, snapshot: () => SaveData, message: (t: string, ms?: number) => void) {
   const pr = { a: Number(saved?.a) || 0, t: Number(saved?.t) || 0, x: Number(saved?.x) || 0, d: saved?.d ?? { day: '', c: {}, got: [] } as Daily };
@@ -179,7 +178,7 @@ export function initLevels(saved: Progress | undefined, snapshot: () => SaveData
   function row(r: Row, mine: boolean) {
     const box = el('div', 'lb-item'), line = el('div', `lb-row${mine ? ' me' : ''}`);
     const av = avatar(r);
-    const name = el('div', 'lb-name'); name.append(el('b', '', r.name), el('em', 'lb-title', titleOf(r.level)), el('small', '', `المزرعة ${r.progress}% · ${hours(r.play_seconds)}`));
+    const name = el('div', 'lb-name'); name.append(el('b', '', r.name), el('em', 'lb-title', titleOf(r.level)), el('small', '', `المزرعة ${r.progress}%`));
     line.append(el('span', 'lb-pos', ['🥇', '🥈', '🥉'][r.pos - 1] ?? String(r.pos)), av, name, el('strong', '', String(r.level)));
     box.append(line);
     line.onclick = () => showCard(r, mine);
@@ -209,7 +208,7 @@ export function initLevels(saved: Progress | undefined, snapshot: () => SaveData
   card.onclick = e => { if (e.target === card) card.classList.add('hidden'); };
   function showCard(r: Row, mine: boolean) {
     const box = el('div', 'pc-box'), stats = el('div', 'pc-stats');
-    for (const [v, t] of [[String(r.level), 'اللفل'], [`#${r.pos}`, 'الترتيب'], [`${r.progress}%`, 'المزرعة'], [hours(r.play_seconds), 'وقت اللعب']]) {
+    for (const [v, t] of [[String(r.level), 'اللفل'], [`#${r.pos}`, 'الترتيب'], [`${r.progress}%`, 'المزرعة']]) {
       const c = el('div'); c.append(el('b', '', v), el('small', '', t)); stats.append(c);
     }
     box.append(button('✖', 'lv-close', () => card.classList.add('hidden')), avatar(r), el('h3', '', r.name), el('div', 'lv-title', titleOf(r.level)), stats);

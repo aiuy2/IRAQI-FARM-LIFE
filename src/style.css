@@ -677,3 +677,4 @@ body.hunt-climb #joyZone, body.hunt-climb #autoBtn, body.hunt-top #autoBtn, body
 .pc .lb-more{width:100%}
 .pc .lb-more button{flex:1}
 @media (prefers-reduced-motion:reduce){.pc-box{animation:none}}
+.pc-stats{grid-template-columns:repeat(3,1fr)}
