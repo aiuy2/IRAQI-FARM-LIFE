@@ -515,3 +515,24 @@ body.hunt-climb #joyZone, body.hunt-climb #autoBtn, body.hunt-top #autoBtn, body
 .store-thumb.tower-thumb { background: linear-gradient(#8fcdf0, #e6f1d8 78%, #7aa65a) !important; }
 .store-thumb.tower-thumb img { object-fit: contain; padding: 2px; }
 .store-tool .store-thumb.tower-thumb { width: 96px; height: 96px; border-radius: 14px; }
+
+/* لفل وترتيب اللاعبين */
+.lb{position:fixed;inset:0;z-index:1000;display:flex;flex-direction:column;background:#e3f8f2;color:#2f6b57}
+.lb.hidden,.lb-more.hidden{display:none}
+.lb-head{display:flex;align-items:center;gap:12px;padding:calc(env(safe-area-inset-top,0px) + 14px) 14px 14px;background:#17634c;color:#fff;font-size:22px}
+.lb-head b{flex:1;text-align:center}
+.lb-x{background:none;border:0;color:#fff;font-size:22px}
+.lb-info{padding:10px;text-align:center;background:#1f5fae;color:#ffe45c;font-weight:700}
+.lb-cols,.lb-row{display:grid;grid-template-columns:44px 46px 1fr auto;align-items:center;gap:8px}
+.lb-cols{padding:8px 16px;font-size:13px}
+.lb-cols span:nth-child(2){grid-column:2/4}
+.lb-list{flex:1;overflow-y:auto;padding:0 8px;text-align:center}
+.lb-row{margin:5px 0;padding:8px;background:#d3ebe4;border-radius:8px;text-align:right}
+.lb-row.me{background:#ffcb1f;color:#4a3300}
+.lb-pos{text-align:center;font-size:20px;font-weight:800}
+.lb-av{width:44px;height:44px;border-radius:50%;background:#7cc7ae center/cover;color:#fff;display:grid;place-items:center;font-style:normal}
+.lb-name{display:flex;flex-direction:column;min-width:0;overflow:hidden;white-space:nowrap}
+.lb-row strong{font-size:20px}
+.lb-more{display:flex;gap:8px;justify-content:center;padding:4px}
+.lb-more button{border:0;border-radius:10px;padding:9px 14px;background:#17634c;color:#fff;font-weight:700}
+#rankBtn{position:fixed;top:calc(max(8px,env(safe-area-inset-top)) + 46px);left:max(8px,env(safe-area-inset-left));height:36px;border:0;border-radius:12px;padding:0 12px;font-size:13px;font-weight:700;color:#fff;background:#17634c;pointer-events:auto}

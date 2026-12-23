@@ -28,7 +28,7 @@ async function authCall(path: string, body: unknown) {
   return res.json();
 }
 let sessionBusy: Promise<Session> | null = null;
-async function ensureSession(): Promise<Session> {
+export async function ensureSession(): Promise<Session> {
   if (!session) session = readSession();
   if (session && session.exp - 60 > Date.now() / 1000) return session;
   if (sessionBusy) return sessionBusy;
@@ -42,7 +42,7 @@ async function ensureSession(): Promise<Session> {
   })();
   try { return await sessionBusy; } finally { sessionBusy = null; }
 }
-async function api<T>(path: string, o: { method?: string; body?: unknown; prefer?: string } = {}): Promise<T> {
+export async function api<T>(path: string, o: { method?: string; body?: unknown; prefer?: string } = {}): Promise<T> {
   const s = await ensureSession();
   const res = await fetch(`${SUPABASE_URL}/rest/v1/${path}`, {
     method: o.method ?? 'GET',

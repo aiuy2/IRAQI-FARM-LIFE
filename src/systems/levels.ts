@@ -1,0 +1,126 @@
+// لفل اللاعب (حتى 500) + ترتيب اللاعبين
+import { CROPS, ESTATE, ESTATE_KINDS, HOUSE_NAMES, TANK_TIERS, PUMP_TIERS } from '../config';
+import { WALL_BLOCKS, WALL_MAX, wallCount } from '../wall';
+import { visiting, beginVisit, type SaveData } from './save';
+import { api, ensureSession, socialConfigured } from './social';
+
+export const MAX_LEVEL = 500;
+// نسب النقاط: غيّرها من هنا
+const XP = { house: 300, estate: 150, wallBlock: 3, tank: 100, pump: 100, drip: 150, animal: 30, gemPalm: 40, secondsPerPoint: 10 };
+const KILL_XP: Record<string, number> = { pig: 6, wolf: 8, jackal: 5, fox: 5 };
+
+export type Progress = { a: number; t: number };   // a: أعلى نقاط تطوير/شراء · t: ثواني اللعب
+const needFor = (lv: number) => lv < 14 ? 40 : 40 + (lv - 13) * 3;   // سريع حتى 14 وبعدها يطول
+export function levelOf(xp: number) {
+  let level = 1;
+  while (level < MAX_LEVEL && xp >= needFor(level)) xp -= needFor(level++);
+  return { level, into: xp, need: needFor(level) };
+}
+
+/** يحسب من حالة المزرعة نفسها، فاللاعب القديم ياخذ نقاطه، والبيع وإعادة الشراء ما يزيدها */
+function evaluate(s: SaveData) {
+  const est = (s.estateMax ?? {}) as Record<string, number>, house = s.houseMax ?? s.houseLevel ?? 0;
+  const wall = wallCount(Number(s.estate?.wall)), tank = s.tankLevel ?? 0, pump = s.pumpLevel ?? 0;
+  const parts: [number, number][] = [[house, HOUSE_NAMES.length - 1], [wall, WALL_BLOCKS * WALL_MAX], [tank, TANK_TIERS.length - 1], [pump, PUMP_TIERS.length - 1], [s.dripOwned ? 1 : 0, 1]];
+  let xp = house * XP.house + wall * XP.wallBlock + tank * XP.tank + pump * XP.pump + (s.dripOwned ? XP.drip : 0);
+  for (const k of ESTATE_KINDS) if (k !== 'wall') { const v = est[k] ?? 0; xp += v * XP.estate; parts.push([v, ESTATE[k].tiers.length - 1]); }
+  for (const n of Object.values(s.animals ?? {})) xp += n * XP.animal;
+  xp += (s.crops ?? []).filter(c => c.gem && CROPS[c.type]?.kind === 'palm').length * XP.gemPalm;
+  const pct = Math.floor(100 * parts.reduce((n, [v, m]) => n + Math.min(1, v / Math.max(1, m)), 0) / parts.length);
+  return { xp, pct };
+}
+
+type Row = { user_id: string; name: string; avatar: string | null; level: number; progress: number; play_seconds: number; pos: number };
+const el = (tag: string, cls = '', text = '') => { const e = document.createElement(tag); e.className = cls; e.textContent = text; return e; };
+const button = (text: string, cls: string, fn: () => void) => { const b = el('button', cls, text) as HTMLButtonElement; b.type = 'button'; b.onclick = fn; return b; };
+const hours = (s: number) => s < 3600 ? `${Math.floor(s / 60)} دقيقة` : `${Math.floor(s / 3600)} ساعة`;
+
+export function initLevels(saved: Progress | undefined, snapshot: () => SaveData, message: (t: string, ms?: number) => void) {
+  const pr: Progress = { a: Number(saved?.a) || 0, t: Number(saved?.t) || 0 };
+  let level = 0, xp = 0, pct = 0, last = Date.now();
+  const pill = el('span', 'cur-pill lv-pill');
+  document.querySelector('#gems')?.after(pill);
+
+  function refresh() {
+    const s = snapshot(), r = evaluate(s);
+    pr.a = Math.max(pr.a, r.xp); pct = r.pct;
+    const kills = Object.entries(s.hunt?.kills ?? {}).reduce((n, [k, v]) => n + v * (KILL_XP[k] ?? 0), 0);
+    xp = pr.a + kills + Math.floor(pr.t / XP.secondsPerPoint);
+    const now = levelOf(xp);
+    if (level && now.level > level) message(`مبروك 🎖️ وصلت لفل ${now.level}`, 3000);
+    level = now.level; pill.textContent = `🎖️ ${level}`;
+  }
+
+  async function upload() {
+    if (visiting || !socialConfigured) return;
+    const s = await ensureSession();
+    const mine = await api<unknown[]>(`social_profiles?id=eq.${s.uid}&select=id`);
+    if (!mine.length) await api('rpc/create_social_profile', { method: 'POST', body: { p_name: localStorage.getItem('iraqi-farm-life-chat-name-v1') || 'مزارع' } });
+    await api('leaderboard?on_conflict=user_id', { method: 'POST', prefer: 'resolution=merge-duplicates,return=minimal',
+      body: { user_id: s.uid, level, xp, progress: pct, play_seconds: Math.floor(pr.t) } });
+  }
+
+  const panel = el('div', 'lb hidden'); panel.dir = 'rtl'; document.body.appendChild(panel);
+  const list = el('div', 'lb-list'), foot = el('div');
+  const info = el('div', 'lb-info');
+  const head = el('div', 'lb-head'); head.append(button('✖', 'lb-x', () => panel.classList.add('hidden')), el('b', '', 'ترتيب اللاعبين'));
+  const cols = el('div', 'lb-cols'); cols.append(el('span', '', 'الترتيب'), el('span', '', 'الاسم'), el('span', '', 'اللفل'));
+  panel.append(head, info, cols, list, foot);
+
+  function row(r: Row, mine: boolean) {
+    const box = el('div', 'lb-item'), line = el('div', `lb-row${mine ? ' me' : ''}`), more = el('div', 'lb-more hidden');
+    const av = el('i', 'lb-av', r.avatar ? '' : r.name.slice(0, 1)); if (r.avatar) av.style.backgroundImage = `url(${r.avatar})`;
+    const name = el('div', 'lb-name'); name.append(el('b', '', r.name), el('small', '', `المزرعة ${r.progress}% · ${hours(r.play_seconds)}`));
+    line.append(el('span', 'lb-pos', ['🥇', '🥈', '🥉'][r.pos - 1] ?? String(r.pos)), av, name, el('strong', '', String(r.level)));
+    box.append(line, more);
+    if (!mine) {
+      line.onclick = () => more.classList.toggle('hidden');
+      const ask = button('➕ إرسال طلب', '', async () => {
+        ask.disabled = true;
+        try {
+          const s = await ensureSession();
+          const old = await api<unknown[]>(`friendships?or=(and(from_id.eq.${s.uid},to_id.eq.${r.user_id}),and(from_id.eq.${r.user_id},to_id.eq.${s.uid}))&select=id`);
+          if (!old.length) await api('friendships', { method: 'POST', body: { from_id: s.uid, to_id: r.user_id }, prefer: 'return=minimal' });
+          ask.textContent = old.length ? 'اكو طلب أو صداقة من قبل' : 'انرسل الطلب ✅';
+        } catch { ask.disabled = false; message('ما انرسل الطلب، تأكد من النت.'); }
+      });
+      more.append(ask, button('🚜 زيارة المزرعة', '', async () => {
+        try {
+          const v = (await api<{ id: string; name: string; avatar: string | null; data: Partial<SaveData> | null; updated_at: string }[]>('rpc/get_farm_visit', { method: 'POST', body: { p_id: r.user_id } }))[0];
+          if (!v?.data) return message('هذا اللاعب بعد ما ناشر مزرعته.');
+          if (beginVisit({ id: v.id, name: v.name, avatar: v.avatar, at: v.updated_at, data: v.data })) location.reload();
+        } catch { message('ما كدرت أفتح المزرعة.'); }
+      }));
+    }
+    return box;
+  }
+
+  async function open() {
+    refresh(); panel.classList.remove('hidden');
+    const n = levelOf(xp);
+    info.textContent = level >= MAX_LEVEL ? `لفلك ${level} (الأعلى)` : `لفلك ${level} · ${n.into}/${n.need} للفل الجاي`;
+    list.textContent = 'جاري التحميل…'; foot.textContent = '';
+    try {
+      await upload();
+      const uid = (await ensureSession()).uid;
+      const rows = await api<Row[]>('rpc/get_leaderboard', { method: 'POST', body: {} });
+      list.textContent = rows.length ? '' : 'بعد ماكو لاعبين، أنت أول واحد.';
+      for (const r of rows) if (r.pos <= 100) list.append(row(r, r.user_id === uid));
+      const me = rows.find(r => r.user_id === uid); if (me) foot.append(row(me, true));
+    } catch { list.textContent = 'ما كدرت أجيب الترتيب. تأكد من النت ومن تشغيل ملف supabase/leaderboard.sql'; }
+  }
+
+  if (visiting) pill.remove();
+  document.querySelector('#friendsSide')?.after(button('🎖️ ترتيب اللاعبين', 'lb-open', () => void open()));
+  const top = button('🎖️ ترتيب اللاعبين', 'lb-open', () => void open()); top.id = 'rankBtn';
+  if (!visiting) document.querySelector('#storeBtn')?.before(top);
+
+  refresh();
+  setInterval(() => {
+    const now = Date.now();
+    if (!document.hidden && !visiting) pr.t += Math.min(5, (now - last) / 1000);
+    last = now; refresh();
+  }, 3000);
+  setInterval(() => { if (!document.hidden) void upload().catch(() => {}); }, 120000);
+  return { serialize: (): Progress => ({ ...pr }) };
+}

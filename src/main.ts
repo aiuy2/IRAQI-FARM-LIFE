@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import './style.css';
 import { createWorld, PUMP_POS, WELL_POS, TANK_POS, MARKET_POS, HOUSE_POS, type PlaceKind } from './world';
 import { createPlayer } from './player';
+import { initLevels } from './systems/levels';
 import { loadGame, saveGame, visiting, type SaveData } from './systems/save';
 import { FarmSystems, type Crop } from './systems/farm';
 import { setFoliageLight } from './systems/trees';
@@ -74,6 +75,7 @@ let pe: PaverEdit | null = null;
 
 // ---------- الحالة والتحميل ----------
 const saved = loadGame();
+let levels: ReturnType<typeof initLevels> | undefined;
 const hut = createHut(scene, saved.hut);
 { const paved0 = farm.paved; farm.paved = (x, z) => paved0!(x, z) || hut.covers(x, z, 0.3); }
 const clampLv = (v: unknown, max: number) => Math.max(0, Math.min(max, Math.floor(Number(v)) || 0));
@@ -918,7 +920,8 @@ function collect(): SaveData {
     tankLevel: state.tankLevel, pumpLevel: state.pumpLevel, tankColor: state.tankColor,
     dripOwned: state.dripOwned, dripOn: state.dripOn, weather: atm.serialize(),
     time: state.time, day: state.day, estate: state.estate, estateMax: state.estateMax, marketName: world.marketName, animalNames: { ...animalNames }, animals: { ...animalCount }, flag: state.flag,
-    produce: { ...produce }, care: JSON.parse(JSON.stringify(care)), hunt: hunt.serialize(), worker: { ...worker.serialize(), helper: shaghool.owned }
+    produce: { ...produce }, care: JSON.parse(JSON.stringify(care)), hunt: hunt.serialize(), worker: { ...worker.serialize(), helper: shaghool.owned },
+    progress: levels?.serialize() ?? saved.progress
   };
 }
 function save(manual: boolean) {
@@ -945,6 +948,7 @@ if (visiting) {
   document.body.classList.add('visiting');
   social.mountVisitBar();
 }
+levels = initLevels(saved.progress, collect, message);
 setInterval(() => save(false), 15000);
 document.addEventListener('visibilitychange', () => { if (document.hidden) save(false); });
 addEventListener('pagehide', () => save(false));
