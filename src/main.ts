@@ -453,10 +453,11 @@ function hutSpot(): [number, number] | null {
 function hutThumb(lv: number) {
   const k = 'hut' + lv;
   if (!thumbs.has(k)) {
-    const { level, max, x, z } = hut.save;
+    const { level, max, x, z } = hut.save, rot = hut.rot;
+    hut.place(x, z, 0);
     hut.setLevel(lv);
     thumbs.set(k, snapshot(scene, new THREE.Vector3(x + 3.5, 5.5, z + 14), new THREE.Vector3(x, 1.5, z), [hut.group]));
-    hut.setLevel(level); hut.save.max = max;
+    hut.setLevel(level); hut.save.max = max; hut.place(x, z, rot);
   }
   return thumbs.get(k);
 }
@@ -1252,28 +1253,30 @@ let mv: { kind: PlaceKind; orig: [number, number]; x: number; z: number; ok: boo
 // ---------- نقل نبتة (نخلة أو أي شتلة) ----------
 let pm: { crop: Crop; ox: number; oz: number; ok: boolean } | null = null;
 // 🛖 نقل الكوخ: يتبع اللاعب، أخضر = صالح
-let hm: { ox: number; oz: number; nx: number; nz: number; ok: boolean; mark: THREE.Mesh } | null = null;
+let hm: { ox: number; oz: number; or: number; nx: number; nz: number; ok: boolean; mark: THREE.Mesh } | null = null;
 function startHutMove() {
   const mark = new THREE.Mesh(new THREE.PlaneGeometry(9.6, 8), new THREE.MeshBasicMaterial({ color: 0x33dd55, transparent: true, opacity: 0.35, depthWrite: false }));
   mark.rotation.x = -Math.PI / 2; scene.add(mark);
-  hm = { ox: hut.save.x, oz: hut.save.z, nx: 0, nz: 0, ok: false, mark };
+  hm = { ox: hut.save.x, oz: hut.save.z, or: hut.rot, nx: 0, nz: 0, ok: false, mark };
   $('#moveMenu').classList.add('hidden'); $('#moveBar').classList.remove('hidden');
   message('امشِ ودوّر الكاميرا: الكوخ يتبعك. أخضر = صالح، أحمر = غير صالح، وبعدين تثبيت.');
 }
 function updateHutMove() {
   if (!hm) return;
   const x = Math.round(player.position.x - Math.sin(cameraAngle) * 6.5) + hm.nx, z = Math.round(player.position.z - Math.cos(cameraAngle) * 6.5) + hm.nz;
-  hut.place(x, z); hm.mark.position.set(x, 0.12, z);
+  // الباب دائماً باتجاه اللاعب (بخطوات 90 درجة)
+  const rot = Math.round(cameraAngle / (Math.PI / 2)) * (Math.PI / 2), c = Math.cos(rot), s = Math.sin(rot);
+  hut.place(x, z, rot); hm.mark.position.set(x, 0.12, z); hm.mark.rotation.z = rot;
   hm.ok = Math.abs(x) <= 40 && Math.abs(z) <= 40;
   for (let dx = -4.8; hm.ok && dx <= 4.81; dx += 1.1) for (let dz = -4; hm.ok && dz <= 4.01; dz += 1) {
-    const px = x + dx, pz = z + dz;
+    const px = x + dx * c + dz * s, pz = z - dx * s + dz * c;
     hm.ok = !world.isBlocked(px, pz, 0.6) && !pavers.covers(px, pz) && !world.onTrack(px, pz) && !worker.blocks(px, pz, 0.6) && farmCrops().every(c => Math.hypot(c.x - px, c.z - pz) > 1);
   }
   (hm.mark.material as THREE.MeshBasicMaterial).color.set(hm.ok ? 0x33dd55 : 0xee3333);
 }
 function endHutMove(restore: boolean) {
   if (!hm) return;
-  if (restore) hut.place(hm.ox, hm.oz);
+  if (restore) hut.place(hm.ox, hm.oz, hm.or);
   scene.remove(hm.mark); hm = null; $('#moveBar').classList.add('hidden');
 }
 function startPlantMove(target?: Crop) {
@@ -1542,7 +1545,7 @@ function animate() {
   hut.update(player.position);
   if (hut.seated) {
     if (!hutSat) { hutSat = true; player.setSeated(true); }
-    const q = hut.seat; player.position.set(q.x, -0.3, q.z); player.facing.set(0, 0, -1); player.group.rotation.y = Math.PI;
+    const q = hut.seat; player.position.set(q.x, -0.3, q.z); player.facing.set(-Math.sin(hut.rot), 0, -Math.cos(hut.rot)); player.group.rotation.y = Math.PI + hut.rot;
     hut.camera(camera);
   } else if (hutSat) { hutSat = false; player.setSeated(false); player.position.y = 0; }
   camera.updateMatrixWorld(); world.tvPlace(camera);   // قائمة التلفزيون فوق التلفزيون

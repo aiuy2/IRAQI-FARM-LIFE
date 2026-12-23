@@ -3,7 +3,7 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { TV_ALBUMS } from '../config';
 
 /** 🛖 الكوخ والبلازما: 10 مستويات · مسطبة يگعد عليها اللاعب والشاشة گبالة */
-export type HutSave = { level: number; max: number; x: number; z: number };
+export type HutSave = { level: number; max: number; x: number; z: number; rot?: number };
 export const HUT_PRICES = [50000, 120000, 250000, 1700, 1800, 1850, 1900, 2000, 2500, 3000];
 export const hutInGems = (lv: number) => lv >= 4;
 
@@ -317,7 +317,7 @@ export function createHut(scene: THREE.Scene, saved?: HutSave) {
     }
   }
 
-  const sync = () => { group.position.set(s.x, 0, s.z); group.visible = s.level > 0; build(s.level); };
+  const sync = () => { group.position.set(s.x, 0, s.z); group.rotation.y = s.rot ?? 0; group.visible = s.level > 0; build(s.level); };
   sync();
 
   const btn = document.createElement('button');
@@ -409,7 +409,15 @@ export function createHut(scene: THREE.Scene, saved?: HutSave) {
   btn.onclick = () => sit(true);
   document.addEventListener('visibilitychange', () => { if (document.hidden && seated && !picking) sit(false); });
 
-  const local = (x: number, z: number) => [x - s.x, z - s.z];
+  // تحويل بين إحداثيات العالم وإحداثيات الكوخ (حسب دورانه)
+  const local = (x: number, z: number) => {
+    const r = s.rot ?? 0, c = Math.cos(r), n = Math.sin(r), dx = x - s.x, dz = z - s.z;
+    return [dx * c - dz * n, dx * n + dz * c];
+  };
+  const world = (lx: number, lz: number) => {
+    const r = s.rot ?? 0, c = Math.cos(r), n = Math.sin(r);
+    return { x: s.x + lx * c + lz * n, z: s.z - lx * n + lz * c };
+  };
   return {
     group, save: s,
     get seated() { return seated; },
@@ -425,10 +433,11 @@ export function createHut(scene: THREE.Scene, saved?: HutSave) {
       return on;
     },
     /** مكان گعدة اللاعب على المسطبة */
-    get seat() { return { x: s.x, z: s.z + benchZ }; },
+    get seat() { return world(0, benchZ); },
+    get rot() { return s.rot ?? 0; },
     stand() { if (seated) sit(false); },
     setLevel(lv: number) { sit(false); s.level = lv; s.max = Math.max(s.max, lv); sync(); },
-    place(x: number, z: number) { sit(false); s.x = x; s.z = z; group.position.set(x, 0, z); },
+    place(x: number, z: number, rot = s.rot ?? 0) { sit(false); s.x = x; s.z = z; s.rot = rot; group.position.set(x, 0, z); group.rotation.y = rot; },
     /** المساحة المحجوزة كلها (للزراعة والعامل) */
     covers(x: number, z: number, r: number) { const [dx, dz] = local(x, z); return s.max > 0 && Math.abs(dx) < 4.8 + r && Math.abs(dz) < 4.2 + r; },
     /** العوائق الصلبة للاعب: الحيطان والطاولة */
@@ -441,7 +450,7 @@ export function createHut(scene: THREE.Scene, saved?: HutSave) {
       return back || side || table;
     },
     update(player: THREE.Vector3) {
-      const near = s.level > 0 && Math.hypot(player.x - s.x, player.z - (s.z + benchZ)) < 2.2;
+      const near = s.level > 0 && Math.hypot(player.x - world(0, benchZ).x, player.z - world(0, benchZ).z) < 2.2;
       btn.style.display = near && !seated ? 'block' : 'none';
       btn.textContent = '🪑 اگعد';
       const [dx, dz] = local(player.x, player.z), [hw, hd] = size(s.level || 1);
@@ -454,8 +463,10 @@ export function createHut(scene: THREE.Scene, saved?: HutSave) {
     },
     camera(cam: THREE.Camera) {
       const R = benchZ + 2.1 - tz, k = Math.abs(lookYaw) / 1.75;
-      cam.position.set(s.x + Math.sin(lookYaw) * R, 2.35 + lookPitch * 0.6, s.z + tz + Math.cos(lookYaw) * R);
-      cam.lookAt(s.x, THREE.MathUtils.lerp(tvY, 0.85, Math.max(k, lookPitch)), s.z + THREE.MathUtils.lerp(tvZ, tz, Math.max(k, lookPitch)));
+      const p = world(Math.sin(lookYaw) * R, tz + Math.cos(lookYaw) * R);
+      const t = world(0, THREE.MathUtils.lerp(tvZ, tz, Math.max(k, lookPitch)));
+      cam.position.set(p.x, 2.35 + lookPitch * 0.6, p.z);
+      cam.lookAt(t.x, THREE.MathUtils.lerp(tvY, 0.85, Math.max(k, lookPitch)), t.z);
       cam.updateMatrixWorld();
     }
   };
