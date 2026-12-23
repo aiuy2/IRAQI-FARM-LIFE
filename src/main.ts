@@ -1590,6 +1590,13 @@ function animate() {
     player.position.x + Math.sin(cameraAngle) * Math.cos(pitch) * R,
     tgtY + Math.sin(pitch) * R,
     player.position.z + Math.cos(cameraAngle) * Math.cos(pitch) * R);
+  // الحائط الخارجي (±45): إذا اللاعب جوه السور، الكاميرا تبقى جوه وياه وترتفع بدل ما تطلع ورا الحائط
+  const IN = 44.2, pp = player.position;
+  if (wallCount(state.estate.wall) > 0 && Math.abs(pp.x) < 45 && Math.abs(pp.z) < 45) {
+    const cx = THREE.MathUtils.clamp(camera.position.x, -IN, IN), cz = THREE.MathUtils.clamp(camera.position.z, -IN, IN);
+    const lost = Math.hypot(camera.position.x - cx, camera.position.z - cz);
+    camera.position.set(cx, camera.position.y + lost * 0.7, cz);
+  }
   camera.lookAt(player.position.x, 1.2, player.position.z);
   peekCamera(camera);
   paverFollow();
