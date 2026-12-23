@@ -12,7 +12,19 @@ const WALL_BONUS = 5000;
 const BONUS: Record<string, number> = { house: 15000, farm: 20000, animal: 10000, water: 5000 };
 const KILL_XP: Record<string, number> = { pig: 3, wolf: 4, jackal: 5, fox: 5 };
 
-export type Progress = { a: number; t: number };   // a: أعلى نقاط تطوير/شراء · t: ثواني اللعب
+type Daily = { day: string; c: Record<string, number>; got: string[] };
+// a: أعلى نقاط تطوير/شراء · t: ثواني اللعب · x: نقاط الشغل والمهام · d: مهام اليوم
+export type Progress = { a: number; t: number; x?: number; d?: Daily };
+
+// نقاط كل شغلة تسويها بإيدك
+const ACTION_XP: Record<string, number> = { harvest: 2, water: 1, feed: 5, collect: 5, sell: 30 };
+// مهام يومية: [المفتاح، الأيقونة، الاسم، الهدف، الجائزة]
+const DAILY: [string, string, string, number, number][] = [['harvest', '🧺', 'احصد 10 مرات', 10, 400], ['water', '🚿', 'اسقِ 10 مرات', 10, 300],
+  ['feed', '🌾', 'طعّم الحظائر 3 مرات', 3, 300], ['collect', '🥚', 'استلم المنتجات 3 مرات', 3, 300], ['sell', '🚚', 'بيع بالشاحنة مرة', 1, 300],
+  ['hunt', '🎯', 'اصطاد 10 حيوانات', 10, 600], ['play', '⏱️', 'العب 30 دقيقة', 1800, 500]];
+const ALL_DAILY_BONUS = 1500;
+let tracker: ((k: string) => void) | undefined;
+export const track = (k: string) => tracker?.(k);
 const needFor = (lv: number) => lv < 14 ? 40 : Math.min(3000, 200 + (lv - 14) * 40);   // سريع حتى 14 وبعدها يثقل مثل الألعاب المعروفة
 export function levelOf(xp: number) {
   let level = 1;
@@ -54,7 +66,19 @@ const button = (text: string, cls: string, fn: () => void) => { const b = el('bu
 const hours = (s: number) => s < 3600 ? `${Math.floor(s / 60)} دقيقة` : `${Math.floor(s / 3600)} ساعة`;
 
 export function initLevels(saved: Progress | undefined, snapshot: () => SaveData, message: (t: string, ms?: number) => void) {
-  const pr: Progress = { a: Number(saved?.a) || 0, t: Number(saved?.t) || 0 };
+  const pr = { a: Number(saved?.a) || 0, t: Number(saved?.t) || 0, x: Number(saved?.x) || 0, d: saved?.d ?? { day: '', c: {}, got: [] } as Daily };
+  let lastKills = -1;
+  function count(k: string, n: number) {
+    if (visiting) return;
+    const today = new Date().toDateString();
+    if (pr.d.day !== today) pr.d = { day: today, c: {}, got: [] };
+    pr.d.c[k] = (pr.d.c[k] ?? 0) + n;
+    for (const [key, , name, goal, reward] of DAILY) if ((pr.d.c[key] ?? 0) >= goal && !pr.d.got.includes(key)) {
+      pr.d.got.push(key); pr.x += reward; message(`✅ مهمة اليوم: ${name} +${reward} XP`, 3500);
+      if (pr.d.got.length === DAILY.length) { pr.x += ALL_DAILY_BONUS; message(`🎁 خلصت كل مهام اليوم +${ALL_DAILY_BONUS} XP`, 4500); }
+    }
+  }
+  tracker = k => { if (visiting) return; pr.x += ACTION_XP[k] ?? 0; count(k, 1); refresh(); };
   let level = 0, xp = 0, pct = 0, last = Date.now();
   const badge = button('', 'lv-badge', () => showHelp()), num = el('b');
   badge.setAttribute('aria-label', 'لفل اللاعب');
@@ -65,7 +89,10 @@ export function initLevels(saved: Progress | undefined, snapshot: () => SaveData
     const s = snapshot(), r = evaluate(s);
     pr.a = Math.max(pr.a, r.xp); pct = r.pct;
     const kills = Object.entries(s.hunt?.kills ?? {}).reduce((n, [k, v]) => n + v * (KILL_XP[k] ?? 0), 0);
-    xp = pr.a + kills + Math.floor(pr.t / XP.secondsPerPoint);
+    const total = Object.values(s.hunt?.kills ?? {}).reduce((n, v) => n + v, 0);
+    if (lastKills >= 0 && total > lastKills) count('hunt', total - lastKills);
+    lastKills = total;
+    xp = pr.a + pr.x + kills + Math.floor(pr.t / XP.secondsPerPoint);
     const now = levelOf(xp);
     if (level && now.level > level) message(`مبروك 🎖️ وصلت لفل ${now.level}`, 3000);
     level = now.level; num.textContent = String(level); badge.className = `lv-badge t${tierOf(level)}`;
@@ -119,7 +146,16 @@ export function initLevels(saved: Progress | undefined, snapshot: () => SaveData
     const goal = el('div', 'lv-goal', next ? `${next[1]} اللقب الجاي: ${next[2]} · باقي ${next[0] - level} لفل` : '👑 وصلت أعلى لقب');
     page.append(hero, el('h3', '', 'طريق الألقاب'), road, goal);
     if (quests.childElementCount) page.append(el('h3', '', 'مهامك'), quests);
-    page.append(el('h3', '', 'اجمع XP كل يوم'), tiles);
+    count('play', 0);   // يصفّر المهام إذا بدا يوم جديد
+    const daily = el('div');
+    for (const [key, icon, name, goal, reward] of DAILY) {
+      const have = Math.min(goal, pr.d.c[key] ?? 0), got = pr.d.got.includes(key);
+      const q = el('div', 'lv-quest'), mid = el('div', 'lv-mid'), medal = el('i', 'lv-icon', icon);
+      medal.style.background = got ? '#2e9e5b' : '#4a5ac0';
+      mid.append(el('b', '', name), bar(have, goal), el('small', '', key === 'play' ? `${Math.floor(have / 60)} من 30 دقيقة` : `${have} من ${goal}`));
+      q.append(medal, mid, el('strong', 'lv-xp', got ? '✅' : `+${reward} XP`)); daily.append(q);
+    }
+    page.append(el('h3', '', `مهام اليوم · الكل +${ALL_DAILY_BONUS} XP`), daily, el('h3', '', 'اجمع XP كل وقت'), tiles);
     if (medals.childElementCount) page.append(el('h3', '', 'أوسمتك المكتملة'), medals);
     help.textContent = '';
     help.append(page, button('✖', 'lv-close', () => help.classList.add('hidden')));
@@ -202,7 +238,7 @@ export function initLevels(saved: Progress | undefined, snapshot: () => SaveData
   refresh();
   setInterval(() => {
     const now = Date.now();
-    if (!document.hidden && !visiting) pr.t += Math.min(5, (now - last) / 1000);
+    if (!document.hidden && !visiting) { const d = Math.min(5, (now - last) / 1000); pr.t += d; count('play', d); }
     last = now; refresh();
   }, 3000);
   setInterval(() => { if (!document.hidden) void upload().catch(() => {}); }, 120000);

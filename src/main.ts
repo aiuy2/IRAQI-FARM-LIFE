@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import './style.css';
 import { createWorld, PUMP_POS, WELL_POS, TANK_POS, MARKET_POS, HOUSE_POS, type PlaceKind } from './world';
 import { createPlayer } from './player';
-import { initLevels } from './systems/levels';
+import { initLevels, track } from './systems/levels';
 import { loadGame, saveGame, visiting, type SaveData } from './systems/save';
 import { FarmSystems, type Crop } from './systems/farm';
 import { setFoliageLight } from './systems/trees';
@@ -1121,7 +1121,7 @@ function feedAnimals(pen: string) {
   if (cr.pending === 0) { cr.pending = n; cr.readyAt = Date.now() + PRODUCE_HOURS * 3600000; }
   penBusyUntil = Date.now() + 3300;
   const c = world.penCenter(pen as 'coop' | 'goatpen' | 'cowpen');
-  player.act(pen === 'coop' ? 'feed' : 'feedHay', c);   // الدجاج حبوب · الماعز والبقر تبن
+  player.act(pen === 'coop' ? 'feed' : 'feedHay', c); track('feed');   // الدجاج حبوب · الماعز والبقر تبن
   setTimeout(() => world.feedPen(pen as 'coop' | 'goatpen' | 'cowpen', player.position.x, player.position.z), 1100);   // الحبوب توصل مع رمية اليد
   save(false); updateHud();
   message(`${pen === 'coop' ? 'نثرت الحبوب 🌾' : 'رميت التبن والبرسيم 🌿'} ${cost ? ` (دفعت ${fmt(cost)} د.ع)` : ''}`);
@@ -1133,6 +1133,7 @@ function collectProduce(pen: string) {
   if (Date.now() < cr.readyAt) return;
   const n = cr.pending; produce[cfg.produce] += n; cr.pending = 0;
   penBusyUntil = Date.now() + 3300;
+  track('collect');
   player.act('harvest', world.penCenter(pen as 'coop' | 'goatpen' | 'cowpen'));
   save(false); updateHud();
   message(`${cfg.emoji} استلمت ${n} ${cfg.unit}. بيعها من ☰ ← «اطلب شاحنة البيع».`, 4500);
@@ -1171,7 +1172,7 @@ const actions: Record<string, () => void> = {
     const r = farm.irrigate(player.position, tool.irrigateRadius(), state.tank / wf);
     if (!r.count) return message('لا توجد نباتات عطشانة قريبة منك.');
     const spent = Math.round(r.litres * wf);
-    player.act('water', thirsty?.group.position ?? null);
+    player.act('water', thirsty?.group.position ?? null); track('water');
     state.tank = Math.max(0, state.tank - spent); world.setTankFraction(state.tank / tankCap());
     message(`تم ري ${r.count} نبات باستخدام ${fmt(spent)} لتر.`);
   },
@@ -1179,6 +1180,7 @@ const actions: Record<string, () => void> = {
     const ripe = farm['crops'].filter(c => c.fruit >= 1 && !CROPS[c.type].decor)
       .sort((a, b) => a.group.position.distanceTo(player.position) - b.group.position.distanceTo(player.position))[0];
     const got = farm.harvest(player.position, tool.harvestRadius());
+    if (Object.keys(got).length) track('harvest');
     if (Object.keys(got).length) player.act('harvest', ripe?.group.position ?? null);
     const parts: string[] = [];
     const ym = tool.yieldMult();
@@ -1195,6 +1197,7 @@ const actions: Record<string, () => void> = {
       for (const t of CROP_ORDER) { total += state.inventory[t] * CROPS[t].unitPrice; state.inventory[t] = 0; }
       for (const a of ANIMAL_TYPES) { const pk = ANIMAL_CARE[a.id].produce; total += produce[pk] * ANIMAL_CARE[a.id].price; produce[pk] = 0; }
       if (!total) return message('الشاحنة ما لقت محاصيل.');
+      track('sell');
       const bonus = tool.sellBonus(); total = Math.round(total * (1 + bonus));
       state.money += total;
       save(false); updateHud();   // مبيعات الشاحنة بالعملات فقط (بدون جواهر)
