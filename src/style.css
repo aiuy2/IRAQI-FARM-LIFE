@@ -584,3 +584,18 @@ body.hunt-climb #joyZone, body.hunt-climb #autoBtn, body.hunt-top #autoBtn, body
 .lv-medals{display:flex;flex-wrap:wrap;justify-content:center;gap:12px}
 .lv-medal{display:flex;flex-direction:column;align-items:center;gap:6px;width:80px;font-size:11px;text-align:center}
 .lv-medal .lv-icon{width:62px;height:62px;border-radius:50%;border:4px solid #ffd23f}
+.lv-hero .lv-shield{filter:saturate(1.2);animation:lv-pop .6s cubic-bezier(.3,1.8,.5,1)}
+.lv-shield::after{content:"";position:absolute;inset:0;background:linear-gradient(115deg,transparent 40%,#fff9 50%,transparent 60%) 200% 0/300% 100%;animation:lv-shine 2.8s infinite}
+.lv-emblem{filter:drop-shadow(0 10px 14px #0008)}
+.lv-title{padding:5px 22px;border-radius:20px;border:2px solid #ffd766;background:linear-gradient(#3a47a8,#1d2768);font-weight:800;font-size:18px;color:#ffe98a}
+.lv-bar i{animation:lv-fill 1s ease-out}
+.lv-road{display:flex;gap:10px;overflow-x:auto;padding:6px 4px 10px}
+.lv-step{flex:none;width:104px;display:flex;flex-direction:column;align-items:center;gap:5px;padding:12px 4px;border-radius:18px;background:#1c2559;opacity:.6;text-align:center;font-size:12px}
+.lv-step i{font-size:34px;font-style:normal}
+.lv-step.got{opacity:1;background:linear-gradient(#34429c,#232f72)}
+.lv-step.now{border:3px solid #ffd23f;box-shadow:0 0 18px #ffd23faa}
+.lv-quest{border:2px solid #4a5ac0}
+@keyframes lv-pop{from{transform:scale(.3)}}
+@keyframes lv-shine{40%,100%{background-position:-100% 0}}
+@keyframes lv-fill{from{width:0}}
+@media (prefers-reduced-motion:reduce){.lv-hero .lv-shield,.lv-shield::after,.lv-bar i{animation:none}}

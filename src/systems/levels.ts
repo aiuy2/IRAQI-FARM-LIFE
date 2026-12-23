@@ -39,6 +39,8 @@ function evaluate(s: SaveData) {
   return { xp, pct, done };
 }
 
+const TITLES: [number, string, string][] = [[1, '🌱', 'مزارع مبتدئ'], [14, '🌾', 'فلاح شاطر'], [50, '🌴', 'صاحب بستان'], [100, '🚜', 'مزارع محترف'],
+  [200, '🏡', 'مختار المزارعين'], [350, '🦅', 'شيخ المزارعين'], [500, '👑', 'أسطورة الرافدين']];
 type Row = { user_id: string; name: string; avatar: string | null; level: number; progress: number; play_seconds: number; pos: number };
 const el = (tag: string, cls = '', text = '') => { const e = document.createElement(tag); e.className = cls; e.textContent = text; return e; };
 const button = (text: string, cls: string, fn: () => void) => { const b = el('button', cls, text) as HTMLButtonElement; b.type = 'button'; b.onclick = fn; return b; };
@@ -81,7 +83,8 @@ export function initLevels(saved: Progress | undefined, snapshot: () => SaveData
     shield.append(el('b', '', String(level))); emblem.append(el('i', 'lv-rays'), shield, el('span', 'lv-ribbon', 'لفل'));
     const track = el('div', 'lv-track');
     track.append(el('span', 'lv-next', max ? '👑' : String(level + 1)), max ? bar(1, 1) : bar(n.into, n.need));
-    hero.append(emblem, track, el('small', '', max ? 'وصلت أعلى لفل' : `باقي ${n.need - n.into} XP للفل ${level + 1}`));
+    const cur = TITLES.filter(t => level >= t[0]).length - 1;
+    hero.append(emblem, el('div', 'lv-title', `${TITLES[cur][1]} ${TITLES[cur][2]}`), track, el('small', '', max ? 'وصلت أعلى لفل' : `باقي ${n.need - n.into} XP للفل ${level + 1}`));
 
     const goals: [string, string, number, string, string][] = [['🏠', 'طوّر البيت', XP.house, 'house', '#e8734a'], ['🏗️', 'طوّر المزرعة', XP.estate, 'farm', '#f0a92e'],
       ['🧱', 'ابنِ الحائط', XP.wallBlock, 'wall', '#c95b45'], ['💧', 'قوّي الماء', XP.tank, 'water', '#2f9ae0'], ['🚿', 'ركّب التنقيط', XP.drip, 'drip', '#23b5a8'], ['🐄', 'ربّي حيوانات', XP.animal, 'animal', '#7bb342']];
@@ -97,12 +100,18 @@ export function initLevels(saved: Progress | undefined, snapshot: () => SaveData
     for (const [icon, name, v] of [['🌴', 'نخلة', XP.gemPalm], ['🐗', 'خنزير', KILL_XP.pig], ['🐺', 'ذيب', KILL_XP.wolf], ['🦊', 'واوي', KILL_XP.jackal], ['⏱️', `${XP.secondsPerPoint} ثواني`, 1]] as [string, string, number][]) {
       const t = el('div', 'lv-tile'); t.append(el('i', '', icon), el('span', '', name), el('strong', 'lv-xp', `+${v}`)); tiles.append(t);
     }
-    page.append(hero);
+    const road = el('div', 'lv-road');
+    TITLES.forEach(([lv, icon, name], i) => {
+      const step = el('div', `lv-step${i < cur ? ' got' : i === cur ? ' got now' : ''}`);
+      step.append(el('i', '', level >= lv ? icon : '🔒'), el('b', '', name), el('small', '', `لفل ${lv}`)); road.append(step);
+    });
+    page.append(hero, el('h3', '', 'طريق الألقاب'), road);
     if (quests.childElementCount) page.append(el('h3', '', 'مهامك'), quests);
     page.append(el('h3', '', 'اجمع XP كل يوم'), tiles);
     if (medals.childElementCount) page.append(el('h3', '', 'أوسمتك المكتملة'), medals);
     help.textContent = '';
     help.append(page, button('✖', 'lv-close', () => help.classList.add('hidden')));
+    requestAnimationFrame(() => road.querySelector('.now')?.scrollIntoView({ inline: 'center', block: 'nearest' }));
     help.classList.remove('hidden');
   }
 
