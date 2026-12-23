@@ -636,3 +636,4 @@ body.hunt-climb #joyZone, body.hunt-climb #autoBtn, body.hunt-top #autoBtn, body
 @keyframes lb-glow{to{box-shadow:0 0 0 2px var(--c1),0 0 16px 5px var(--c2)}}
 .lb-title{font-style:normal;font-size:12px;font-weight:800;white-space:nowrap}
 @media (prefers-reduced-motion:reduce){.lv-emblem::before,.lv-emblem::after,.lb-av{animation:none!important}}
+.lv-mid .lv-bonus{opacity:1;color:#ffd766;font-weight:700}

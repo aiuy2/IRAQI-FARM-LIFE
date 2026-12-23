@@ -7,6 +7,9 @@ import { api, ensureSession, socialConfigured } from './social';
 export const MAX_LEVEL = 500;
 // نسب النقاط: غيّرها من هنا
 const XP = { house: 300, estate: 150, wallBlock: 10, tank: 100, pump: 100, drip: 150, animal: 30, gemPalm: 40, secondsPerPoint: 10 };
+// مكافآت الإكمال: لكل لفل حائط كامل، ولكل قسم يخلص
+const WALL_BONUS = 5000;
+const BONUS: Record<string, number> = { house: 15000, farm: 20000, animal: 10000, water: 5000 };
 const KILL_XP: Record<string, number> = { pig: 3, wolf: 4, jackal: 5, fox: 5 };
 
 export type Progress = { a: number; t: number };   // a: أعلى نقاط تطوير/شراء · t: ثواني اللعب
@@ -36,6 +39,8 @@ function evaluate(s: SaveData) {
     farm: [farm.reduce((n, k) => n + (est[k] ?? 0), 0), farm.reduce((n, k) => n + ESTATE[k].tiers.length - 1, 0)],
     animal: [Object.values(s.animals ?? {}).reduce((n, v) => n + v, 0), stock]
   };
+  xp += Math.floor(wall / WALL_BLOCKS) * WALL_BONUS;
+  for (const [k, v] of Object.entries(BONUS)) if (done[k][0] >= done[k][1]) xp += v;
   return { xp, pct, done };
 }
 
@@ -95,7 +100,7 @@ export function initLevels(saved: Progress | undefined, snapshot: () => SaveData
       const [part, all] = done[k], medal = el('i', 'lv-icon', icon); medal.style.background = color;
       if (part >= all) { const m = el('div', 'lv-medal'); m.append(medal, el('span', '', name)); medals.append(m); continue; }
       const q = el('div', 'lv-quest'), mid = el('div', 'lv-mid');
-      mid.append(el('b', '', name), bar(part, all), el('small', '', `${part} من ${all}`));
+      mid.append(el('b', '', name), bar(part, all), el('small', '', `${part} من ${all}`), el('small', 'lv-bonus', k === 'wall' ? `🎁 كل لفل حائط كامل +${WALL_BONUS} XP` : BONUS[k] ? `🎁 من تكمله +${BONUS[k]} XP` : ''));
       q.append(medal, mid, el('strong', 'lv-xp', `+${v} XP`)); quests.append(q);
     }
     const tiles = el('div', 'lv-tiles');
