@@ -134,7 +134,7 @@ export function initLevels(saved: Progress | undefined, snapshot: () => SaveData
       q.append(medal, mid, el('strong', 'lv-xp', `+${v} XP`)); quests.append(q);
     }
     const tiles = el('div', 'lv-tiles');
-    for (const [icon, name, v] of [['🌴', 'نخلة', XP.gemPalm], ['🐗', 'خنزير', KILL_XP.pig], ['🐺', 'ذيب', KILL_XP.wolf], ['🦊', 'واوي', KILL_XP.jackal], ['⏱️', `${XP.secondsPerPoint} ثواني`, 1]] as [string, string, number][]) {
+    for (const [icon, name, v] of [['🌴', 'نخلة', XP.gemPalm], ['🐗', 'خنزير', KILL_XP.pig], ['🐺', 'ذيب', KILL_XP.wolf], ['🐾', 'ضبع', KILL_XP.jackal], ['⏱️', `${XP.secondsPerPoint} ثواني`, 1]] as [string, string, number][]) {
       const t = el('div', 'lv-tile'); t.append(el('i', '', icon), el('span', '', name), el('strong', 'lv-xp', `+${v}`)); tiles.append(t);
     }
     const road = el('div', 'lv-road'), next = TITLES[cur + 1];

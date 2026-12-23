@@ -1,11 +1,12 @@
 import * as THREE from 'three';
 import { TOWER_LOOKS } from './towerLevels';
+import { WildRig, type WildModel } from './wildModels';
 
 /**
  * برج القنص 🎯
  * - برج عالي بالمزرعة (الجدار الغربي) بغرفة فوق بأربع شبابيك.
  * - السلاح (قناصة) ما يطلع إلا لمن اللاعب يصعد لفوق.
- * - من فوق: يشتري علبة 20 طلقة بالعملة، يفتح السكوب ويصيد حيوانات برية (خنزير · ذيب · واوي) برّه السور.
+ * - من فوق: يشتري علبة 20 طلقة بالعملة، يفتح السكوب ويصيد حيوانات برية (خنزير · ذيب · ضبع) برّه السور.
  * - إصابات واقعية: راس = قتل فوري · صدر/رقبة = إصابة بالغة (يركض شوية ويطيح) · بطن/كفل = متوسطة (تحتاج طلقة ثانية) · رجل = يعرج.
  */
 
@@ -29,13 +30,13 @@ const CFG = {
   maxYaw: 0.75, minPitch: -0.6, maxPitch: 0.4,
   sway: 0.0013,           // اهتزاز اليد (راديان)
   breathTime: 3.5,        // مدة حبس النفس
-  corpseTime: 2.5,        // ثواني تبقى الجثة قبل ما تختفي
+  corpseTime: 4,          // ثواني تبقى الجثة قبل ما تختفي
   rewardOn: true          // مكافأة مالية على كل حيوان مقتول (اجعلها false لإلغائها)
 };
 const SPEC: Record<Kind, { ar: string; emoji: string; hp: number; walk: number; run: number; reward: number; fatal: number; fatalSec: [number, number] }> = {
   pig:    { ar: 'الخنزير البري', emoji: '🐗', hp: 120, walk: 1.0, run: 6.8, reward: 5000, fatal: 0.70, fatalSec: [6, 11] },
   wolf:   { ar: 'الذيب',         emoji: '🐺', hp: 65,  walk: 1.3, run: 9.0, reward: 8000, fatal: 0.92, fatalSec: [3, 6] },
-  jackal: { ar: 'الواوي',        emoji: '🦊', hp: 40,  walk: 1.2, run: 8.0, reward: 3500, fatal: 0.95, fatalSec: [2.5, 5] }
+  jackal: { ar: 'الضبع',         emoji: '🐾', hp: 40,  walk: 1.2, run: 8.0, reward: 3500, fatal: 0.95, fatalSec: [2.5, 5] }
 };
 const POP: Kind[] = ['wolf', 'wolf', 'pig', 'pig', 'pig', 'jackal', 'jackal'];   // العدد الكلي للحيوانات البرية
 // مناطق الحيوانات البرية (برّه السور): [x0, x1, z0, z1]
@@ -272,84 +273,20 @@ function buildRifle() {
 }
 
 // ----- الحيوانات البرية (مجسم رباعي بالكود) -----
-interface P {
-  coat: number; belly: number; dark: number; snoutC: number;
-  bodyY: number; body: [number, number, number];
-  chest: [number, number, number, number]; rump: [number, number, number, number];
-  legTop: number; legR: number; legX: number; legF: number; legB: number;
-  neck: [number, number, number]; neckLen: number; head: [number, number, number]; headZ: number;
-  snoutLen: number; snoutR: number; ear: [number, number, number, number, number]; tail: [number, number, number, number];
-  tusks?: boolean; mane?: boolean; bushy?: boolean;
-}
-const PARAMS: Record<Kind, P> = {
-  pig: {
-    coat: 0x4b4036, belly: 0x5a4c40, dark: 0x1f1813, snoutC: 0x6e5c52,
-    bodyY: 0.66, body: [0.36, 0.36, 0.66], chest: [0.38, 0.4, 0.36, 0.3], rump: [0.34, 0.34, 0.38, -0.32],
-    legTop: 0.44, legR: 0.06, legX: 0.2, legF: 0.4, legB: -0.42,
-    neck: [0, 0.74, 0.56], neckLen: 0.3, head: [0.2, 0.2, 0.3], headZ: 0.42,
-    snoutLen: 0.26, snoutR: 0.1, ear: [0.07, 0.16, 0.11, 0.17, 0.3], tail: [0.04, 0.2, 0.6, -0.66],
-    tusks: true, mane: true
-  },
-  wolf: {
-    coat: 0x77736b, belly: 0xaaa497, dark: 0x1a1a1a, snoutC: 0x8a8478,
-    bodyY: 0.74, body: [0.19, 0.23, 0.5], chest: [0.2, 0.26, 0.28, 0.3], rump: [0.19, 0.22, 0.28, -0.28],
-    legTop: 0.52, legR: 0.045, legX: 0.11, legF: 0.3, legB: -0.34,
-    neck: [0, 0.84, 0.5], neckLen: 0.24, head: [0.14, 0.13, 0.17], headZ: 0.3,
-    snoutLen: 0.22, snoutR: 0.065, ear: [0.05, 0.15, 0.07, 0.15, 0.25], tail: [0.07, 0.5, 0.74, -0.52],
-    bushy: true
-  },
-  jackal: {
-    coat: 0xb88d4e, belly: 0xe0c895, dark: 0x1a1a1a, snoutC: 0xc9a468,
-    bodyY: 0.52, body: [0.14, 0.17, 0.38], chest: [0.15, 0.19, 0.2, 0.22], rump: [0.14, 0.16, 0.2, -0.2],
-    legTop: 0.36, legR: 0.032, legX: 0.08, legF: 0.22, legB: -0.25,
-    neck: [0, 0.6, 0.38], neckLen: 0.18, head: [0.1, 0.095, 0.13], headZ: 0.22,
-    snoutLen: 0.17, snoutR: 0.045, ear: [0.045, 0.17, 0.05, 0.12, 0.19], tail: [0.06, 0.36, 0.52, -0.4],
-    bushy: true
-  }
-};
+// مناطق الإصابة حسب أبعاد كل موديل (بالمتر، الراس باتجاه z+)
 type Zone = { z: ZoneName; c: THREE.Vector3; r: number };
-function zonesFor(p: P): Zone[] {
-  const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
-  const hr = Math.max(...p.head) * 1.15;
-  const zs: Zone[] = [
-    { z: 'head', c: v(0, p.neck[1] - 0.02, p.neck[2] + p.headZ), r: hr },
-    { z: 'neck', c: v(0, p.neck[1], p.neck[2] + p.neckLen * 0.35), r: Math.max(p.head[1] * 1.15, 0.12) },
-    { z: 'vital', c: v(0, p.bodyY, p.chest[3]), r: p.chest[1] * 1.08 },
-    { z: 'body', c: v(0, p.bodyY, p.rump[3]), r: p.rump[0] * 1.2 + 0.03 }
-  ];
-  for (const sx of [-1, 1]) for (const zz of [p.legF, p.legB]) zs.push({ z: 'leg', c: v(sx * p.legX, p.legTop * 0.5, zz), r: p.legR * 2.4 + 0.04 });
+type Dim = { head: number[]; neck: number[]; vital: number[]; body: number[]; legX: number; legF: number; legB: number; legTop: number };   // [y, z, نصف القطر]
+function zonesFor(p: Dim): Zone[] {
+  const zs: Zone[] = (['head', 'neck', 'vital', 'body'] as const).map((z) => ({ z, c: new THREE.Vector3(0, p[z][0], p[z][1]), r: p[z][2] }));
+  for (const sx of [-1, 1]) for (const zz of [p.legF, p.legB]) zs.push({ z: 'leg', c: new THREE.Vector3(sx * p.legX, p.legTop * 0.5, zz), r: 0.15 });
   return zs;
 }
-const ZONE_CACHE: Record<Kind, Zone[]> = { pig: zonesFor(PARAMS.pig), wolf: zonesFor(PARAMS.wolf), jackal: zonesFor(PARAMS.jackal) };
-
-// ----- فرو واقعي: نسيج مولّد بالكود (خطوط شعر فاتحة وغامقة) -----
-type Fur = [number, number, number];   // [الأساس، فاتح، غامق]
-interface Pal { coat: Fur; belly: Fur; accent: Fur; tail: Fur; tip: number; eye: number; sock?: boolean }
-const PAL: Record<Kind, Pal> = {
-  pig:    { coat: [0x4b4036, 0x7b6b58, 0x211a14], belly: [0x65554a, 0x8d7c6a, 0x3a2e25], accent: [0x2a211a, 0x4a3b30, 0x120d09], tail: [0x3a3028, 0x5a4a3c, 0x1a130e], tip: 0x1f1813, eye: 0x120d09 },
-  wolf:   { coat: [0x7a756c, 0xb9b1a0, 0x3d3a36], belly: [0xbab4a5, 0xdcd6c6, 0x8a8478], accent: [0x4b4843, 0x6d6962, 0x24221f], tail: [0x6b675f, 0x9a9486, 0x33312d], tip: 0x24221f, eye: 0xc9921c },
-  jackal: { coat: [0xb77b3d, 0xe3ad66, 0x6b4220], belly: [0xefe5d0, 0xffffff, 0xcdbfa4], accent: [0x2c2018, 0x4a3426, 0x120c08], tail: [0xb77b3d, 0xe3ad66, 0x6b4220], tip: 0xf4efe2, eye: 0xd9a21f, sock: true }
+const ZONE_CACHE: Record<Kind, Zone[]> = {
+  pig:    zonesFor({ head: [0.56, 0.62, 0.2], neck: [0.66, 0.40, 0.23], vital: [0.6, 0.18, 0.3], body: [0.62, -0.36, 0.3], legX: 0.15, legF: 0.24, legB: -0.58, legTop: 0.36 }),
+  wolf:   zonesFor({ head: [0.95, 0.64, 0.17], neck: [0.83, 0.44, 0.17], vital: [0.7, 0.22, 0.26], body: [0.7, -0.26, 0.23], legX: 0.11, legF: 0.34, legB: -0.4, legTop: 0.5 }),
+  jackal: zonesFor({ head: [0.75, 0.55, 0.16], neck: [0.68, 0.36, 0.16], vital: [0.61, 0.18, 0.23], body: [0.56, -0.24, 0.21], legX: 0.13, legF: 0.23, legB: -0.37, legTop: 0.43 })
 };
-const hex6 = (n: number) => '#' + n.toString(16).padStart(6, '0');
-const furCache = new Map<string, THREE.MeshStandardMaterial>();
-function fur(base: number, hi: number, lo: number): THREE.MeshStandardMaterial {
-  const k = `${base}-${hi}-${lo}`; let m = furCache.get(k); if (m) return m;
-  const c = document.createElement('canvas'); c.width = c.height = 128;
-  const g = c.getContext('2d')!;
-  g.fillStyle = hex6(base); g.fillRect(0, 0, 128, 128);
-  for (let i = 0; i < 1500; i++) {
-    const x = Math.random() * 128, y = Math.random() * 128, len = 3 + Math.random() * 8, an = Math.PI / 2 + (Math.random() - 0.5) * 0.7;
-    g.strokeStyle = hex6(Math.random() < 0.55 ? hi : lo); g.globalAlpha = 0.12 + Math.random() * 0.28; g.lineWidth = 0.6 + Math.random();
-    g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(an) * len, y + Math.sin(an) * len); g.stroke();
-  }
-  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace;
-  m = new THREE.MeshStandardMaterial({ color: 0xffffff, map: t, roughness: 1 }); furCache.set(k, m); return m;
-}
-const ASPH = new THREE.SphereGeometry(1, 18, 14);
-const ACONE = new THREE.ConeGeometry(1, 1, 14);
-const AMUZ = new THREE.CylinderGeometry(0.6, 1, 1, 14);   // خطم: مقدمته أدق من مؤخرته
-const taperCache = new Map<string, THREE.CylinderGeometry>();
-const taper = (rt: number, rb: number, h: number) => { const k = `${rt.toFixed(3)}-${rb.toFixed(3)}-${h.toFixed(3)}`; let g = taperCache.get(k); if (!g) { g = new THREE.CylinderGeometry(rt, rb, h, 10); taperCache.set(k, g); } return g; };
+
 let shadowMat: THREE.MeshBasicMaterial | null = null;
 function blobShadow() {
   if (!shadowMat) {
@@ -361,93 +298,15 @@ function blobShadow() {
   return shadowMat;
 }
 
+const MODEL: Record<Kind, WildModel> = { pig: 'boar', wolf: 'wolf', jackal: 'hyena' };   // المفتاح jackal باقي حتى ما يضيع الحفظ القديم
+const SHADOW: Record<Kind, [number, number]> = { pig: [0.8, 1.7], wolf: [0.7, 1.5], jackal: [0.65, 1.35] };
 function buildAnimal(kind: Kind) {
-  const p = PARAMS[kind], pal = PAL[kind];
-  const root = new THREE.Group(), bodyG = new THREE.Group(); root.add(bodyG);
-  const coat = fur(...pal.coat), belly = fur(...pal.belly), acc = fur(...pal.accent), tailM = fur(...pal.tail);
-  const dark = M(p.dark, 0.8), nose = M(0x0d0b0a, 0.35);
-  const snoutF = kind === 'pig' ? fur(0x66554a, 0x8a786a, 0x3a2e26) : coat;
-  const pig = kind === 'pig';
+  const root = new THREE.Group(), rig = new WildRig(MODEL[kind]);
   // ظل ناعم تحت الحيوان (يثبّته ع الأرض)
   const sh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), blobShadow());
-  sh.rotation.x = -Math.PI / 2; sh.position.set(0, 0.095, 0); sh.scale.set(p.legX * 2 + 0.5, (p.legF - p.legB) + 0.95, 1); root.add(sh);
-
-  // ----- الجسم: صدر + بطن + كفل + عضلات الكتف والفخذ -----
-  put(bodyG, ASPH, coat, 0, p.bodyY, 0, p.body[0], p.body[1], p.body[2]);
-  put(bodyG, ASPH, coat, 0, p.bodyY + 0.03, p.chest[3], p.chest[0], p.chest[1], p.chest[2]);
-  put(bodyG, ASPH, coat, 0, p.bodyY, p.rump[3], p.rump[0], p.rump[1], p.rump[2]);
-  put(bodyG, ASPH, belly, 0, p.bodyY - p.body[1] * 0.55, 0.02, p.body[0] * 0.85, p.body[1] * 0.55, p.body[2] * 0.9);
-  for (const sx of [-1, 1]) {
-    put(bodyG, ASPH, coat, sx * p.chest[0] * 0.72, p.bodyY - 0.02, p.legF - 0.02, p.chest[0] * 0.42, p.chest[1] * 0.62, p.chest[2] * 0.55);   // كتف
-    put(bodyG, ASPH, coat, sx * p.rump[0] * 0.78, p.bodyY - 0.03, p.legB + 0.03, p.rump[0] * 0.5, p.rump[1] * 0.78, p.rump[2] * 0.7);       // فخذ
-  }
-  const ell = (cy: number, ry: number, cz: number, rz: number, z: number) => { const t = (z - cz) / rz; return Math.abs(t) >= 1 ? -9 : cy + ry * Math.sqrt(1 - t * t); };
-  const topAt = (z: number) => Math.max(ell(p.bodyY, p.body[1], 0, p.body[2], z), ell(p.bodyY + 0.03, p.chest[1], p.chest[3], p.chest[2], z), ell(p.bodyY, p.rump[1], p.rump[3], p.rump[2], z));
-  if (pig) {
-    put(bodyG, ASPH, coat, 0, p.bodyY + 0.09, p.chest[3] - 0.02, p.chest[0] * 0.8, p.chest[1] * 0.62, p.chest[2] * 0.85);   // سنام الكتف
-    const N = 11;   // عرف شعر خشن على الظهر
-    for (let i = 0; i < N; i++) {
-      const u = i / (N - 1), z = p.chest[3] + p.chest[2] * 0.7 - u * (p.chest[3] - p.rump[3] + p.chest[2] * 0.7 - p.rump[2] * 0.3), h = 0.13 - u * 0.07;
-      const c = put(bodyG, ACONE, acc, 0, topAt(z) + h * 0.35, z, 0.024, h, 0.024); c.rotation.x = -0.35;
-    }
-  }
-  if (kind === 'wolf') put(bodyG, ASPH, acc, 0, p.bodyY + p.body[1] * 0.55, 0.02, p.body[0] * 0.8, p.body[1] * 0.58, p.body[2] * 0.8);   // سرج غامق ع الظهر
-
-  // ----- الأرجل: فخذ + ساق بمفصل ركبة + مخلب/ظلف -----
-  const legs: THREE.Group[] = [];
-  const upper = p.legTop * 0.48, lower = p.legTop - upper - 0.025;
-  const lowerM = pig ? acc : kind === 'wolf' ? acc : M(0x241a12, 0.9);
-  for (const sz of [p.legF, p.legB]) for (const sx of [-1, 1]) {
-    const l = new THREE.Group(); l.position.set(sx * p.legX, p.legTop, sz); bodyG.add(l);
-    put(l, taper(p.legR * 1.45, p.legR * 0.95, upper), coat, 0, -upper / 2, 0);
-    const shin = new THREE.Group(); shin.position.set(0, -upper, 0); l.add(shin);
-    put(shin, taper(p.legR * 0.85, p.legR * 0.62, lower), lowerM, 0, -lower / 2, 0);
-    if (pig) put(shin, GBOX, M(0x17110d, 0.6), 0, -lower - 0.012, 0.012, p.legR * 1.35, 0.045, p.legR * 2.0);
-    else put(shin, ASPH, lowerM, 0, -lower - 0.005, 0.02, p.legR * 0.95, 0.03, p.legR * 1.9);
-    l.userData.shin = shin;
-    legs.push(l);   // 0: أمامي يسار · 1: أمامي يمين · 2: خلفي يسار · 3: خلفي يمين
-  }
-
-  // ----- الراس والرقبة -----
-  const headG = new THREE.Group(); headG.position.set(p.neck[0], p.neck[1], p.neck[2]); bodyG.add(headG);
-  put(headG, ASPH, coat, 0, -0.02, p.neckLen * 0.4, p.head[0] * 0.95, p.head[1], p.neckLen * 0.9);
-  if (!pig) put(headG, ASPH, belly, 0, -0.065, p.neckLen * 0.35, p.head[0] * 0.8, p.head[1] * 0.85, p.neckLen * 0.7);   // لبدة/صدر فاتح
-  put(headG, ASPH, coat, 0, -0.02, p.headZ, p.head[0], p.head[1], p.head[2]);
-  const mz = p.headZ + p.head[2] * 0.8;
-  put(headG, AMUZ, snoutF, 0, -0.045, mz + p.snoutLen / 2 - 0.02, p.snoutR, p.snoutLen, p.snoutR * 0.85).rotation.x = Math.PI / 2;
-  if (!pig) {
-    put(headG, AMUZ, belly, 0, -0.045 - p.snoutR * 0.55, mz + p.snoutLen * 0.42, p.snoutR * 0.75, p.snoutLen * 0.85, p.snoutR * 0.5).rotation.x = Math.PI / 2;   // فك سفلي فاتح
-    put(headG, ASPH, nose, 0, -0.035, mz + p.snoutLen - 0.012, p.snoutR * 0.66, p.snoutR * 0.5, p.snoutR * 0.5);
-    for (const sx of [-1, 1]) put(headG, ASPH, belly, sx * p.head[0] * 0.6, -0.06, p.headZ - 0.01, p.head[0] * 0.45, p.head[1] * 0.55, p.head[2] * 0.55);   // خدود
-  } else {
-    put(headG, GCYL, M(0x86706a, 0.7), 0, -0.04, mz + p.snoutLen, p.snoutR * 1.15, 0.03, p.snoutR).rotation.x = Math.PI / 2;   // قرص الخطم
-    for (const sx of [-1, 1]) put(headG, ASPH, nose, sx * p.snoutR * 0.4, -0.04, mz + p.snoutLen + 0.018, 0.014, 0.014, 0.01);
-  }
-  for (const sx of [-1, 1]) {
-    // عيون ع سطح الجمجمة
-    const ex = sx * p.head[0] * 0.64, ey = -0.02 + p.head[1] * 0.32, ez = p.headZ + p.head[2] * 0.7;
-    if (pig) put(headG, ASPH, M(0x0d0b0a, 0.3), ex, ey, ez, 0.016, 0.016, 0.016);
-    else { put(headG, ASPH, M(pal.eye, 0.35), ex, ey, ez, 0.022, 0.02, 0.022); put(headG, ASPH, nose, ex + sx * 0.008, ey, ez + 0.007, 0.011, 0.015, 0.011); }
-    // الأذن + باطنها
-    const earM = kind === 'jackal' ? acc : coat;
-    const e = put(headG, ACONE, earM, sx * p.ear[2], p.ear[3], p.ear[4], p.ear[0], p.ear[1], p.ear[0] * 0.35); e.rotation.z = -sx * 0.22;
-    const ei = put(headG, ACONE, M(0x3a2a22, 0.9), sx * p.ear[2], p.ear[3] - 0.005, p.ear[4] + 0.012, p.ear[0] * 0.6, p.ear[1] * 0.8, p.ear[0] * 0.2); ei.rotation.z = -sx * 0.22;
-    if (pig) { const t = put(headG, GCONE, M(0xe8e2cf, 0.5), sx * 0.085, -0.075, p.headZ + p.head[2] * 0.85 + 0.05, 0.016, 0.1, 0.016); t.rotation.x = 0.6; }   // الأنياب
-  }
-
-  // ----- الذيل (متدلي): كثيف بطرف مميز للذيب والواوي، رفيع بخصلة للخنزير -----
-  const tailG = new THREE.Group(); tailG.position.set(0, p.tail[1], p.tail[3] + 0.02); bodyG.add(tailG);
-  const TL = p.tail[2] * 0.55, r = p.tail[0];
-  const tg = new THREE.Group(); tg.rotation.x = pig ? -1.1 : -0.75; tailG.add(tg);
-  if (p.bushy) {
-    put(tg, ASPH, tailM, 0, 0, -TL * 0.3, r, r, TL * 0.32);
-    put(tg, ASPH, tailM, 0, 0, -TL * 0.62, r * 1.05, r * 1.05, TL * 0.3);
-    put(tg, ASPH, M(pal.tip, 0.9), 0, 0, -TL * 0.9, r * 0.9, r * 0.9, TL * 0.2);
-  } else {
-    put(tg, GCYL, tailM, 0, 0, -0.09, p.tail[0] * 0.7, 0.2, p.tail[0] * 0.7).rotation.x = Math.PI / 2;
-    put(tg, ASPH, acc, 0, 0, -0.2, p.tail[0] * 1.2, p.tail[0] * 1.2, 0.05);
-  }
-  return { root, bodyG, legs, headG, tailG, shadow: sh };
+  sh.rotation.x = -Math.PI / 2; sh.position.set(0, 0.095, 0); sh.scale.set(SHADOW[kind][0], SHADOW[kind][1], 1);
+  root.add(sh, rig.holder);
+  return { root, rig, shadow: sh };
 }
 
 // ====================================================================
@@ -463,11 +322,11 @@ class Animal {
   state: AState = 'idle'; t = rand(1, 4); hp: number; maxHp: number;
   yaw = Math.random() * Math.PI * 2; sp = 0; phase = Math.random() * 6; time = Math.random() * 10;
   tx = 0; tz = 0; home: Rect; limp = 0; fleeT = 0; fatalT = 0; startleIn = -1; startleFlee = true;
-  graze = 0; lieT = 0; side = 1; deadT = 0; bleedT = 0; wounded = false; zig = 0;
+  deadT = 0; bleedT = 0; wounded = false; zig = 0;
   constructor(kind: Kind, home: Rect, x: number, z: number) {
     this.kind = kind; this.spec = SPEC[kind]; this.hp = this.maxHp = this.spec.hp; this.home = home;
     this.parts = buildAnimal(kind); this.g = this.parts.root; this.g.position.set(x, -0.09, z); this.g.rotation.y = this.yaw;
-    this.side = Math.random() < 0.5 ? 1 : -1; this.tx = x; this.tz = z;
+    this.tx = x; this.tz = z;
   }
   get alive() { return this.state !== 'dead'; }
   get x() { return this.g.position.x; } get z() { return this.g.position.z; }
@@ -489,7 +348,7 @@ class Animal {
   update(dt: number, px: number, pz: number) {
     this.time += dt;
     if (this.state === 'dead') {
-      this.deadT += dt; this.lieT = Math.min(1, this.lieT + dt * 2.2); this.pose(dt);
+      this.deadT += dt; this.pose(dt);
       const f = clamp((this.deadT - (CFG.corpseTime - 0.9)) / 0.9, 0, 1);   // تختفي تدريجياً بآخر ثانية
       this.g.scale.setScalar(1 - f * 0.98); return;
     }
@@ -501,22 +360,21 @@ class Animal {
     let want = 0, turn = 3;
     switch (this.state) {
       case 'idle':
-        this.graze += ((this.t > 1 ? 1 : 0) - this.graze) * Math.min(1, dt * 2);
         this.t -= dt; if (this.t <= 0) { if (Math.random() < 0.65) { this.pickTarget(); this.state = 'walk'; } else this.t = rand(2, 6); }
         break;
       case 'walk': {
-        this.graze *= 0.9;
+        
         const dx = this.tx - this.x, dz = this.tz - this.z, d = Math.hypot(dx, dz);
         if (d < 1.2) { this.state = 'idle'; this.t = rand(2, 7); break; }
         this.steer(Math.atan2(dx, dz), dt, 2.2); want = this.spec.walk * (1 - 0.5 * this.limp);
         break;
       }
       case 'alert':
-        this.graze *= 0.8; this.steer(Math.atan2(px - this.x, pz - this.z), dt, 3);
+        this.steer(Math.atan2(px - this.x, pz - this.z), dt, 3);
         this.t -= dt; if (this.t <= 0) { if (this.startleFlee) this.runFrom(px, pz, rand(4, 7)); else { this.state = 'idle'; this.t = rand(2, 4); this.startleIn = -1; } }
         break;
       case 'flee': case 'dying': {
-        this.graze = 0; turn = 6;
+        turn = 6;
         const away = Math.atan2(this.x - px, this.z - pz) + Math.sin(this.time * 1.7 + this.zig) * 0.45;
         this.steer(away, dt, turn); want = this.spec.run * (1 - 0.45 * this.limp) * (this.state === 'dying' ? 0.75 : 1);
         if (this.state === 'flee') { this.fleeT -= dt; if (this.fleeT <= 0) { this.startleIn = -1; if (this.wounded) { this.state = 'walk'; this.pickTarget(); } else { this.state = 'idle'; this.t = rand(2, 5); } } }
@@ -545,25 +403,10 @@ class Animal {
     const diff = wrapPi(target - this.yaw); this.yaw += clamp(diff, -rate * dt, rate * dt); this.g.rotation.y = this.yaw;
   }
   pose(dt: number) {
-    const { legs, headG, tailG, bodyG, shadow } = this.parts;
-    if (this.state === 'dead') {
-      const k = this.lieT;
-      this.g.rotation.z = this.side * 1.45 * k; this.g.position.y = -0.09 + 0.18 * k;
-      legs.forEach((l, i) => { l.rotation.x = 0.35 * k * (i % 2 ? 1 : -1); (l.userData.shin as THREE.Group).rotation.x = 0.5 * k; });
-      shadow.visible = false; headG.rotation.x = 0.15 * k; return;
-    }
-    const amp = clamp(this.sp / 6, 0, 1) * 0.85 + (this.sp > 0.05 ? 0.12 : 0), s = Math.sin(this.phase);
-    legs[0].rotation.x = s * amp; legs[3].rotation.x = s * amp; legs[1].rotation.x = -s * amp; legs[2].rotation.x = -s * amp;
-    if (this.limp > 0) legs[2].rotation.x *= 0.3;
-    for (const l of legs) (l.userData.shin as THREE.Group).rotation.x = clamp(-l.rotation.x, 0, 1.2) * 0.9 + 0.05;   // الركبة تنثني وقت رفع الرجل
-    shadow.visible = true; bodyG.scale.y = 1 + Math.sin(this.time * 2.2) * 0.012;   // تنفّس
-    bodyG.position.y = Math.abs(Math.cos(this.phase)) * 0.03 * amp - this.limp * 0.02 * Math.sin(this.phase * 2);
-    bodyG.rotation.z = this.limp * 0.05 * Math.sin(this.phase);
-    const running = this.sp > 4;
-    headG.rotation.x = this.graze * 0.85 + (running ? -0.05 : 0) + Math.sin(this.time * 6) * 0.01;
-    headG.rotation.y = (this.state === 'idle' ? Math.sin(this.time * 0.6) * 0.5 * (1 - this.graze) : Math.sin(this.phase) * 0.06);
-    tailG.rotation.y = Math.sin(this.time * (running ? 9 : 2.5)) * 0.35;
-    this.g.rotation.z = 0; this.g.position.y = -0.09;
+    const { rig, shadow } = this.parts, dead = this.state === 'dead';
+    shadow.visible = !dead;
+    rig.holder.rotation.z = !dead && this.limp > 0 && this.sp > 0.1 ? this.limp * 0.07 * Math.sin(this.time * 9) : 0;   // العرج
+    rig.update(dt, this.sp, dead);
   }
 }
 
@@ -775,7 +618,7 @@ export class Hunting {
     this.el.hBuyBtn.innerHTML = `🛒 علبة ${CFG.boxRounds} طلقة — ${this.d.fmt(CFG.boxPrice)}<i class="coin"></i>`;
     this.el.hBuyBtn.classList.toggle('dim', money < CFG.boxPrice || this.ammo + this.mag >= CFG.maxAmmo);
     const k = this.kills;
-    this.el.hTopInfo.innerHTML = `🔫 المخزن ${this.mag}/${CFG.magSize} · احتياط ${this.ammo} &nbsp;|&nbsp; 🐺${k.wolf} 🐗${k.pig} 🦊${k.jackal}`;
+    this.el.hTopInfo.innerHTML = `🔫 المخزن ${this.mag}/${CFG.magSize} · احتياط ${this.ammo} &nbsp;|&nbsp; 🐺${k.wolf} 🐗${k.pig} 🐾${k.jackal}`;
   }
   private refreshScope() {
     const dots = Array.from({ length: CFG.magSize }, (_, i) => (i < this.mag ? '●' : '○')).join(' ');
