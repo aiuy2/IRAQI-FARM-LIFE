@@ -1,4 +1,5 @@
 // لفل اللاعب (حتى 500) + ترتيب اللاعبين
+import hyenaImg from '../assets/hyena.png';
 import { ANIMAL_TYPES, CROPS, ESTATE, ESTATE_KINDS, HOUSE_NAMES, TANK_TIERS, PUMP_TIERS } from '../config';
 import { WALL_BLOCKS, WALL_MAX, wallCount } from '../wall';
 import { visiting, beginVisit, type SaveData } from './save';
@@ -134,8 +135,9 @@ export function initLevels(saved: Progress | undefined, snapshot: () => SaveData
       q.append(medal, mid, el('strong', 'lv-xp', `+${v} XP`)); quests.append(q);
     }
     const tiles = el('div', 'lv-tiles');
-    for (const [icon, name, v] of [['🌴', 'نخلة', XP.gemPalm], ['🐗', 'خنزير', KILL_XP.pig], ['🐺', 'ذيب', KILL_XP.wolf], ['🐾', 'ضبع', KILL_XP.jackal], ['⏱️', `${XP.secondsPerPoint} ثواني`, 1]] as [string, string, number][]) {
-      const t = el('div', 'lv-tile'); t.append(el('i', '', icon), el('span', '', name), el('strong', 'lv-xp', `+${v}`)); tiles.append(t);
+    for (const [icon, name, v] of [['🌴', 'نخلة', XP.gemPalm], ['🐗', 'خنزير', KILL_XP.pig], ['🐺', 'ذيب', KILL_XP.wolf], [`<img src="${hyenaImg}" alt="ضبع">`, 'ضبع', KILL_XP.jackal], ['⏱️', `${XP.secondsPerPoint} ثواني`, 1]] as [string, string, number][]) {
+      const t = el('div', 'lv-tile'); const pic = el('i', '', icon); if (icon.startsWith('<img')) pic.innerHTML = icon;
+      t.append(pic, el('span', '', name), el('strong', 'lv-xp', `+${v}`)); tiles.append(t);
     }
     const road = el('div', 'lv-road'), next = TITLES[cur + 1];
     TITLES.forEach(([lv, icon, name], i) => {

@@ -1,3 +1,4 @@
+import hyenaImg from '../assets/hyena.png';
 import * as THREE from 'three';
 import { TOWER_LOOKS } from './towerLevels';
 import { WildRig, type WildModel } from './wildModels';
@@ -618,7 +619,7 @@ export class Hunting {
     this.el.hBuyBtn.innerHTML = `🛒 علبة ${CFG.boxRounds} طلقة — ${this.d.fmt(CFG.boxPrice)}<i class="coin"></i>`;
     this.el.hBuyBtn.classList.toggle('dim', money < CFG.boxPrice || this.ammo + this.mag >= CFG.maxAmmo);
     const k = this.kills;
-    this.el.hTopInfo.innerHTML = `🔫 المخزن ${this.mag}/${CFG.magSize} · احتياط ${this.ammo} &nbsp;|&nbsp; 🐺${k.wolf} 🐗${k.pig} 🐾${k.jackal}`;
+    this.el.hTopInfo.innerHTML = `🔫 المخزن ${this.mag}/${CFG.magSize} · احتياط ${this.ammo} &nbsp;|&nbsp; 🐺${k.wolf} 🐗${k.pig} <img class="hyena-ic" src="${hyenaImg}" alt="ضبع">${k.jackal}`;
   }
   private refreshScope() {
     const dots = Array.from({ length: CFG.magSize }, (_, i) => (i < this.mag ? '●' : '○')).join(' ');
