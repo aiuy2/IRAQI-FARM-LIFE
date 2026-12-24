@@ -6,14 +6,30 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 export const HOUSE_HALF = [4, 4, 4, 5.6, 5.8, 6.2, 6.2, 6.6, 6.6, 6.6, 7.4];
 export const houseHalf = (lv: number) => HOUSE_HALF[lv] ?? 4;
 /** لون جدران وسقف الغرفة الأرضية */
-export const HOUSE_WALL = [0xcdb58e, 0xcdb58e, 0xeadcc0, 0xeadcc0, 0xecdcbc, 0xeddab8, 0xedd9c0, 0xefdcb6, 0xefdcbc, 0xecd8b2, 0x2a2620];
+export const HOUSE_WALL = [0xcdb58e, 0xcdb58e, 0xeadcc0, 0xeadcc0, 0xecdcbc, 0xeddab8, 0xedd9c0, 0xefdcb6, 0xefdcbc, 0xecd8b2, 0xeee2ca];
 export const HOUSE_ROOF = [0x7a5634, 0x7a5634, 0xe0cfae, 0xe0cfae, 0xe0cfae, 0xe0cfae, 0xe0cfae, 0xe4d3b0, 0xe4d3b0, 0xe4d3b0, 0xd4a82c];
+
+const MARBLE = 0x1c1b20;
+/** رخام أسود بعروق ذهبية (قصر لفل 10) */
+function marbleTex() {
+  const cv = document.createElement('canvas'); cv.width = cv.height = 128;
+  const x = cv.getContext('2d')!; x.fillStyle = '#1b1a1f'; x.fillRect(0, 0, 128, 128);
+  let r = 7; const rnd = () => (r = (r * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 22; i++) {
+    let px = rnd() * 128, py = rnd() * 128;
+    x.strokeStyle = i % 3 ? 'rgba(214,170,70,.75)' : 'rgba(235,225,200,.35)'; x.lineWidth = i % 4 ? 1 : 2;
+    x.beginPath(); x.moveTo(px, py);
+    for (let j = 0; j < 5; j++) { px += (rnd() - .5) * 40; py += rnd() * 26 - 6; x.lineTo(px, py); }
+    x.stroke();
+  }
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
 
 const mats = new Map<string, THREE.MeshStandardMaterial>();
 export function houseMat(c: number, glow = 0) {
   const k = c + ':' + glow;
   let m = mats.get(k);
-  if (!m) { m = new THREE.MeshStandardMaterial({ color: c, roughness: .8, emissive: glow ? c : 0x000000, emissiveIntensity: glow }); mats.set(k, m); }
+  if (!m) { m = new THREE.MeshStandardMaterial({ color: c, roughness: .8, emissive: glow ? c : 0x000000, emissiveIntensity: glow }); if (c === MARBLE) { m.color.set(0xffffff); m.map = marbleTex(); m.roughness = .35; } mats.set(k, m); }
   return m;
 }
 type G = THREE.Group;
@@ -106,7 +122,7 @@ export function buildHouseModel(lv: number, u: G, y: G) {
   // الأجنحة الأرضية
   if (wings) for (const s of [-1, 1]) {
     const w = hw - 4, x = s * (4 + w / 2);
-    box(y, w, 3.1, 5.6, gold ? 0x2a2620 : wall, x, 1.55, -.2);
+    box(y, w, 3.1, 5.6, wall, x, 1.55, -.2);
     if (lv === 9 || gold) win(y, x, 1.55, 2.64, w - .6, 2.3, frame, glass, glow);
     else win(y, x, 1.75, 2.64, Math.min(1.3, w - .5), 1.25, frame, glass, glow);
   }
@@ -124,10 +140,10 @@ export function buildHouseModel(lv: number, u: G, y: G) {
 
   const up = 3.42, H = lv >= 9 ? 3.6 : 3, top = up + H;
   // الطابق الثاني
-  box(u, 8, H, 5.9, gold ? 0x2a2620 : wall, 0, up + H / 2, -.05);
+  box(u, 8, H, 5.9, wall, 0, up + H / 2, -.05);
   if (wings) for (const s of [-1, 1]) {
     const w = hw - 4, x = s * (4 + w / 2), h = H - .35;
-    box(u, w, h, 5.5, gold ? 0x2a2620 : wall, x, 3.1 + h / 2, -.25);
+    box(u, w, h, 5.5, wall, x, 3.1 + h / 2, -.25);
     slab(u, x, 3.1 + h + .1, -.25, w + .2, 5.8, wall, trim);
     if (lv === 8) arch(u, x, up + 1.25, 2.54, Math.min(1.1, w - .6), 1.2, trim, glass);
     else if (lv === 9 || gold) win(u, x, up + 1.5, 2.54, w - .6, 2.2, frame, glass, glow);
@@ -173,8 +189,8 @@ export function buildHouseModel(lv: number, u: G, y: G) {
     }
   } else {   // 7..10: مدخل بأعمدة وبلكونة فوگه
     const col = gold ? GOLD : 0xf7eeda;
-    for (const x of gold ? [-4, -2.5, -1.75, 1.75, 2.5, 4] : [-2.5, -1.8, 1.8, 2.5]) column(y, x, 4.6, .1, 3.05, col, trim, .18);
-    for (const x of [-4, 4]) column(u, x, 3.35, up, H, col, trim, .2);
+    for (const x of gold ? [-4, -2.5, -1.75, 1.75, 2.5, 4] : [-2.5, -1.8, 1.8, 2.5]) column(y, x, 4.6, .1, 3.05, gold ? MARBLE : col, trim, .18);
+    for (const x of [-4, 4]) column(u, x, 3.35, up, H, gold ? MARBLE : col, trim, .2);
     slab(u, 0, 3.28, 3.9, gold ? 8.8 : 5.6, 1.9, gold ? GOLD : wall, trim);
     rail(u, gold ? -4.3 : -2.7, gold ? 4.3 : 2.7, 3.45, 4.75);
     if (wings) for (const s of [-1, 1]) rail(u, s > 0 ? 4.4 : -hw, s > 0 ? hw : -4.4, 3.25, 2.75);
@@ -198,14 +214,57 @@ export function buildHouseModel(lv: number, u: G, y: G) {
       put(u, new THREE.SphereGeometry(.38, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), GOLD, x, yy, zz, .3);
       cyl(u, 0, .09, .9, GOLD, x, yy + .7, zz, 6);
     }
-    for (const x of [-hw, -4, 4, hw]) { column(y, x, 2.95, 0, 3.15, GOLD, GOLD, .2); column(u, x, 2.95, 3.2, H - .3, GOLD, GOLD, .18); }
+    for (const x of [-hw, -4, 4, hw]) { column(y, x, 2.95, 0, 3.15, MARBLE, GOLD, .2); column(u, x, 2.95, 3.2, H - .3, MARBLE, GOLD, .18); }
     for (const yy of [3.12, top]) box(u, W + .3, .14, .14, GOLD, 0, yy, 2.98, .4);
     // النافورة قدّام المدخل
     cyl(y, 1.15, 1.25, .36, 0xe8e0cc, 0, .18, 7.6, 20); cyl(y, 1, 1, .06, 0x52c4ee, 0, .39, 7.6, 20);
     cyl(y, .1, .16, .9, 0xe8e0cc, 0, .8, 7.6); cyl(y, .5, .2, .14, 0xe8e0cc, 0, 1.25, 7.6, 14);
     cyl(y, 0, .14, .8, 0xd8f4ff, 0, 1.7, 7.6, 8);
   }
+  if (gold) royalBackAndSides(u, y, hw, up, H, top);
   return top + (gold ? 2 : 1);
+}
+
+/** يبني على وجه حائط: x على طول الحائط و z للخارج، وبعدين يدوّره لمكانه */
+function face(g: G, ry: number, px: number, pz: number, build: (t: G) => void) {
+  const t = new THREE.Group(); build(t);
+  for (const c of [...t.children]) { c.position.applyAxisAngle(new THREE.Vector3(0, 1, 0), ry); c.position.x += px; c.position.z += pz; c.rotation.y += ry; g.add(c); }
+}
+/** قطعة واجهة: قاعدة رخام، أعمدة، شبابيك مضوية، حزام ذهب وفوانيس */
+function royalWall(t: G, x0: number, x1: number, y0: number, h: number, bays: number, balcony: boolean) {
+  const w = x1 - x0, mid = (x0 + x1) / 2, bw = w / bays;
+  box(t, w, .5, .1, MARBLE, mid, y0 + .25, .05);
+  box(t, w + .1, .1, .16, GOLD, mid, y0 + .54, .08, .2);
+  box(t, w + .2, .16, .24, GOLD, mid, y0 + h - .08, .12, .3);
+  for (let i = 0; i < bays; i++) {
+    const x = x0 + bw * (i + .5);
+    win(t, x, y0 + h * .52, .08, Math.min(1.5, bw - .9), h - 1.3, GOLD, WARM, .8);
+  }
+  for (let i = 0; i <= bays; i++) {
+    const x = x0 + bw * i;
+    box(t, .34, h, .22, MARBLE, x, y0 + h / 2, .11);
+    for (const yy of [.62, h - .28]) box(t, .5, .16, .34, GOLD, x, y0 + yy, .15);
+    lamp(t, x, y0 + h * .62, .34);
+  }
+  if (balcony) { box(t, w, .14, .8, GOLD, mid, y0 + .02, .4); rail(t, x0, x1, y0 + .08, .76, GOLD); }
+}
+/** خلفية وجوانب القصر الملكي حتى ما تبقى حيطان فارغة */
+function royalBackAndSides(u: G, y: G, hw: number, up: number, H: number, top: number) {
+  const Z = -3.02;
+  // الخلف: الوسط يختفي لمن اللاعب جوّه، والأجنحة الأرضية تبقى
+  face(u, Math.PI, 0, Z, t => { royalWall(t, -4, 4, 0, 3.15, 3, false); royalWall(t, -4, 4, up, H, 3, true); });
+  for (const s of [-1, 1]) {
+    const cx = s * (4 + (hw - 4) / 2), half = (hw - 4) / 2;
+    face(y, Math.PI, cx, Z, t => royalWall(t, -half, half, 0, 3.1, 1, false));
+    face(u, Math.PI, cx, Z, t => royalWall(t, -half, half, up, H - .35, 1, false));
+    // الجوانب
+    face(y, s * Math.PI / 2, s * (hw + .02), -.2, t => royalWall(t, -2.7, 2.7, 0, 3.1, 2, false));
+    face(u, s * Math.PI / 2, s * (hw + .02), -.25, t => royalWall(t, -2.65, 2.65, up, H - .35, 2, false));
+  }
+  // تاج ذهبي بالخلف مثل الواجهة
+  face(u, Math.PI, 0, Z, t => {
+    put(t, new THREE.OctahedronGeometry(.45), GOLD, 0, top + .55, .3, .4).scale.set(1.5, 1, .3);
+  });
 }
 
 /** يدمج المجسمات حسب اللون (أداء أحسن للموبايلات) */
