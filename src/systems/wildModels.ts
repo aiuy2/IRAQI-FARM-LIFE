@@ -27,11 +27,15 @@ function fillHoles(root: THREE.Object3D) {
     for (let i = 0; i < c.count; i++) { r += c.getX(i); g += c.getY(i); b += c.getZ(i); }
     const mat = (m.material as THREE.MeshStandardMaterial).clone();
     mat.vertexColors = false; mat.color.setRGB(r / c.count, g / c.count, b / c.count);
-    mat.onBeforeCompile = (s) => { s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', 'vec3 transformed = position - normal * 0.025;'); };
-    mat.customProgramCacheKey = () => 'wild-inner';
-    const inner = new THREE.SkinnedMesh(m.geometry, mat);
+    // ثلاث طبقات بعمق مختلف: طبقة وحدة ما تسد كل الفتحات
+    for (const depth of [0.025, 0.05, 0.09]) {
+    const layer = mat.clone();
+    layer.onBeforeCompile = (s) => { s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', `vec3 transformed = position - normal * ${depth};`); };
+    layer.customProgramCacheKey = () => 'wild-inner-' + depth;
+    const inner = new THREE.SkinnedMesh(m.geometry, layer);
     inner.position.copy(m.position); inner.quaternion.copy(m.quaternion); inner.scale.copy(m.scale);
     m.parent!.add(inner); inner.bind(m.skeleton, m.bindMatrix);
+    }
   }
 }
 
