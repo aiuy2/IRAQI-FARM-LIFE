@@ -31,7 +31,7 @@ const CFG = {
   maxYaw: 0.75, minPitch: -0.6, maxPitch: 0.4,
   sway: 0.0013,           // اهتزاز اليد (راديان)
   breathTime: 3.5,        // مدة حبس النفس
-  corpseTime: 4,          // ثواني تبقى الجثة قبل ما تختفي
+  corpseTime: 15,         // ثواني تبقى الجثة قبل ما تختفي
   rewardOn: true          // مكافأة مالية على كل حيوان مقتول (اجعلها false لإلغائها)
 };
 const SPEC: Record<Kind, { ar: string; emoji: string; hp: number; walk: number; run: number; reward: number; fatal: number; fatalSec: [number, number] }> = {
@@ -323,7 +323,7 @@ class Animal {
   state: AState = 'idle'; t = rand(1, 4); hp: number; maxHp: number;
   yaw = Math.random() * Math.PI * 2; sp = 0; phase = Math.random() * 6; time = Math.random() * 10;
   tx = 0; tz = 0; home: Rect; limp = 0; fleeT = 0; fatalT = 0; startleIn = -1; startleFlee = true;
-  deadT = 0; bleedT = 0; wounded = false; zig = 0;
+  deadT = 0; bleedT = 0; wounded = false; zig = 0; slide = 0; pool?: THREE.Mesh;
   constructor(kind: Kind, home: Rect, x: number, z: number) {
     this.kind = kind; this.spec = SPEC[kind]; this.hp = this.maxHp = this.spec.hp; this.home = home;
     this.parts = buildAnimal(kind); this.g = this.parts.root; this.g.position.set(x, -0.09, z); this.g.rotation.y = this.yaw;
@@ -345,13 +345,27 @@ class Animal {
     this.state = 'flee'; this.fleeT = secs; this.zig = Math.random() * 6;
     this.tx = this.x + (this.x - px); this.tz = this.z + (this.z - pz);
   }
-  die() { this.state = 'dead'; this.deadT = 0; this.sp = 0; }
+  die() {
+    this.state = 'dead'; this.deadT = 0; this.slide = this.sp; this.sp = 0;
+    this.pool = new THREE.Mesh(new THREE.CircleGeometry(0.55, 20), new THREE.MeshBasicMaterial({ color: 0x4a0608, transparent: true, opacity: 0.75, depthWrite: false }));
+    this.pool.rotation.x = -Math.PI / 2; this.pool.position.y = 0.1; this.pool.scale.setScalar(0.01); this.g.add(this.pool);
+  }
   update(dt: number, px: number, pz: number) {
     this.time += dt;
     if (this.state === 'dead') {
-      this.deadT += dt; this.pose(dt);
-      const f = clamp((this.deadT - (CFG.corpseTime - 0.9)) / 0.9, 0, 1);   // تختفي تدريجياً بآخر ثانية
-      this.g.scale.setScalar(1 - f * 0.98); return;
+      const before = this.deadT; this.deadT += dt; this.pose(dt);
+      // يكمل زخمه ويزحف شوي وهو يوگع
+      this.slide *= Math.exp(-3.5 * dt);
+      const nx = this.x + Math.sin(this.yaw) * this.slide * dt, nz = this.z + Math.cos(this.yaw) * this.slide * dt;
+      if (!inForbidden(nx, nz)) this.g.position.set(nx, -0.09, nz);
+      if (before < 0.7 && this.deadT >= 0.7) this.onFall?.(this.x, this.z);
+      const f = clamp((this.deadT - (CFG.corpseTime - 2.5)) / 2.5, 0, 1);   // الجثة تبقى ممددة وبالآخر تتلاشى
+      if (this.pool) {
+        this.pool.scale.setScalar(0.01 + clamp((this.deadT - 0.8) / 4, 0, 1));
+        (this.pool.material as THREE.MeshBasicMaterial).opacity = 0.75 * (1 - f);
+      }
+      if (f > 0) { this.parts.rig.fade(1 - f); this.parts.shadow.visible = false; }
+      return;
     }
     if (this.startleIn >= 0) {
       this.startleIn -= dt;
@@ -399,13 +413,13 @@ class Animal {
     this.phase += this.sp * dt * (this.kind === 'pig' ? 3.2 : 2.6);
     this.pose(dt);
   }
-  onDie?: (a: Animal) => void; onDrip?: (x: number, z: number) => void;
+  onFall?: (x: number, z: number) => void; onDie?: (a: Animal) => void; onDrip?: (x: number, z: number) => void;
   steer(target: number, dt: number, rate: number) {
     const diff = wrapPi(target - this.yaw); this.yaw += clamp(diff, -rate * dt, rate * dt); this.g.rotation.y = this.yaw;
   }
   pose(dt: number) {
     const { rig, shadow } = this.parts, dead = this.state === 'dead';
-    shadow.visible = !dead;
+    shadow.visible = true;
     rig.holder.rotation.z = !dead && this.limp > 0 && this.sp > 0.1 ? this.limp * 0.07 * Math.sin(this.time * 9) : 0;   // العرج
     rig.update(dt, this.sp, dead);
   }
@@ -545,6 +559,7 @@ export class Hunting {
     }
     const a = new Animal(kind, home, x, z);
     a.onDie = an => this.onKilled(an);
+    a.onFall = (x, z) => this.fx.burst(new THREE.Vector3(x, 0.2, z), 14, 'dust');
     a.onDrip = (px, pz) => this.fx.drip(px, pz);
     a.pickTarget(); this.d.scene.add(a.g); this.animals.push(a);
   }
@@ -1046,7 +1061,6 @@ export class Hunting {
       a.update(dt, px, pz);
       const far = Math.hypot(a.x - px, a.z - pz) > 190;
       if ((a.state === 'dead' && a.deadT > CFG.corpseTime) || far) {
-        if (a.state === 'dead') this.fx.burst(new THREE.Vector3(a.x, 0.3, a.z), 10, 'dust');
         this.d.scene.remove(a.g); this.animals.splice(i, 1);
         this.respawn.push({ kind: a.kind, t: rand(20, 55) });
       }

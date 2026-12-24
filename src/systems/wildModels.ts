@@ -10,14 +10,43 @@ const cache = new Map<WildModel, Promise<GLTF>>();
 const load = (name: WildModel) => {
   let p = cache.get(name);
   if (!p) {
-    p = new GLTFLoader().loadAsync(import.meta.env.BASE_URL + `models/${name}.glb`);
+    p = new GLTFLoader().loadAsync(import.meta.env.BASE_URL + `models/${name}.glb`).then((g) => { fillHoles(g.scene); return g; });
     p.catch(() => cache.delete(name));   // يعيد المحاولة ويا أول حيوان جديد
     cache.set(name, p);
   }
   return p;
 };
 
+/** الموديل بيه فتحات صغيرة بالفرو تبين الأرض من وراها (تنقيط)، فنخلي وراها طبقة داخلية بنفس لون الحيوان */
+function fillHoles(root: THREE.Object3D) {
+  const meshes: THREE.SkinnedMesh[] = [];
+  root.traverse((o) => { if ((o as THREE.SkinnedMesh).isSkinnedMesh) meshes.push(o as THREE.SkinnedMesh); });
+  for (const m of meshes) {
+    const c = m.geometry.getAttribute('color'); if (!c) continue;
+    let r = 0, g = 0, b = 0;
+    for (let i = 0; i < c.count; i++) { r += c.getX(i); g += c.getY(i); b += c.getZ(i); }
+    const mat = (m.material as THREE.MeshStandardMaterial).clone();
+    mat.vertexColors = false; mat.color.setRGB(r / c.count, g / c.count, b / c.count);
+    mat.onBeforeCompile = (s) => { s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', 'vec3 transformed = position - normal * 0.025;'); };
+    mat.customProgramCacheKey = () => 'wild-inner';
+    const inner = new THREE.SkinnedMesh(m.geometry, mat);
+    inner.position.copy(m.position); inner.quaternion.copy(m.quaternion); inner.scale.copy(m.scale);
+    m.parent!.add(inner); inner.bind(m.skeleton, m.bindMatrix);
+  }
+}
+
 export class WildRig {
+  private faded: THREE.Material[] = [];
+  /** اختفاء بالشفافية (المواد مشتركة، فنستنسخها أول مرة) */
+  fade(opacity: number) {
+    if (!this.faded.length) this.holder.traverse((o) => {
+      const m = o as THREE.Mesh; if (!m.isMesh) return;
+      const src = m.material as THREE.Material, mat = src.clone();
+      mat.onBeforeCompile = src.onBeforeCompile; mat.customProgramCacheKey = src.customProgramCacheKey;
+      mat.transparent = true; m.material = mat; m.castShadow = false; this.faded.push(mat);
+    });
+    for (const m of this.faded) m.opacity = opacity;
+  }
   readonly holder = new THREE.Group();
   private mixer: THREE.AnimationMixer | null = null;
   private actions: Partial<Record<Clip, THREE.AnimationAction>> = {};
