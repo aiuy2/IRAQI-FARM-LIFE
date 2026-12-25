@@ -336,7 +336,8 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #263b2a; fon
 .gem-card { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 8px; border: 1px solid rgba(190, 140, 255, .28); border-radius: 16px; color: #fff; text-align: center; background: linear-gradient(135deg, rgba(120, 70, 190, .16), rgba(255, 255, 255, .04)); }
 .gem-card.off { opacity: .55; }
 .gem-card { position: relative; }
-.gem-old { margin-inline-end: 8px; font-size: 13px; font-weight: 600; color: #ff9a9a; text-decoration: line-through; text-decoration-thickness: 2px; }
+.gem-price:has(.gem-old) { display: flex; justify-content: center; align-items: center; gap: 8px; }
+.gem-old { font-size: 13px; font-weight: 600; color: #ff9a9a; text-decoration: line-through; text-decoration-thickness: 2px; }
 .gem-sale { position: absolute; top: 6px; right: 6px; padding: 3px 8px; border-radius: 9px; font-size: 11px; font-weight: 800; color: #fff; background: linear-gradient(135deg, #ff5a4a, #c9211a); box-shadow: 0 2px 6px rgba(0, 0, 0, .4); transform: rotate(6deg); }
 .gem-card .store-thumb { width: 52px; height: 52px; }
 .gem-card .store-thumb i { font-size: 28px; }
