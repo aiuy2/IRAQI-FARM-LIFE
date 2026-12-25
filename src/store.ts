@@ -336,18 +336,18 @@ export function initStore(onPick: (name: string) => void = () => {}, shop?: Wate
         const card = document.createElement('button'); card.className = 'gem-pack';
         const size = 26 + i * 5;   // الباقة الأكبر جوهرتها أكبر
         card.innerHTML = `<span class="gem-pack-ico" style="font-size:${size}px">${GEM}</span><b class="gem-n">${fmt(p.gems)}</b>`
-          + (p.bonus ? `<span class="gem-bonus">+${fmt(p.bonus)} هدية</span>` : '')
+          + (p.bonus ? `<span class="gem-bonus">+${fmt(p.bonus)} هدية أول شحن</span>` : `<span class="gem-bonus none">استلمت الهدية ✓</span>`)
           + `<small class="gem-cost">شحن تجريبي</small>`;
         if (i === src.topups().length - 1) { const tag = document.createElement('span'); tag.className = 'gem-tag'; tag.textContent = 'الأوفر'; card.appendChild(tag); }
         card.addEventListener('click', () => {
           const from = src.money(), added = src.topup(p.id);
           if (!added) return;
-          spawnFloat(card, added); countUp(src, from, src.money());
+          spawnFloat(card, added); renderGems(src); countUp(src, from, src.money());
         });
         list.appendChild(card);
       });
       const note = document.createElement('div'); note.className = 'gem-note';
-      note.textContent = 'الشحن هسه تجريبي: الجواهر تنضاف مباشرة. الدفع الحقيقي ننربطه بعدين.';
+      note.textContent = 'الهدية بس لأول شحن من كل باقة. الشحن هسه تجريبي: الجواهر تنضاف مباشرة. الدفع الحقيقي ننربطه بعدين.';
       list.appendChild(note);
     } else {
       const bal = src.money();

@@ -389,14 +389,14 @@ export const GEM_PACKS: { id: string; name: string; gems: number; money: number;
 ];
 
 // باقات شحن الجواهر (تجريبية هسه: تنضاف مباشرة. نربطها بالدفع الحقيقي بعدين)
-// gems = الأساسي، bonus = هدية إضافية على الباقات الكبيرة
+// gems = الأساسي، bonus = هدية أول شحن فقط (مرة وحدة لكل باقة)
 export const GEM_TOPUPS: { id: string; gems: number; bonus: number; icon: string }[] = [
-  { id: 'gt100', gems: 100, bonus: 0, icon: '💎' },
-  { id: 'gt300', gems: 300, bonus: 0, icon: '💎' },
-  { id: 'gt500', gems: 500, bonus: 0, icon: '💎' },
-  { id: 'gt1000', gems: 1000, bonus: 0, icon: '💎' },
-  { id: 'gt1400', gems: 1400, bonus: 0, icon: '💎' },
-  { id: 'gt2000', gems: 2000, bonus: 0, icon: '💎' }
+  { id: 'gt100', gems: 100, bonus: 5, icon: '💎' },
+  { id: 'gt300', gems: 300, bonus: 25, icon: '💎' },
+  { id: 'gt500', gems: 500, bonus: 35, icon: '💎' },
+  { id: 'gt1000', gems: 1000, bonus: 75, icon: '💎' },
+  { id: 'gt1400', gems: 1400, bonus: 100, icon: '💎' },
+  { id: 'gt2000', gems: 2000, bonus: 160, icon: '💎' }
 ];
 
 // ---------- حدود الزراعة: فوق الحد تنزرع بالجواهر 💎 (مو بالعملات) ----------

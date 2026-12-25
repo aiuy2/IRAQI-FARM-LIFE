@@ -88,6 +88,7 @@ const state = {
   money: (saved.money ?? START_MONEY) + legacyRefund,
   gems: Math.max(0, Math.floor(Number(saved.gems ?? START_GEMS)) || 0),   // جواهر المزرعة 💎
   boostEnds: Number(saved.boostEnds) || 0,   // نهاية بونص البيع
+  usedTopupGifts: (Array.isArray(saved.usedTopupGifts) ? saved.usedTopupGifts : []) as string[],
   tankLevel: tankLv0,
   tankColor: (typeof saved.tankColor === 'number' ? saved.tankColor : null) as number | null,
   pumpLevel: clampLv(saved.pumpLevel, PUMP_TIERS.length - 1),
@@ -827,11 +828,13 @@ function spendGems(cost: number): boolean {
 }
 const gemShop = {
   money: () => state.gems,
-  topups: () => GEM_TOPUPS,
+  topups: () => GEM_TOPUPS.map(g => state.usedTopupGifts.includes(g.id) ? { ...g, bonus: 0 } : g),
   /** شحن تجريبي: يضيف الجواهر مباشرة (لاحقاً يُربط بالدفع الحقيقي) ويرجّع المجموع اللي انضاف */
   topup(id: string): number {
     const pk = GEM_TOPUPS.find(g => g.id === id); if (!pk) return 0;
-    const n = pk.gems + pk.bonus;
+    const first = !state.usedTopupGifts.includes(pk.id);
+    const n = pk.gems + (first ? pk.bonus : 0);
+    if (first) state.usedTopupGifts.push(pk.id);
     state.gems += n; save(false); updateHud();
     return n;
   },
@@ -917,7 +920,7 @@ $('#settingsBtn').addEventListener('click', () => profile.open());
 // ---------- الحفظ ----------
 function collect(): SaveData {
   return {
-    money: state.money, gems: state.gems, boostEnds: state.boostEnds, lastDaily, waterLitres: Math.round(state.tank),
+    money: state.money, gems: state.gems, usedTopupGifts: state.usedTopupGifts, boostEnds: state.boostEnds, lastDaily, waterLitres: Math.round(state.tank),
     player: [player.position.x, player.position.y, player.position.z],
     houseBuilt: world.houseBuilt, houseLevel: world.houseLevel, houseMax, hut: hut.save, buildEndsAt, places: world.getPlaces(), penRot: world.getPenRots(), houseRot: world.houseRot, marketV: 5,
     crops: farm.serialize(), pavers: pavers.serialize(), inventory: state.inventory, pumpOn: state.pumpOn,

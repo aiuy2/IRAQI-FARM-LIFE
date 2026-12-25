@@ -36,6 +36,7 @@ export type SaveData = {
   animalGems?: Record<string, number>;   // كم حيوان من الموجودين مشترى بالجواهر
   progress?: import('./levels').Progress;   // نقاط اللفل ووقت اللعب
   gems?: number;           // جواهر المزرعة
+  usedTopupGifts?: string[];   // باقات الشحن اللي انأخذت هدية أول شحن مالتها
   lastDaily?: string;      // آخر يوم (حقيقي) استلم فيه مكافأة الدخول
   boostEnds?: number;      // وقت انتهاء بونص البيع (ms)
   houseRot?: number;   // اتجاه واجهة البيت (أرباع دورة)
