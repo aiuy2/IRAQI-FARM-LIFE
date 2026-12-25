@@ -252,10 +252,5 @@ export function initLevels(saved: Progress | undefined, snapshot: () => SaveData
     last = now; refresh();
   }, 3000);
   setInterval(() => { if (!document.hidden) void upload().catch(() => {}); }, 120000);
-  return {
-    serialize: (): Progress => ({ ...pr }),
-    info: () => { refresh(); const n = levelOf(xp); return { level: n.level, into: n.into, need: n.need, title: titleOf(n.level), farm: pct, seconds: Math.floor(pr.t) }; },
-    openGoals: showHelp,
-    openRank: () => void open()
-  };
+  return { serialize: (): Progress => ({ ...pr }) };
 }

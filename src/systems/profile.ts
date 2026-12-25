@@ -10,10 +10,6 @@ export type ProfileHooks = {
   gems: () => number;
   spendGems: (n: number) => boolean;   // يخصم ويعرض رسالة إذا الجواهر ما تكفي
   message: (t: string, ms?: number) => void;
-  account: () => { level: number; into: number; need: number; title: string; farm: number; seconds: number; coins: number; gems: number; days: number; hunted: number } | null;
-  openGoals: () => void;
-  openRank: () => void;
-  openFriends: () => void;
   quality: () => ReturnType<typeof getQuality>;
   onQuality: (q: ReturnType<typeof getQuality>) => void;
   onSave: () => void;
@@ -262,24 +258,6 @@ export function initProfile(h: ProfileHooks) {
     card.append(av, who, file);
     body.appendChild(card);
     body.appendChild(btn('📷 تغيير الصورة', 'st-opt green', () => photoSheet(() => file.click())));
-
-    const info = h.account();
-    if (info) {
-      const lv = mk('div', 'fr-box st-level');
-      const bar = mk('div', 'st-bar'), fill = mk('i'); fill.style.width = `${Math.min(100, 100 * info.into / info.need)}%`; bar.appendChild(fill);
-      const top = mk('div', 'st-lvtop'); top.append(mk('b', '', `لفل ${info.level}`), mk('span', '', info.title));
-      lv.append(top, bar, mk('small', '', `${info.into} / ${info.need} XP`));
-      const stats = mk('div', 'st-stats');
-      const hours = Math.floor(info.seconds / 3600), mins = Math.floor(info.seconds / 60) % 60;
-      for (const [icon, label, v] of [['🪙', 'الفلوس', info.coins.toLocaleString('en-US')], ['💎', 'الجواهر', info.gems.toLocaleString('en-US')], ['🏡', 'تطوير المزرعة', `${info.farm}%`],
-        ['📅', 'أيام المزرعة', String(info.days)], ['🎯', 'الصيد', String(info.hunted)], ['⏱️', 'وقت اللعب', hours ? `${hours} س ${mins} د` : `${mins} د`]]) {
-        const c = mk('div'); c.append(mk('span', '', icon), mk('b', '', v), mk('small', '', label)); stats.appendChild(c);
-      }
-      const links = mk('div', 'st-links');
-      const go = (fn: () => void) => () => { close(); fn(); };
-      links.append(btn('📋 المهام', 'st-opt', go(h.openGoals)), btn('🎖️ الترتيب', 'st-opt', go(h.openRank)), btn('👥 الأصدقاء', 'st-opt', go(h.openFriends)));
-      body.append(lv, stats, links);
-    }
 
     // الـ ID الحقيقي من السيرفر (نفس رقم الأصدقاء)
     if (h.social.configured) void h.social.getMe().then(p => { if (p.friend_code) idB.textContent = p.friend_code; }).catch(() => { /* بدون اتصال: نعرض الرقم المحلي */ });
