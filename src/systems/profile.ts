@@ -10,6 +10,7 @@ export type ProfileHooks = {
   gems: () => number;
   spendGems: (n: number) => boolean;   // يخصم ويعرض رسالة إذا الجواهر ما تكفي
   message: (t: string, ms?: number) => void;
+  badges: () => { level: number; coins: number; days: number; hunted: number } | null;
   quality: () => ReturnType<typeof getQuality>;
   onQuality: (q: ReturnType<typeof getQuality>) => void;
   onSave: () => void;
@@ -142,6 +143,23 @@ function emojiAvatar(emoji: string, color: string): string {
   return c.toDataURL('image/jpeg', 0.86);
 }
 
+// ---------- الإطارات (تنفتح باللفل) والأوسمة ----------
+const FRAMES: { name: string; level: number; bg: string }[] = [
+  { name: 'خشبي', level: 1, bg: 'linear-gradient(135deg,#c48a4a,#6e3d0e)' },
+  { name: 'أخضر', level: 10, bg: 'linear-gradient(135deg,#9be15d,#1d7a3a)' },
+  { name: 'فضي', level: 25, bg: 'linear-gradient(135deg,#fff,#8b97a5,#eef2f6)' },
+  { name: 'ذهبي', level: 50, bg: 'linear-gradient(135deg,#fff3a6,#e8a200,#fff0a0)' },
+  { name: 'أسطوري', level: 80, bg: 'conic-gradient(#ff4d6d,#ffd23f,#3ddc97,#3fa7ff,#b967ff,#ff4d6d)' }
+];
+const FRAME_KEY = 'iraqi-farm-life-frame';
+type BadgeData = NonNullable<ReturnType<ProfileHooks['badges']>>;
+const MEDALS: [string, string, keyof BadgeData, number, string][] = [
+  ['🌱', 'فلاح', 'level', 10, 'وصل لفل 10'], ['👑', 'شيخ المزرعة', 'level', 80, 'وصل لفل 80'],
+  ['💰', 'مليونير', 'coins', 1000000, 'اجمع مليون'], ['🏦', 'هامور', 'coins', 10000000, 'اجمع 10 ملايين'],
+  ['🎯', 'صياد', 'hunted', 10, 'اصطاد 10'], ['🦁', 'صياد ماهر', 'hunted', 100, 'اصطاد 100'],
+  ['📅', 'مثابر', 'days', 30, '30 يوم بالمزرعة'], ['🏆', 'أسطورة', 'days', 365, '365 يوم بالمزرعة']
+];
+
 // ---------- لوحة الإعدادات ----------
 export function initProfile(h: ProfileHooks) {
   const panel = mk('div', 'st-wrap hidden'); panel.id = 'settings'; panel.dir = 'rtl';
@@ -149,6 +167,7 @@ export function initProfile(h: ProfileHooks) {
   const close = () => panel.classList.add('hidden');
   panel.addEventListener('click', e => { if (e.target === panel) close(); });
   let tab: 'sound' | 'gfx' | 'account' = 'sound';
+  let renaming = false;
   let noteEl: HTMLElement;
   const say = (t: string) => { noteEl.textContent = t; if (t) setTimeout(() => { if (noteEl.textContent === t) noteEl.textContent = ''; }, 3500); };
 
@@ -232,7 +251,12 @@ export function initProfile(h: ProfileHooks) {
       body.appendChild(mk('small', 'pf-hint', 'تغيير الرسوميات يعيد تحميل اللعبة.'));
     } else {
     // --- البروفايل ---
-    const card = mk('div', 'fr-box pf-card');
+    const stats = h.badges();
+    const lvl = stats?.level ?? 1;
+    let saved = 0;
+    try { saved = Number(localStorage.getItem(FRAME_KEY)) || 0; } catch { /* ignore */ }
+    const frame = FRAMES[saved] && FRAMES[saved].level <= lvl ? saved : 0;
+    const card = mk('div', 'st-hero');
     const av = mk('button', 'pf-avatar'); av.type = 'button'; setAvatarEl(av);
     av.appendChild(mk('i', 'pf-cam', '📷'));
     const file = mk('input'); file.type = 'file'; file.accept = 'image/*'; file.hidden = true;
@@ -255,9 +279,10 @@ export function initProfile(h: ProfileHooks) {
       try { void navigator.clipboard.writeText(idB.textContent || ''); say('تم نسخ الـ ID ✅'); } catch { say('انسخه يدوياً'); }
     }));
     who.append(nameB, idRow);
-    card.append(av, who, file);
+    const ring = mk('div', 'st-ring'); ring.style.background = FRAMES[frame].bg; ring.appendChild(av);
+    const edit = btn('✏️ تعديل الاسم', 'st-opt', () => { renaming = !renaming; render(); });
+    card.append(ring, who, edit, file);
     body.appendChild(card);
-    body.appendChild(btn('📷 تغيير الصورة', 'st-opt green', () => photoSheet(() => file.click())));
 
     // الـ ID الحقيقي من السيرفر (نفس رقم الأصدقاء)
     if (h.social.configured) void h.social.getMe().then(p => { if (p.friend_code) idB.textContent = p.friend_code; }).catch(() => { /* بدون اتصال: نعرض الرقم المحلي */ });
@@ -284,7 +309,32 @@ export function initProfile(h: ProfileHooks) {
     });
     row.append(inp, go); nb.appendChild(row);
     nb.appendChild(mk('small', 'pf-hint', free ? `التغيير المجاني متاح الآن. بعده كل ${NAME_FREE_DAYS} يوم مرة مجاناً، أو بأي وقت بـ ${NAME_CHANGE_GEMS} جوهرة.` : `التغيير المجاني الجاي بعد ${freeIn()} يوم — أو غيّره الآن بـ ${NAME_CHANGE_GEMS} جوهرة (عندك ${h.gems()}).`));
-    body.appendChild(nb);
+    if (renaming) body.appendChild(nb);
+
+    // --- الإطارات ---
+    body.appendChild(mk('b', 'st-title', 'إطار الصورة'));
+    const frames = mk('div', 'st-frames');
+    FRAMES.forEach((f, i) => {
+      const open = lvl >= f.level;
+      const b = btn('', (i === frame ? 'on' : '') + (open ? '' : ' lock'), () => {
+        if (!open) return say(`إطار ${f.name} ينفتح بلفل ${f.level} 🔒`);
+        try { localStorage.setItem(FRAME_KEY, String(i)); } catch { /* ignore */ }
+        render();
+      });
+      const dot = mk('i', '', open ? '' : '🔒'); dot.style.background = f.bg;
+      b.append(dot, mk('small', '', f.name)); frames.appendChild(b);
+    });
+    body.appendChild(frames);
+
+    // --- الأوسمة ---
+    const got = MEDALS.map(m => !!stats && stats[m[2]] >= m[3]);
+    body.appendChild(mk('b', 'st-title', `الأوسمة ${got.filter(Boolean).length}/${MEDALS.length}`));
+    const medals = mk('div', 'st-medals');
+    MEDALS.forEach(([icon, name, , , how], i) => {
+      const b = btn('', got[i] ? '' : 'lock', () => say(got[i] ? `وسام ${name} 🎉` : `${name}: ${how}`));
+      b.append(mk('span', '', icon), mk('small', '', name)); medals.appendChild(b);
+    });
+    body.appendChild(medals);
 
     }
     body.scrollTop = oldScroll;

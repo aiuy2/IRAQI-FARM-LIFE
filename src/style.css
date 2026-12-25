@@ -724,3 +724,18 @@ body.hunt-climb #joyZone, body.hunt-climb #autoBtn, body.hunt-top #autoBtn, body
 .st-sheetbox > * { flex-shrink: 0; }
 .st-ready { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
 .st-ready button { aspect-ratio: 1; padding: 0; font-size: 26px; border: 3px solid #ffd54a; border-radius: 50%; }
+.st-hero { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 16px 10px; background: linear-gradient(#ffe9ad, #fff6dc); border: 2px solid #dcbd80; border-radius: 18px; }
+.st-hero .pf-who { align-items: center; text-align: center; }
+.st-hero .st-opt { padding: 0 18px; min-height: 36px; }
+.st-ring { padding: 7px; border-radius: 50%; box-shadow: 0 6px 14px rgba(90,50,10,.35); }
+.st-ring .pf-avatar { width: 108px; height: 108px; }
+.st-title { font-size: 15px; margin-top: 4px; }
+.st-frames { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; }
+.st-frames button, .st-medals button { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; padding: 6px 0; color: #4a2f16; background: #fff6dc; border: 2px solid #dcbd80; border-radius: 12px; }
+.st-frames button.on { border-color: #2f8a2a; background: #e4f4c8; }
+.st-frames i { width: 36px; height: 36px; line-height: 36px; border-radius: 50%; font-style: normal; font-size: 14px; }
+.st-frames .lock i { opacity: .5; }
+.st-frames small, .st-medals small { font-size: 10px; font-weight: 800; }
+.st-medals { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.st-medals span { font-size: 28px; }
+.st-medals .lock { opacity: .45; filter: grayscale(1); }

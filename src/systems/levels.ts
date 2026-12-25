@@ -252,5 +252,5 @@ export function initLevels(saved: Progress | undefined, snapshot: () => SaveData
     last = now; refresh();
   }, 3000);
   setInterval(() => { if (!document.hidden) void upload().catch(() => {}); }, 120000);
-  return { serialize: (): Progress => ({ ...pr }) };
+  return { serialize: (): Progress => ({ ...pr }), level: () => { refresh(); return levelOf(xp).level; } };
 }

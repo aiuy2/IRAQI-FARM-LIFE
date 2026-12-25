@@ -911,6 +911,7 @@ initAudio();
 const profile = initProfile({
   social, gems: () => state.gems, message,
   spendGems: n => { const ok = spendGems(n); if (ok) { save(false); updateHud(); } return ok; },
+  badges: () => levels ? { level: levels.level(), coins: state.money, days: state.day, hunted: Object.values(hunt.kills).reduce((n, v) => n + v, 0) } : null,
   quality: () => quality, onQuality: q => { if (q === quality) return; setQuality(q); save(false); message(`الرسوميات: ${QUALITY_NAMES[q]} — جاري إعادة تحميل اللعبة...`); setTimeout(() => location.reload(), 700); }, onSave: () => save(true), onChange: () => { save(false); updateHud(); showOwner(); }
 });
 // لوحة البوابة: «مزرعة + اسم اللاعب» (وبالزيارة اسم صاحب المزرعة). الاسم الافتراضي ما ينكتب
