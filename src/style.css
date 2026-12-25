@@ -785,3 +785,6 @@ body.hunt-climb #joyZone, body.hunt-climb #autoBtn, body.hunt-top #autoBtn, body
 #friends .fr-msg.mine { background: #d9f0b4; border-color: #86b350; }
 #friends .fr-from { color: #9a4d10; }
 #friends .fr-input { padding-bottom: 8px; }
+
+/* الشخصيات الكرتونية الجاهزة */
+.st-ready button.st-person { background-size: cover; background-position: center; aspect-ratio: 1; }

@@ -134,6 +134,17 @@ function openCropper(img: HTMLImageElement, done: (dataUrl: string | null) => vo
 
 // ---------- صور جاهزة (بدون صورة شخصية) ----------
 const READY: [string, string][] = [['👨‍🌾', '#3f8f4f'], ['👩‍🌾', '#c0603a'], ['🧔', '#2f78a8'], ['👳', '#8a5ab0'], ['🧕', '#b84a72'], ['🐄', '#5b8f8a'], ['🐓', '#d08a1e'], ['🌴', '#2e7d6b'], ['🚜', '#a8462f'], ['🦅', '#4a5a78']];
+// شخصيات كرتونية جاهزة (public/avatars)
+const PEOPLE = ['boy', 'girl', 'boy-glasses', 'farmer-boy', 'farmer-girl', 'girl-long', 'shemagh-red', 'hajji', 'hijab-pink', 'hijab-purple'];
+const personUrl = (n: string) => `${import.meta.env.BASE_URL}avatars/${n}.jpg`;
+/** نحوّل الصورة الجاهزة إلى data URL حتى تنحفظ وتنرفع مثل صورة الاستوديو */
+function imageAvatar(src: string): Promise<string> {
+  return new Promise((res, rej) => {
+    const i = new Image();
+    i.onload = () => { const c = document.createElement('canvas'); c.width = c.height = OUT; c.getContext('2d')!.drawImage(i, 0, 0, OUT, OUT); res(c.toDataURL('image/jpeg', 0.86)); };
+    i.onerror = () => rej(new Error('img')); i.src = src;
+  });
+}
 function emojiAvatar(emoji: string, color: string): string {
   const c = mk('canvas'); c.width = c.height = OUT;
   const g = c.getContext('2d')!;
@@ -218,6 +229,10 @@ export function initProfile(h: ProfileHooks) {
     const shut = () => wrap.remove();
     wrap.addEventListener('click', e => { if (e.target === wrap) shut(); });
     const grid = mk('div', 'st-ready');
+    for (const n of PEOPLE) {
+      const b = btn('', 'st-person', () => { shut(); void imageAvatar(personUrl(n)).then(useAvatar).catch(() => say('ما انفتحت الشخصية، تأكد من الإنترنت.')); });
+      b.style.backgroundImage = `url(${personUrl(n)})`; b.setAttribute('aria-label', 'شخصية جاهزة'); grid.appendChild(b);
+    }
     for (const [emoji, color] of READY) {
       const b = btn(emoji, '', () => { shut(); useAvatar(emojiAvatar(emoji, color)); });
       b.style.background = color; grid.appendChild(b);
