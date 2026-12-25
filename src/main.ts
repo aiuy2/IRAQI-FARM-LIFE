@@ -676,7 +676,6 @@ function refreshPenSigns() {
   world.setPenSigns(animalCount, caps);
 }
 penSignsReady = true; refreshPenSigns();
-let flagBuyArm = 0;
 const animalShop = {
   money: () => state.money,
   rows: (): ShopRow[] => {
@@ -894,7 +893,7 @@ const plantStore = initStore(name => {
 }, waterShop, () => state.selected, houseShop, paverShop,
   Object.assign(Object.fromEntries(ESTATE_KINDS.filter(k => k !== 'market').map(k => [k, {
     icon: ESTATE[k].icon, name: ESTATE[k].name, shop: k === 'wall' ? wallShop : estateShop(k),
-    extra: k === 'gate' ? { label: () => state.flagOwned ? 'علم المزرعة' : `علم المزرعة ${fmt(FLAG_PRICE_GEMS)} 💎`, run: () => actions.flag() } : undefined,
+    extra: k === 'gate' ? { label: () => 'علم المزرعة', run: () => actions.flag() } : undefined,
     animals: PEN_KINDS.includes(k) ? { get: (a: string) => animalNames[a] ?? '', set: (a: string, n: string) => { animalNames[a] = n.trim().slice(0, 20) || ANIMAL_DEFAULTS[a]; save(false); message(`تم تغيير الاسم إلى «${animalNames[a]}» ✅`); } } : undefined
   }])), { hut: { icon: '🛖', name: 'الكوخ والبلازما', shop: hutShop } }) as unknown as Record<EstateKind, { icon: string; name: string; shop: ReturnType<typeof estateShop>; rename?: { get(): string; set(n: string): void }; animals?: { get(a: string): string; set(a: string, n: string): void }; extra?: { label(): string; run(): void }; note?: () => string }>,
   gemShop, name => priceOf(CROP_BY_NAME[name] ?? ''), animalShop);
@@ -1149,13 +1148,14 @@ function collectProduce(pen: string) {
 const actions: Record<string, () => void> = {
   flag() {
     $('#side').classList.add('hidden');
-    if (!state.flagOwned) {   // شراء مرة وحدة، بضغطتين حتى ما تنصرف الجواهر بالغلط
-      if (state.gems < FLAG_PRICE_GEMS) return message(`ميزة العلم سعرها ${fmt(FLAG_PRICE_GEMS)} جوهرة 💎، وعندك ${fmt(state.gems)}.`);
-      if (Date.now() - flagBuyArm > 4000) { flagBuyArm = Date.now(); return message(`اضغط مرة ثانية لشراء ميزة العلم 🚩 بـ ${fmt(FLAG_PRICE_GEMS)} جوهرة 💎`, 3500); }
-      state.gems -= FLAG_PRICE_GEMS; state.flagOwned = true; flagPole.setFlag(state.flag); flagPole.setUnlocked(true); save(false); updateHud();
-      message('تم شراء ميزة العلم ✅ 🚩');
-    }
-    openFlagPanel(flagPole, id => { state.flag = id; flagPole.setFlag(id); save(false); message('تم تغيير العلم 🚩'); });
+    openFlagPanel(flagPole, id => { state.flag = id; flagPole.setFlag(id); save(false); message('تم تغيير العلم 🚩'); }, state.flagOwned ? undefined : {
+      price: fmt(FLAG_PRICE_GEMS),
+      buy: () => {
+        if (state.gems < FLAG_PRICE_GEMS) return `جواهرك ما تكفي 💎 عندك ${fmt(state.gems)} بس.`;
+        state.gems -= FLAG_PRICE_GEMS; state.flagOwned = true; flagPole.setFlag(state.flag); flagPole.setUnlocked(true); save(false); updateHud();
+        message('تم شراء ميزة العلم ✅ 🚩'); return null;
+      }
+    });
   },
   door() { world.toggleDoor(); message(world.doorOpen ? 'انفتح الباب، تفضل.' : 'انسد الباب.'); },
   seeds() { plantStore.openPlant(); },

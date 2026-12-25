@@ -251,7 +251,8 @@ export class FlagPole {
 
 // ---------- نافذة الاختيار ----------
 let panel: HTMLDivElement | null = null;
-export function openFlagPanel(pole: FlagPole, onPick: (id: string) => void) {
+/** lock: الميزة بعدها ما مشتراة — الصفحة كلها رمادية وما تشتغل لحد الشراء. buy ترجع رسالة الخطأ أو null إذا تم */
+export function openFlagPanel(pole: FlagPole, onPick: (id: string) => void, lock?: { price: string; buy: () => string | null }) {
   panel?.remove();
   const p = panel = document.createElement('div'); p.id = 'flagPanel'; p.dir = 'rtl';
   const cur = () => pole.flagId;
@@ -307,4 +308,19 @@ export function openFlagPanel(pole: FlagPole, onPick: (id: string) => void) {
   });
   q('.fl-close').addEventListener('click', () => { p.remove(); panel = null; });
   mark();
+  if (!lock) return;
+  const body = q('.fl-body'), content = document.createElement('div'); content.className = 'fl-locked';
+  content.append(...body.childNodes); content.setAttribute('inert', ''); body.append(content);
+  const bar = document.createElement('div'); bar.className = 'fl-buy';
+  const note = document.createElement('small'); note.textContent = '🔒 افتح ميزة العلم حتى تختار علم أو صورة';
+  const btn = document.createElement('button'), label = `فتح العلم — ${lock.price} 💎`; btn.textContent = label;
+  let armed = 0;
+  btn.addEventListener('click', () => {
+    if (Date.now() - armed > 4000) { armed = Date.now(); btn.textContent = `اضغط مرة ثانية للتأكيد (${lock.price} 💎)`; setTimeout(() => { btn.textContent = label; }, 4000); return; }
+    armed = 0;
+    const err = lock.buy();
+    if (err) { note.textContent = err; btn.textContent = label; return; }
+    content.classList.remove('fl-locked'); content.removeAttribute('inert'); bar.remove(); mark();
+  });
+  bar.append(note, btn); p.append(bar);
 }
