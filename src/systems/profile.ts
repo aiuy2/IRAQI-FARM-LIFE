@@ -10,6 +10,10 @@ export type ProfileHooks = {
   gems: () => number;
   spendGems: (n: number) => boolean;   // يخصم ويعرض رسالة إذا الجواهر ما تكفي
   message: (t: string, ms?: number) => void;
+  account: () => { level: number; into: number; need: number; title: string; farm: number; seconds: number; coins: number; gems: number; days: number; hunted: number } | null;
+  openGoals: () => void;
+  openRank: () => void;
+  openFriends: () => void;
   quality: () => ReturnType<typeof getQuality>;
   onQuality: (q: ReturnType<typeof getQuality>) => void;
   onSave: () => void;
@@ -131,6 +135,17 @@ function openCropper(img: HTMLImageElement, done: (dataUrl: string | null) => vo
   draw();
 }
 
+// ---------- صور جاهزة (بدون صورة شخصية) ----------
+const READY: [string, string][] = [['👨‍🌾', '#3f8f4f'], ['👩‍🌾', '#c0603a'], ['🧔', '#2f78a8'], ['👳', '#8a5ab0'], ['🧕', '#b84a72'], ['🐄', '#5b8f8a'], ['🐓', '#d08a1e'], ['🌴', '#2e7d6b'], ['🚜', '#a8462f'], ['🦅', '#4a5a78']];
+function emojiAvatar(emoji: string, color: string): string {
+  const c = mk('canvas'); c.width = c.height = OUT;
+  const g = c.getContext('2d')!;
+  g.fillStyle = color; g.fillRect(0, 0, OUT, OUT);
+  g.font = '150px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(emoji, OUT / 2, OUT / 2 + 10);
+  return c.toDataURL('image/jpeg', 0.86);
+}
+
 // ---------- لوحة الإعدادات ----------
 export function initProfile(h: ProfileHooks) {
   const panel = mk('div', 'st-wrap hidden'); panel.id = 'settings'; panel.dir = 'rtl';
@@ -145,6 +160,29 @@ export function initProfile(h: ProfileHooks) {
     el.textContent = ''; el.style.backgroundImage = '';
     if (data.avatar) el.style.backgroundImage = `url(${data.avatar})`; else el.textContent = '👤';
   };
+  function useAvatar(url: string) {
+    const old = data.avatar;
+    data.avatar = url;
+    if (!persist()) { data.avatar = old; return say('ما كدرت أحفظ الصورة (مساحة الجهاز).'); }
+    render(); h.onSave(); say(url ? 'تم تغيير الصورة ✅' : 'صرت بدون صورة ✅');
+    if (!h.social.configured) return;
+    const sent = url ? thumb(url).then(t => h.social.setAvatar(t)) : h.social.setAvatar(null);
+    void sent.catch(() => say(AV_NEED_SQL));
+  }
+  function photoSheet(pick: () => void) {
+    const wrap = mk('div', 'st-sheet'), box = mk('div', 'st-sheetbox');
+    const shut = () => wrap.remove();
+    wrap.addEventListener('click', e => { if (e.target === wrap) shut(); });
+    const grid = mk('div', 'st-ready');
+    for (const [emoji, color] of READY) {
+      const b = btn(emoji, '', () => { shut(); useAvatar(emojiAvatar(emoji, color)); });
+      b.style.background = color; grid.appendChild(b);
+    }
+    box.append(mk('b', '', 'صورة الحساب'), btn('🖼️ اختار من الاستوديو', 'st-opt green', () => { shut(); pick(); }), mk('small', '', 'أو اختار شخصية جاهزة'), grid);
+    if (data.avatar) box.appendChild(btn('👤 بدون صورة', 'st-opt', () => { shut(); useAvatar(''); }));
+    box.appendChild(btn('إلغاء', 'st-opt', shut));
+    wrap.appendChild(box); panel.querySelector('.st-modal')!.appendChild(wrap);
+  }
   const freeIn = () => Math.max(0, Math.ceil((data.nameAt + NAME_FREE_DAYS * DAY - Date.now()) / DAY));
   const isFree = () => data.nameAt === 0 || Date.now() - data.nameAt >= NAME_FREE_DAYS * DAY;
 
@@ -202,17 +240,14 @@ export function initProfile(h: ProfileHooks) {
     const av = mk('button', 'pf-avatar'); av.type = 'button'; setAvatarEl(av);
     av.appendChild(mk('i', 'pf-cam', '📷'));
     const file = mk('input'); file.type = 'file'; file.accept = 'image/*'; file.hidden = true;
-    av.addEventListener('click', () => file.click());
+    av.addEventListener('click', () => photoSheet(() => file.click()));
     file.addEventListener('change', async () => {
       const f = file.files?.[0]; file.value = ''; if (!f) return;
       try {
         const img = await loadBitmap(f);
         openCropper(img, url => {
           if (!url) return;
-          data.avatar = url;
-          if (!persist()) { data.avatar = ''; return say('ما كدرت أحفظ الصورة (مساحة الجهاز).'); }
-          render(); h.onSave(); say('تم تغيير الصورة ✅');
-          if (h.social.configured) void thumb(url).then(t => h.social.setAvatar(t)).catch(() => say(AV_NEED_SQL));
+          useAvatar(url);
         });
       } catch { say('هذي الصورة ما انفتحت، جرّب صورة ثانية.'); }
     });
@@ -226,7 +261,25 @@ export function initProfile(h: ProfileHooks) {
     who.append(nameB, idRow);
     card.append(av, who, file);
     body.appendChild(card);
-    if (data.avatar) body.appendChild(btn('🗑 حذف الصورة', 'fr-del pf-delav', () => { data.avatar = ''; persist(); render(); h.onSave(); if (h.social.configured) void h.social.setAvatar(null).catch(() => { /* ignore */ }); }));
+    body.appendChild(btn('📷 تغيير الصورة', 'st-opt green', () => photoSheet(() => file.click())));
+
+    const info = h.account();
+    if (info) {
+      const lv = mk('div', 'fr-box st-level');
+      const bar = mk('div', 'st-bar'), fill = mk('i'); fill.style.width = `${Math.min(100, 100 * info.into / info.need)}%`; bar.appendChild(fill);
+      const top = mk('div', 'st-lvtop'); top.append(mk('b', '', `لفل ${info.level}`), mk('span', '', info.title));
+      lv.append(top, bar, mk('small', '', `${info.into} / ${info.need} XP`));
+      const stats = mk('div', 'st-stats');
+      const hours = Math.floor(info.seconds / 3600), mins = Math.floor(info.seconds / 60) % 60;
+      for (const [icon, label, v] of [['🪙', 'الفلوس', info.coins.toLocaleString('en-US')], ['💎', 'الجواهر', info.gems.toLocaleString('en-US')], ['🏡', 'تطوير المزرعة', `${info.farm}%`],
+        ['📅', 'أيام المزرعة', String(info.days)], ['🎯', 'الصيد', String(info.hunted)], ['⏱️', 'وقت اللعب', hours ? `${hours} س ${mins} د` : `${mins} د`]]) {
+        const c = mk('div'); c.append(mk('span', '', icon), mk('b', '', v), mk('small', '', label)); stats.appendChild(c);
+      }
+      const links = mk('div', 'st-links');
+      const go = (fn: () => void) => () => { close(); fn(); };
+      links.append(btn('📋 المهام', 'st-opt', go(h.openGoals)), btn('🎖️ الترتيب', 'st-opt', go(h.openRank)), btn('👥 الأصدقاء', 'st-opt', go(h.openFriends)));
+      body.append(lv, stats, links);
+    }
 
     // الـ ID الحقيقي من السيرفر (نفس رقم الأصدقاء)
     if (h.social.configured) void h.social.getMe().then(p => { if (p.friend_code) idB.textContent = p.friend_code; }).catch(() => { /* بدون اتصال: نعرض الرقم المحلي */ });
