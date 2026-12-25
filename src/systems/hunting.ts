@@ -68,6 +68,21 @@ function put(parent: THREE.Object3D, geo: THREE.BufferGeometry, mat: THREE.Mater
 }
 const bx = (p: THREE.Object3D, w: number, h: number, d: number, c: number, x: number, y: number, z: number, rough = 0.95) => put(p, GBOX, M(c, rough), x, y, z, w, h, d, true);
 
+/** مرمر أسود بعروق فاتحة (نفس روح حائط لفل 10) */
+function marbleMat(base: number) {
+  const cv = document.createElement('canvas'); cv.width = cv.height = 256; const c = cv.getContext('2d')!;
+  let seed = 977; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  c.fillStyle = '#' + base.toString(16).padStart(6, '0'); c.fillRect(0, 0, 256, 256);
+  c.strokeStyle = 'rgba(230,220,195,.5)';
+  for (let i = 0; i < 26; i++) {
+    c.lineWidth = 0.6 + rnd() * 1.6; let x = rnd() * 256, y = rnd() * 256; c.beginPath(); c.moveTo(x, y);
+    for (let j = 0; j < 4; j++) c.lineTo(x += rnd() * 60 - 30, y += rnd() * 60 - 30);
+    c.stroke();
+  }
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace;
+  return new THREE.MeshStandardMaterial({ map: t, roughness: 0.35 });
+}
+
 /** البرج: عمود لبن + سطح + غرفة بأربع شبابيك + سلم حديد */
 function buildTower(lv = 0) {
   const g = new THREE.Group(); g.position.set(TOWER.x, 0, TOWER.z);
@@ -78,12 +93,13 @@ function buildTower(lv = 0) {
   const goldBx = (w: number, h: number, d: number, x: number, y: number, z: number) => put(g, GBOX, GOLD, x, y, z, w, h, d, true);
   const F = TOWER.floor;
   bx(g, 3.9, 0.35, 3.9, stone, 0, 0.17, 0);                     // أساس
-  bx(g, 3.2, F - 0.45, 3.2, brick, 0, 0.35 + (F - 0.45) / 2, 0); // الجسم
+  if (LK.marble) put(g, GBOX, marbleMat(brick), 0, 0.35 + (F - 0.45) / 2, 0, 3.2, F - 0.45, 3.2, true);
+  else bx(g, 3.2, F - 0.45, 3.2, brick, 0, 0.35 + (F - 0.45) / 2, 0); // الجسم
   for (const y of [1.6, 3.2, 4.8]) bx(g, 3.32, 0.12, 3.32, brickD, 0, y, 0);   // أحزمة
   if (LK.plinth) { bx(g, 4.5, 0.22, 4.5, stone, -0.3, 0.11, 0); bx(g, 4.1, 0.2, 4.1, brickD, -0.1, 0.45, 0); }   // قاعدة أعرض (ما توصل السلم بالجهة الشرقية)
   if (LK.buttress) for (const sx of [-1, 1]) for (const sz of [-1, 1]) {   // دعامات الزوايا + تيجان
     const mat = LK.gold ? GOLD : M(brickD);
-    bx(g, 0.42, F - 0.5, 0.42, brick, sx * 1.62, 0.35 + (F - 0.5) / 2, sz * 1.62);
+    bx(g, 0.42, F - 0.5, 0.42, LK.marble ?? brick, sx * 1.62, 0.35 + (F - 0.5) / 2, sz * 1.62);
     put(g, GBOX, mat, sx * 1.62, F - 0.12, sz * 1.62, 0.56, 0.16, 0.56, true);
   }
   if (LK.medals) for (const y of [2.4, 4.4]) {   // ميداليات معينة على الجدران (غير الشرقي)
@@ -91,6 +107,10 @@ function buildTower(lv = 0) {
     const m = goldBx(0.06, 0.8, 0.8, -1.63, y, 0); m.rotation.x = Math.PI / 4;
   }
   if (LK.gold) for (const y of [0.9, 5.9]) put(g, GBOX, GOLD, 0, y, 0, 3.36, 0.1, 3.36, true);   // أحزمة ذهبية
+  if (LK.marble) for (const y of [3.4]) {   // معينات مضيئة مثل الحائط
+    for (const sz of [-1, 1]) { const m = put(g, GBOX, GLOW, 0, y, sz * 1.65, 0.42, 0.42, 0.05); m.rotation.z = Math.PI / 4; }
+    const m = put(g, GBOX, GLOW, -1.65, y, 0, 0.05, 0.42, 0.42); m.rotation.x = Math.PI / 4;
+  }
   for (const s of [-1, 1]) for (const y of [2.4, 4.0, 5.6]) { bx(g, 0.14, 0.6, 0.34, 0x2a1d12, 1.65, y, s * 0.9); bx(g, 0.34, 0.6, 0.14, 0x2a1d12, s * 0.9, y, 1.65); bx(g, 0.34, 0.6, 0.14, 0x2a1d12, s * 0.9, y, -1.65); }   // فتحات ضيّقة
   // سطح الغرفة (مع فتحة السلم بالجهة الشرقية)
   const DH = 2.5, dy = F - 0.12;
