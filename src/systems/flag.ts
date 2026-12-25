@@ -65,7 +65,7 @@ function readImage(file: File): Promise<string> {
 }
 
 // ---------- السارية ----------
-const POLE_H = 10;
+const BANNER_H = 9.5;   // ارتفاع سارية أعلام الدول (مثل الأعلام الخاصة)
 // السارية فوق حائط جهة البوابة (z=45)، بنص القطعة الغربية (x=-24، بين الأعمدة): ارتفاع قمة الحائط + تاجه حسب مستواه 0..10
 const WALL_TOPS = [1.37, 1.5, 1.67, 1.87, 2.02, 2.22, 2.37, 2.52, 2.72, 2.92, 2.75];
 const WALL_X_POLE = -24;
@@ -91,6 +91,7 @@ export class FlagPole {
   private texCache = new Map<string, THREE.Texture>();
   private loader = new THREE.TextureLoader();
   private req = 0;
+  private bannerTex: THREE.CanvasTexture | null = null;
 
   constructor(scene: THREE.Scene) {
     this.loader.setCrossOrigin('anonymous');
@@ -160,13 +161,14 @@ export class FlagPole {
       });
       return;
     }
-    this.holder.add(this.buildPole(POLE_H));
+    // أعلام الدول وصورة اللاعب: نفس تصميم الأعلام الخاصة (قماش متموّج بإطار ذهبي وشراشيب على سارية ذهبية)
+    this.holder.add(this.buildPole(BANNER_H), this.tassels(BANNER_H));
     const finish = (t: THREE.Texture) => {
       if (my !== this.req) return;
-      const img = t.image as { width: number; height: number };
-      const aspect = THREE.MathUtils.clamp((img?.width || 3) / (img?.height || 2), .3, 3.5);
-      let w = 3.8, h = w / aspect; if (h > 3.6) { h = 3.6; w = h * aspect; }
-      this.addCloth(t, w, h);
+      const img = t.image as CanvasImageSource & { width: number; height: number };
+      const aspect = THREE.MathUtils.clamp((img.width || 3) / (img.height || 2), 1.2, 1.9);
+      let w = 5.4, h = w / aspect; if (h > 3.9) { h = 3.9; w = h * aspect; }
+      this.addCloth(this.banner(img, aspect), w, h);
     };
     if (id === CUSTOM_ID) {
       const url = loadCustom();
@@ -183,13 +185,52 @@ export class FlagPole {
     const c = document.createElement('canvas'); c.width = 384; c.height = 256; const g = c.getContext('2d')!;
     g.fillStyle = '#f4f1e6'; g.fillRect(0, 0, 384, 256); g.font = '170px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
     g.fillText(emoji(code), 192, 138);
-    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; this.addCloth(t, 3.6, 2.4);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; this.addCloth(this.banner(c, 1.5), 5.4, 3.6);
+  }
+
+  /** يرسم الصورة داخل شكل علم متموّج: طيّات ساتان + إطار ذهبي (مثل الأعلام الخاصة) */
+  private banner(img: CanvasImageSource & { width: number; height: number }, aspect: number) {
+    const W = 1024, H = Math.round(W / aspect), c = document.createElement('canvas'); c.width = W; c.height = H;
+    const g = c.getContext('2d')!, m = 14, a = H * .055;   // m = هامش للإطار ، a = ارتفاع التموّج
+    const top = (x: number) => m + a + a * Math.sin(x / W * Math.PI * 2.6);
+    const bottom = (x: number) => H - m - a + a * Math.sin(x / W * Math.PI * 2.6 + .5);
+    const shape = new Path2D(); shape.moveTo(0, top(0));
+    for (let x = 0; x <= W - m; x += 16) shape.lineTo(x, top(x));
+    shape.quadraticCurveTo(W - m - H * .09, H * .5, W - m, bottom(W - m));
+    for (let x = W - m; x >= 0; x -= 16) shape.lineTo(x, bottom(x));
+    shape.closePath();
+    g.save(); g.clip(shape);
+    // الصورة تملي القماش (قص الزايد بدون تمطيط)
+    const k = Math.max(W / (img.width || W), H / (img.height || H)), iw = (img.width || W) * k, ih = (img.height || H) * k;
+    g.drawImage(img, (W - iw) / 2, (H - ih) / 2, iw, ih);
+    const fold = g.createLinearGradient(0, 0, W, H * .25);
+    for (let n = 0; n <= 10; n++) fold.addColorStop(n / 10, n % 2 ? 'rgba(255,255,255,.14)' : 'rgba(0,0,0,.3)');
+    g.fillStyle = fold; g.fillRect(0, 0, W, H);
+    g.restore();
+    const gold = g.createLinearGradient(0, 0, W, H);
+    ['#8a6414', '#ffe38a', '#b8860b', '#fff0a8', '#9a7017'].forEach((col, n) => gold.addColorStop(n / 4, col));
+    g.lineJoin = 'round'; g.strokeStyle = gold; g.lineWidth = 24; g.stroke(shape);
+    g.strokeStyle = 'rgba(80,50,0,.7)'; g.lineWidth = 4; g.stroke(shape);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+    this.bannerTex?.dispose(); this.bannerTex = t;
+    return t;
+  }
+
+  /** شراشيب ذهبية متدلية من أعلى السارية */
+  private tassels(H: number) {
+    const g = new THREE.Group(), gold = this.gold();
+    for (const [x, len] of [[.24, 1.5], [.42, 2.1]]) {
+      const cord = new THREE.Mesh(new THREE.CylinderGeometry(.022, .022, len, 6), gold); cord.position.set(x, H - .9 - len / 2, .14); g.add(cord);
+      const knot = new THREE.Mesh(new THREE.SphereGeometry(.1, 10, 8), gold); knot.position.set(x, H - .9 - len, .14); g.add(knot);
+      const fringe = new THREE.Mesh(new THREE.ConeGeometry(.15, .5, 10), gold); fringe.position.set(x, H - 1.2 - len, .14); g.add(fringe);
+    }
+    return g;
   }
 
   private addCloth(t: THREE.Texture, w: number, h: number) {
-    const geo = new THREE.PlaneGeometry(w, h, 26, 12);
-    const m = new THREE.Mesh(geo, this.mat(t));
-    m.position.set(.09 + w / 2, POLE_H - .55 - h / 2, 0);
+    const geo = new THREE.PlaneGeometry(w, h, 48, 32);
+    const m = new THREE.Mesh(geo, this.mat(t, { alpha: true }));
+    m.position.set(.09 + w / 2, BANNER_H - .75 - h / 2, 0);
     this.holder.add(m); this.cloth = m; this.clothW = w;
     this.clothBase = new Float32Array(geo.attributes.position.array as Float32Array);
   }
