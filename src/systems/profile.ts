@@ -10,7 +10,7 @@ export type ProfileHooks = {
   gems: () => number;
   spendGems: (n: number) => boolean;   // يخصم ويعرض رسالة إذا الجواهر ما تكفي
   message: (t: string, ms?: number) => void;
-  badges: () => { level: number; pct: number; farm: number; harvests: number; coins: number; chickens: number; cattle: number; hunted: number } | null;
+  badges: () => { level: number; pct: number; farm: number; harvests: number; coins: number; chickens: number; cattle: number; hunted: number; complete: number } | null;
   quality: () => ReturnType<typeof getQuality>;
   onQuality: (q: ReturnType<typeof getQuality>) => void;
   onSave: () => void;
@@ -162,7 +162,11 @@ const ACHIEVEMENTS: Goal[] = [
 const TITLES: Goal[] = [
   ['🌱', 'فلاح', 'level', 1, 'لفل 1'], ['🐗', 'صياد', 'level', 20, 'لفل 20'], ['🏆', 'مثابر', 'level', 35, 'لفل 35'],
   ['🏚️', 'هامور', 'level', 50, 'لفل 50'], ['👑', 'شيخ المزرعة', 'level', 75, 'لفل 75'], ['🦁', 'أسطورة', 'level', 100, 'لفل 100'],
-  ['💰', 'مليونير', 'coins', 100000000, 'اجمع 100 مليون عملة']
+  ['🐎', 'فارس الريف', 'level', 150, 'لفل 150'], ['🌴', 'سيد النخيل', 'level', 200, 'لفل 200'], ['🚜', 'باشا المزارع', 'level', 250, 'لفل 250'],
+  ['🦅', 'صقر الرافدين', 'level', 300, 'لفل 300'], ['⚔️', 'أمير المزرعة', 'level', 350, 'لفل 350'], ['🏰', 'سلطان الريف', 'level', 400, 'لفل 400'],
+  ['🌟', 'إمبراطور المزارع', 'level', 450, 'لفل 450'], ['🤴', 'ملك اللعبة', 'level', 500, 'لفل 500'],
+  ['💰', 'مليونير', 'coins', 100000000, 'اجمع 100 مليون عملة'],
+  ['💎', 'ملك الجواهر', 'complete', 1, 'كمّل كل التطويرات واشتري كل الحيوانات']
 ];
 const TITLE_KEY = 'iraqi-farm-life-title';
 const DAYS_KEY = 'iraqi-farm-life-playdays';

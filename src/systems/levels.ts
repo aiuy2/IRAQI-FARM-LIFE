@@ -252,5 +252,5 @@ export function initLevels(saved: Progress | undefined, snapshot: () => SaveData
     last = now; refresh();
   }, 3000);
   setInterval(() => { if (!document.hidden) void upload().catch(() => {}); }, 120000);
-  return { serialize: (): Progress => ({ ...pr }), info: () => { refresh(); const n = levelOf(xp); return { level: n.level, pct: Math.min(100, Math.floor(100 * n.into / n.need)), farm: pct, harvests: pr.h }; } };
+  return { serialize: (): Progress => ({ ...pr }), info: () => { refresh(); const n = levelOf(xp); return { level: n.level, pct: Math.min(100, Math.floor(100 * n.into / n.need)), farm: pct, harvests: pr.h, complete: Object.values(evaluate(snapshot()).done).every(([v, m]) => v >= m) ? 1 : 0 }; } };
 }
