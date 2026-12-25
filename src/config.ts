@@ -379,13 +379,13 @@ export const NAME_CHANGE_GEMS = 30;       // تغيير الاسم بأي وقت
 export const DAILY_GEMS = 5;             // مكافأة الدخول اليومية (يوم حقيقي)
 export const BOOST_BONUS = 0.25;         // زيادة أسعار البيع
 export const BOOST_MINUTES = 30;         // مدة البونص
-export const BOOST_COST = 8;
-export const FILL_TANK_COST = 5;
-export const WATER_ALL_COST = 3;
-export const GEM_PACKS: { id: string; name: string; gems: number; money: number; icon: string }[] = [
-  { id: 'pack1', name: 'كيس دنانير', gems: 3, money: 300000, icon: '💰' },
-  { id: 'pack2', name: 'صندوق دنانير', gems: 10, money: 1200000, icon: '🧰' },
-  { id: 'pack3', name: 'خزينة ملكية', gems: 30, money: 4000000, icon: '👑' }
+export const BOOST_COST = 10;
+export const SPEED_COST_PER_LEVEL = 10;   // تسريع البناء: 10 جواهر × لفل البيت اللي ينبني
+export const FILL_TANK_COSTS = [10, 45, 80, 200];   // حسب الخزان: 10 / 50 / 100 / 250 ألف لتر
+export const GEM_PACKS: { id: string; name: string; gems: number; money: number; icon: string; oldGems: number }[] = [
+  { id: 'pack1', name: 'كيس عملات', gems: 100, oldGems: 150, money: 300000, icon: '💰' },
+  { id: 'pack2', name: 'صندوق عملات', gems: 350, oldGems: 500, money: 1200000, icon: '🧰' },
+  { id: 'pack3', name: 'خزينة ملكية', gems: 1000, oldGems: 1500, money: 4000000, icon: '👑' }
 ];
 
 // باقات شحن الجواهر (تجريبية هسه: تنضاف مباشرة. نربطها بالدفع الحقيقي بعدين)

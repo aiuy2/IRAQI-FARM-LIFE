@@ -157,7 +157,7 @@ function card(it: Item, onPick: (name: string) => void, picked = false): HTMLEle
 }
 
 /** صف منتج بقسم المضخة والماي */
-export interface ShopRow {
+export interface ShopRow { oldPrice?: number;
   id: string; name: string; emoji: string; bg: string; desc: string; price: number;
   status: 'current' | 'owned' | 'available' | 'locked';
   label?: string;
@@ -359,6 +359,12 @@ export function initStore(onPick: (name: string) => void = () => {}, shop?: Wate
         const n = document.createElement('b'); n.textContent = r.name;
         const d = document.createElement('small'); d.textContent = r.desc;
         const pr = document.createElement('span'); pr.className = 'gem-price'; pr.innerHTML = r.price ? `${fmt(r.price)}${GEM}` : '';
+        if (r.oldPrice && r.oldPrice > r.price) {
+          pr.insertAdjacentHTML('afterbegin', `<s class="gem-old">${fmt(r.oldPrice)}</s>`);
+          const sale = document.createElement('span'); sale.className = 'gem-sale';
+          sale.textContent = `تخفيض ${Math.round((1 - r.price / r.oldPrice) * 100)}%`;
+          card.appendChild(sale);
+        }
         const btn = document.createElement('button'); btn.className = 'store-buy';
         if (r.status !== 'available') {
           btn.textContent = r.label ?? '🔒'; btn.disabled = true;
