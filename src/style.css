@@ -762,3 +762,26 @@ body.hunt-climb #joyZone, body.hunt-climb #autoBtn, body.hunt-top #autoBtn, body
 .st-frames i { z-index: 0; width: 40px; height: 40px; line-height: 40px; text-align: center; font-style: normal; border-radius: 50%; position: relative; }
 .st-frames i::after { content: ''; z-index: -1; position: absolute; inset: 7px; border-radius: 50%; background: #fff6dc; }
 .st-frames .lock i { opacity: .55; }
+
+/* ===== الأصدقاء: طابع المزرعة (خشب · قش · ورق شجر) ===== */
+#friends { padding-inline: 10px; color: #4a2f16; background: linear-gradient(#9fd3ee, #d9eeb8 45%, #7fae45); }
+#friends .fr-head { height: 50px; margin-top: 6px; padding: 0 6px; color: #fff3c9; background: repeating-linear-gradient(#9a6431 0 15px, #8a5526 15px 17px); border: 3px solid #5a3414; border-radius: 10px 22px; text-shadow: 0 2px 0 #4a2a0e; }
+#friends .fr-close { background: #b8432c; border: 2px solid #fff0c0; border-radius: 50%; }
+#friends .fr-back { background: #5a3414; }
+#friends .fr-tabs button { color: #fff3c9; background: #a9713c; border: 2px solid #5a3414; border-radius: 6px 16px; }
+#friends .fr-tabs button.on { color: #3b2a05; background: linear-gradient(#ffe58a, #e9b535); }
+#friends .fr-note { color: #5a2d06; font-weight: 800; }
+#friends .fr-box { background: #fff5d8; border: 3px solid #8a5526; border-radius: 8px 20px; padding: 0 8px 6px; overflow: hidden; }
+#friends .fr-lbl { margin: 0 -8px 8px; padding: 7px 12px; font-size: 14px; color: #fff; background: #5f8f2e; }
+#friends .fr-reqs .fr-lbl { background: #b8632c; }
+#friends .fr-search .fr-lbl { color: #4a2f16; background: #f0c95a; }
+#friends .fr-card { background: #fffdf2; border: 2px dashed #d3ab63; }
+#friends .fr-card .fr-av { border: 3px solid #c8922f; }
+#friends .fr-row input, #friends .fr-input input { color: #4a2f16; background: #fff; border: 2px solid #b88a4a; }
+#friends .fr-act, #friends .fr-send { color: #fff; background: linear-gradient(#72b53c, #477f22); border-bottom: 3px solid #2f5a14; }
+#friends .fr-del { background: #b8432c; }
+#friends .fr-chat .fr-msgs { padding: 8px; background: #fff5d8; border: 3px solid #8a5526; border-radius: 8px 20px; }
+#friends .fr-msg { color: #3f2a12; background: #fff; border: 2px solid #dfc18a; }
+#friends .fr-msg.mine { background: #d9f0b4; border-color: #86b350; }
+#friends .fr-from { color: #9a4d10; }
+#friends .fr-input { padding-bottom: 8px; }
