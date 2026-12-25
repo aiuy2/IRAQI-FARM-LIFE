@@ -61,12 +61,12 @@ function evaluate(s: SaveData) {
 const TITLES: [number, string, string][] = [[1, '🌱', 'مزارع مبتدئ'], [14, '🌾', 'فلاح شاطر'], [50, '🌴', 'صاحب بستان'], [100, '🚜', 'مزارع محترف'],
   [200, '🏡', 'مختار المزارعين'], [350, '🦅', 'شيخ المزارعين'], [500, '👑', 'أسطورة الرافدين']];
 const tierOf = (lv: number) => TITLES.filter(t => lv >= t[0]).length - 1;   // درجة الإطار
-const titleOf = (lv: number) => `${TITLES[tierOf(lv)][1]} ${TITLES[tierOf(lv)][2]}`;
-type Row = { user_id: string; name: string; avatar: string | null; level: number; progress: number; play_seconds: number; pos: number };
+type Row = { user_id: string; name: string; avatar: string | null; level: number; progress: number; play_seconds: number; pos: number; title?: string | null };
+const titleOf = (r: Row) => r.title || `${TITLES[tierOf(r.level)][1]} ${TITLES[tierOf(r.level)][2]}`;
 const el = (tag: string, cls = '', text = '') => { const e = document.createElement(tag); e.className = cls; e.textContent = text; return e; };
 const button = (text: string, cls: string, fn: () => void) => { const b = el('button', cls, text) as HTMLButtonElement; b.type = 'button'; b.onclick = fn; return b; };
 
-export function initLevels(saved: Progress | undefined, snapshot: () => SaveData, message: (t: string, ms?: number) => void) {
+export function initLevels(saved: Progress | undefined, snapshot: () => SaveData, message: (t: string, ms?: number) => void, myTitle: () => string) {
   const pr = { h: Number(saved?.h) || 0, a: Number(saved?.a) || 0, t: Number(saved?.t) || 0, x: Number(saved?.x) || 0, d: saved?.d ?? { day: '', c: {}, got: [] } as Daily };
   let lastKills = -1;
   // اللي عنده تنقيط ما يكدر يسقي، فتجيه مهمة الزراعة بدال الري
@@ -108,8 +108,10 @@ export function initLevels(saved: Progress | undefined, snapshot: () => SaveData
     const s = await ensureSession();
     const mine = await api<unknown[]>(`social_profiles?id=eq.${s.uid}&select=id`);
     if (!mine.length) await api('rpc/create_social_profile', { method: 'POST', body: { p_name: localStorage.getItem('iraqi-farm-life-chat-name-v1') || 'مزارع' } });
-    await api('leaderboard?on_conflict=user_id', { method: 'POST', prefer: 'resolution=merge-duplicates,return=minimal',
-      body: { user_id: s.uid, level, xp, progress: pct, play_seconds: Math.floor(pr.t) } });
+    const body = { user_id: s.uid, level, xp, progress: pct, play_seconds: Math.floor(pr.t) };
+    const send = (b: object) => api('leaderboard?on_conflict=user_id', { method: 'POST', prefer: 'resolution=merge-duplicates,return=minimal', body: b });
+    // إذا ملف leaderboard_title.sql بعد ما مشغّل، ندز بدون اللقب حتى ما يتعطل الترتيب
+    await send({ ...body, title: myTitle() }).catch(() => send(body));
   }
 
   const help = el('div', 'lb hidden'); help.dir = 'rtl'; document.body.appendChild(help);
@@ -181,7 +183,7 @@ export function initLevels(saved: Progress | undefined, snapshot: () => SaveData
   function row(r: Row, mine: boolean) {
     const box = el('div', 'lb-item'), line = el('div', `lb-row${mine ? ' me' : ''}`);
     const av = avatar(r);
-    const name = el('div', 'lb-name'); name.append(el('b', '', r.name), el('em', 'lb-title', titleOf(r.level)), el('small', '', `المزرعة ${r.progress}%`));
+    const name = el('div', 'lb-name'); name.append(el('b', '', r.name), el('em', 'lb-title', titleOf(r)), el('small', '', `المزرعة ${r.progress}%`));
     line.append(el('span', 'lb-pos', ['🥇', '🥈', '🥉'][r.pos - 1] ?? String(r.pos)), av, name, el('strong', '', String(r.level)));
     box.append(line);
     line.onclick = () => showCard(r, mine);
@@ -214,14 +216,14 @@ export function initLevels(saved: Progress | undefined, snapshot: () => SaveData
     for (const [v, t] of [[String(r.level), 'اللفل'], [`#${r.pos}`, 'الترتيب'], [`${r.progress}%`, 'المزرعة']]) {
       const c = el('div'); c.append(el('b', '', v), el('small', '', t)); stats.append(c);
     }
-    box.append(button('✖', 'lv-close', () => card.classList.add('hidden')), avatar(r), el('h3', '', r.name), el('div', 'lv-title', titleOf(r.level)), stats);
+    box.append(button('✖', 'lv-close', () => card.classList.add('hidden')), avatar(r), el('h3', '', r.name), el('div', 'lv-title', titleOf(r)), stats);
     if (!mine) { const act = el('div', 'lb-more'); act.append(...actions(r)); box.append(act); }
     card.textContent = ''; card.append(box); card.classList.remove('hidden');
   }
 
   function stand(r: Row, mine: boolean) {
     const b = button('', `lb-stand p${r.pos}${mine ? ' me' : ''}`, () => showCard(r, mine));
-    b.append(el('span', 'lb-pos', ['🥇', '🥈', '🥉'][r.pos - 1]), avatar(r), el('b', '', r.name), el('em', 'lb-title', titleOf(r.level)), el('small', '', `المزرعة ${r.progress}%`), el('strong', '', `لفل ${r.level}`));
+    b.append(el('span', 'lb-pos', ['🥇', '🥈', '🥉'][r.pos - 1]), avatar(r), el('b', '', r.name), el('em', 'lb-title', titleOf(r)), el('small', '', `المزرعة ${r.progress}%`), el('strong', '', `لفل ${r.level}`));
     return b;
   }
 

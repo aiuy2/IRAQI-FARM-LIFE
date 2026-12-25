@@ -170,6 +170,14 @@ const TITLES: Goal[] = [
 ];
 const TITLE_KEY = 'iraqi-farm-life-title';
 const DAYS_KEY = 'iraqi-farm-life-playdays';
+/** اللقب اللي يطلع: المختار إذا مفتوح، وإلا أعلى لقب مفتوح */
+function pickTitle(stats: BadgeData | null): Goal {
+  const has = (g: Goal) => !!stats && stats[g[2]] >= g[3];
+  let picked = '';
+  try { picked = localStorage.getItem(TITLE_KEY) ?? ''; } catch { /* ignore */ }
+  return TITLES.find(g => g[1] === picked && has(g)) ?? [...TITLES].reverse().find(has) ?? TITLES[0];
+}
+export const titleText = (stats: ReturnType<ProfileHooks['badges']>) => { const t = pickTitle(stats); return `${t[0]} ${t[1]}`; };
 /** أيام اللعب الحقيقية: ينحسب كل تاريخ مرة وحدة */
 function playDays(): number {
   const today = new Date().toDateString();
@@ -352,9 +360,7 @@ export function initProfile(h: ProfileHooks) {
     }
     ach.appendChild(aGrid);
 
-    let picked = '';
-    try { picked = localStorage.getItem(TITLE_KEY) ?? ''; } catch { /* ignore */ }
-    const current = TITLES.find(g => g[1] === picked && has(g)) ?? [...TITLES].reverse().find(has) ?? TITLES[0];
+    const current = pickTitle(stats);
     const tit = section('ألقابي');
     tit.appendChild(mk('div', 'st-current', `${current[0]} ${current[1]}`));
     const tGrid = mk('div', 'st-medals');
