@@ -411,7 +411,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #263b2a; fon
 
 /* ===== الإعدادات والبروفايل ===== */
 #settingsBtn { position: fixed; top: max(8px, env(safe-area-inset-top)); left: calc(max(8px, env(safe-area-inset-left)) + 52px + 74px + 48px); width: 40px; height: 40px; border: 0; border-radius: 12px; padding: 0; font-size: 20px; color: #fff; background: rgba(70, 70, 80, .95); pointer-events: auto; }
-.st-wrap { position: fixed; inset: 0; z-index: 61; display: flex; align-items: center; justify-content: center; padding: 34px 12px 12px; background: rgba(6, 14, 8, .72); pointer-events: auto; color: #4a2f16; }
+.st-wrap { position: fixed; inset: 0; z-index: 61; display: flex; align-items: center; justify-content: center; padding: 34px 12px 12px; background: transparent; pointer-events: auto; color: #4a2f16; }
 .st-wrap.hidden { display: none; }
 .st-modal { position: relative; width: min(100%, 390px); height: min(100%, 560px); display: flex; flex-direction: column; background: #f6e7c1; border: 5px solid #8a5525; border-radius: 24px; box-shadow: 0 0 0 3px #4e2d10, 0 16px 40px rgba(0,0,0,.6); }
 .st-head { position: absolute; top: -26px; left: 0; right: 0; display: flex; justify-content: center; }
@@ -724,18 +724,40 @@ body.hunt-climb #joyZone, body.hunt-climb #autoBtn, body.hunt-top #autoBtn, body
 .st-sheetbox > * { flex-shrink: 0; }
 .st-ready { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
 .st-ready button { aspect-ratio: 1; padding: 0; font-size: 26px; border: 3px solid #ffd54a; border-radius: 50%; }
-.st-hero { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 16px 10px; background: linear-gradient(#ffe9ad, #fff6dc); border: 2px solid #dcbd80; border-radius: 18px; }
-.st-hero .pf-who { align-items: center; text-align: center; }
-.st-hero .st-opt { padding: 0 18px; min-height: 36px; }
-.st-ring { padding: 7px; border-radius: 50%; box-shadow: 0 6px 14px rgba(90,50,10,.35); }
-.st-ring .pf-avatar { width: 108px; height: 108px; }
-.st-title { font-size: 15px; margin-top: 4px; }
+.st-modal.acc { height: 100%; max-height: 700px; }
+.st-modal.acc .st-body { padding-top: 34px; }
+.st-hero { display: flex; align-items: center; gap: 10px; }
+.st-hero .pf-who { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.st-ring { flex-shrink: 0; border-radius: 50%; padding: 7px; }
+.st-ring .pf-avatar { width: 96px; height: 96px; }
+.r0 { background: linear-gradient(135deg,#c48a4a,#6e3d0e); }
+.r1 { background: repeating-conic-gradient(#57b23a 0 12deg,#2a7a2c 12deg 24deg); }
+.r2 { background: linear-gradient(135deg,#fff,#8b97a5,#eef2f6); }
+.r3 { background: linear-gradient(135deg,#fff3a6,#e8a200,#fff0a0); }
+.r4 { background: conic-gradient(#ff4d6d,#ffd23f,#3ddc97,#3fa7ff,#b967ff,#ff4d6d); }
+.st-name { width: 100%; display: flex; align-items: center; gap: 4px; padding: 4px; background: #fbe9bc; border: 2px solid #dcbd80; border-radius: 12px; }
+.st-name b { flex: 1; min-width: 0; text-align: center; font-size: 17px; }
+.st-name button { width: 34px; height: 34px; border: 0; border-radius: 9px; background: #f7b526; box-shadow: 0 3px 0 #a8720c; }
+.st-lv { width: 100%; display: flex; direction: rtl; align-items: center; }
+.st-lv b { z-index: 1; width: 42px; height: 42px; line-height: 46px; text-align: center; color: #fff; background: #f0a21c; clip-path: polygon(50% 0,64% 30%,100% 36%,74% 62%,80% 100%,50% 82%,20% 100%,26% 62%,0 36%,36% 30%); text-shadow: 0 1px 2px #000; }
+.st-lv div { position: relative; flex: 1; height: 22px; margin-right: -8px; overflow: hidden; background: #6e4318; border: 2px solid #8a5525; border-radius: 10px; }
+.st-lv i { position: absolute; top: 0; bottom: 0; right: 0; background: linear-gradient(#6fd044,#2f8a2a); }
+.st-lv small { position: relative; display: block; text-align: center; font-weight: 800; color: #fff; font-size: 12px; line-height: 18px; }
+.st-days { display: grid; grid-template-columns: auto auto; justify-content: center; align-items: center; column-gap: 14px; padding: 6px; text-align: center; background: #fbe9bc; border: 2px solid #dcbd80; border-radius: 14px; }
+.st-days span { grid-row: span 2; font-size: 34px; }
+.st-days b { font-size: 20px; }
+.st-sec { margin-top: 10px; padding: 0 6px 8px; border: 2px solid #dcbd80; border-radius: 16px; }
+.st-sec h4 { width: fit-content; margin: -12px auto 8px; padding: 2px 30px; font-size: 15px; background: #f3d592; border: 2px solid #c9a566; border-radius: 10px; }
+.st-medals { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
+.st-medals.five { grid-template-columns: repeat(5, 1fr); }
+.st-medals button, .st-frames button { display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 0; padding: 6px 1px; color: #4a2f16; background: #fff6dc; border: 2px solid #dcbd80; border-radius: 12px; }
+.st-medals span { font-size: 26px; }
+.st-medals small { font-size: 9px; font-weight: 800; }
+.st-medals em { font-size: 9px; font-style: normal; font-weight: 800; }
+.st-medals .lock { filter: grayscale(1); opacity: .55; }
+.st-medals .on, .st-frames .on { border-color: #2f8a2a; background: #e4f4c8; }
+.st-current { margin: 0 24px 8px; padding: 8px; text-align: center; font-size: 19px; font-weight: 800; background: #fff6dc; border: 3px solid #3f9f32; border-radius: 14px; }
 .st-frames { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; }
-.st-frames button, .st-medals button { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; padding: 6px 0; color: #4a2f16; background: #fff6dc; border: 2px solid #dcbd80; border-radius: 12px; }
-.st-frames button.on { border-color: #2f8a2a; background: #e4f4c8; }
-.st-frames i { width: 36px; height: 36px; line-height: 36px; border-radius: 50%; font-style: normal; font-size: 14px; }
-.st-frames .lock i { opacity: .5; }
-.st-frames small, .st-medals small { font-size: 10px; font-weight: 800; }
-.st-medals { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
-.st-medals span { font-size: 28px; }
-.st-medals .lock { opacity: .45; filter: grayscale(1); }
+.st-frames i { z-index: 0; width: 40px; height: 40px; line-height: 40px; text-align: center; font-style: normal; border-radius: 50%; position: relative; }
+.st-frames i::after { content: ''; z-index: -1; position: absolute; inset: 7px; border-radius: 50%; background: #fff6dc; }
+.st-frames .lock i { opacity: .55; }

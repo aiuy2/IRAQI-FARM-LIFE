@@ -15,7 +15,7 @@ const KILL_XP: Record<string, number> = { pig: 3, wolf: 4, jackal: 5, fox: 5 };
 
 type Daily = { day: string; c: Record<string, number>; got: string[] };
 // a: أعلى نقاط تطوير/شراء · t: ثواني اللعب · x: نقاط الشغل والمهام · d: مهام اليوم
-export type Progress = { a: number; t: number; x?: number; d?: Daily };
+export type Progress = { a: number; t: number; h?: number; x?: number; d?: Daily };
 
 // نقاط كل شغلة تسويها بإيدك
 const ACTION_XP: Record<string, number> = { harvest: 2, water: 1, plant: 2, feed: 5, collect: 5, sell: 30 };
@@ -67,7 +67,7 @@ const el = (tag: string, cls = '', text = '') => { const e = document.createElem
 const button = (text: string, cls: string, fn: () => void) => { const b = el('button', cls, text) as HTMLButtonElement; b.type = 'button'; b.onclick = fn; return b; };
 
 export function initLevels(saved: Progress | undefined, snapshot: () => SaveData, message: (t: string, ms?: number) => void) {
-  const pr = { a: Number(saved?.a) || 0, t: Number(saved?.t) || 0, x: Number(saved?.x) || 0, d: saved?.d ?? { day: '', c: {}, got: [] } as Daily };
+  const pr = { h: Number(saved?.h) || 0, a: Number(saved?.a) || 0, t: Number(saved?.t) || 0, x: Number(saved?.x) || 0, d: saved?.d ?? { day: '', c: {}, got: [] } as Daily };
   let lastKills = -1;
   // اللي عنده تنقيط ما يكدر يسقي، فتجيه مهمة الزراعة بدال الري
   const todayQuests = () => { const drip = !!snapshot().dripOwned; return DAILY.filter(q => q[0] !== (drip ? 'water' : 'plant')); };
@@ -82,7 +82,7 @@ export function initLevels(saved: Progress | undefined, snapshot: () => SaveData
       if (todo.every(q => pr.d.got.includes(q[0]))) { pr.x += ALL_DAILY_BONUS; message(`🎁 خلصت كل مهام اليوم +${ALL_DAILY_BONUS} XP`, 4500); }
     }
   }
-  tracker = (k, byWorker) => { if (visiting) return; if (!byWorker) pr.x += ACTION_XP[k] ?? 0; count(k, 1); refresh(); };
+  tracker = (k, byWorker) => { if (visiting) return; if (k === 'harvest') pr.h++; if (!byWorker) pr.x += ACTION_XP[k] ?? 0; count(k, 1); refresh(); };
   let level = 0, xp = 0, pct = 0, last = Date.now();
   const badge = button('', 'lv-badge', () => showHelp()), num = el('b');
   badge.setAttribute('aria-label', 'لفل اللاعب');
@@ -252,5 +252,5 @@ export function initLevels(saved: Progress | undefined, snapshot: () => SaveData
     last = now; refresh();
   }, 3000);
   setInterval(() => { if (!document.hidden) void upload().catch(() => {}); }, 120000);
-  return { serialize: (): Progress => ({ ...pr }), level: () => { refresh(); return levelOf(xp).level; } };
+  return { serialize: (): Progress => ({ ...pr }), info: () => { refresh(); const n = levelOf(xp); return { level: n.level, pct: Math.min(100, Math.floor(100 * n.into / n.need)), farm: pct, harvests: pr.h }; } };
 }

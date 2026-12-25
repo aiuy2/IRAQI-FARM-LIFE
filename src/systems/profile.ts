@@ -10,7 +10,7 @@ export type ProfileHooks = {
   gems: () => number;
   spendGems: (n: number) => boolean;   // يخصم ويعرض رسالة إذا الجواهر ما تكفي
   message: (t: string, ms?: number) => void;
-  badges: () => { level: number; coins: number; days: number; hunted: number } | null;
+  badges: () => { level: number; pct: number; farm: number; harvests: number; coins: number; chickens: number; cattle: number; hunted: number } | null;
   quality: () => ReturnType<typeof getQuality>;
   onQuality: (q: ReturnType<typeof getQuality>) => void;
   onSave: () => void;
@@ -144,21 +144,36 @@ function emojiAvatar(emoji: string, color: string): string {
 }
 
 // ---------- الإطارات (تنفتح باللفل) والأوسمة ----------
-const FRAMES: { name: string; level: number; bg: string }[] = [
-  { name: 'خشبي', level: 1, bg: 'linear-gradient(135deg,#c48a4a,#6e3d0e)' },
-  { name: 'أخضر', level: 10, bg: 'linear-gradient(135deg,#9be15d,#1d7a3a)' },
-  { name: 'فضي', level: 25, bg: 'linear-gradient(135deg,#fff,#8b97a5,#eef2f6)' },
-  { name: 'ذهبي', level: 50, bg: 'linear-gradient(135deg,#fff3a6,#e8a200,#fff0a0)' },
-  { name: 'أسطوري', level: 80, bg: 'conic-gradient(#ff4d6d,#ffd23f,#3ddc97,#3fa7ff,#b967ff,#ff4d6d)' }
+const FRAMES: { name: string; level: number }[] = [
+  { name: 'خشبي', level: 1 },
+  { name: 'أخضر', level: 10 },
+  { name: 'فضي', level: 25 },
+  { name: 'ذهبي', level: 50 },
+  { name: 'أسطوري', level: 80 }
 ];
 const FRAME_KEY = 'iraqi-farm-life-frame';
 type BadgeData = NonNullable<ReturnType<ProfileHooks['badges']>>;
-const MEDALS: [string, string, keyof BadgeData, number, string][] = [
-  ['🌱', 'فلاح', 'level', 10, 'وصل لفل 10'], ['👑', 'شيخ المزرعة', 'level', 80, 'وصل لفل 80'],
-  ['💰', 'مليونير', 'coins', 1000000, 'اجمع مليون'], ['🏦', 'هامور', 'coins', 10000000, 'اجمع 10 ملايين'],
-  ['🎯', 'صياد', 'hunted', 10, 'اصطاد 10'], ['🦁', 'صياد ماهر', 'hunted', 100, 'اصطاد 100'],
-  ['📅', 'مثابر', 'days', 30, '30 يوم بالمزرعة'], ['🏆', 'أسطورة', 'days', 365, '365 يوم بالمزرعة']
+// [أيقونة، اسم، المصدر، المطلوب، الشرح]
+type Goal = [string, string, keyof BadgeData, number, string];
+const ACHIEVEMENTS: Goal[] = [
+  ['🌾', 'محاصيل وفيرة', 'harvests', 100, 'احصد 100 مرة'], ['🐄', 'مربي مواشي', 'cattle', 5, 'ربّي 5 من البقر أو الماعز'],
+  ['🐔', 'مربي دجاج', 'chickens', 5, 'ربّي 5 دجاجات'], ['🏠', 'مطور المزرعة', 'farm', 80, 'طوّر المزرعة 80%'], ['🎯', 'صياد ماهر', 'hunted', 100, 'اصطاد 100']
 ];
+const TITLES: Goal[] = [
+  ['🌱', 'فلاح', 'level', 1, 'لفل 1'], ['🎣', 'صياد', 'level', 20, 'لفل 20'], ['🏆', 'مثابر', 'level', 35, 'لفل 35'],
+  ['🏚️', 'هامور', 'level', 50, 'لفل 50'], ['👑', 'شيخ المزرعة', 'level', 75, 'لفل 75'], ['🦁', 'أسطورة', 'level', 100, 'لفل 100'],
+  ['💰', 'مليونير', 'coins', 100000000, 'اجمع 100 مليون عملة']
+];
+const TITLE_KEY = 'iraqi-farm-life-title';
+const DAYS_KEY = 'iraqi-farm-life-playdays';
+/** أيام اللعب الحقيقية: ينحسب كل تاريخ مرة وحدة */
+function playDays(): number {
+  const today = new Date().toDateString();
+  let d = { last: '', n: 0 };
+  try { d = { ...d, ...JSON.parse(localStorage.getItem(DAYS_KEY) ?? '{}') }; } catch { /* ignore */ }
+  if (d.last !== today) { d = { last: today, n: d.n + 1 }; try { localStorage.setItem(DAYS_KEY, JSON.stringify(d)); } catch { /* ignore */ } }
+  return d.n;
+}
 
 // ---------- لوحة الإعدادات ----------
 export function initProfile(h: ProfileHooks) {
@@ -168,6 +183,8 @@ export function initProfile(h: ProfileHooks) {
   panel.addEventListener('click', e => { if (e.target === panel) close(); });
   let tab: 'sound' | 'gfx' | 'account' = 'sound';
   let renaming = false;
+  playDays();
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) playDays(); });
   let noteEl: HTMLElement;
   const say = (t: string) => { noteEl.textContent = t; if (t) setTimeout(() => { if (noteEl.textContent === t) noteEl.textContent = ''; }, 3500); };
 
@@ -206,9 +223,10 @@ export function initProfile(h: ProfileHooks) {
     panel.textContent = '';
     const modal = mk('div', 'st-modal');
     const head = mk('div', 'st-head');
-    head.append(mk('b', '', 'الإعدادات'), btn('✕', 'st-x', close));
+    const acc = tab === 'account';
+    head.append(mk('b', '', acc ? 'حساب اللاعب' : 'الإعدادات'), btn('✕', 'st-x', () => { if (acc) { tab = 'sound'; renaming = false; render(); } else close(); }));
     const tabs = mk('div', 'st-tabs');
-    for (const [id, icon, label] of [['sound', '🔊', 'الصوت'], ['gfx', '🎨', 'الرسوميات'], ['account', '👤', 'حسابي']] as const) {
+    for (const [id, icon, label] of [['sound', '🔊', 'الصوت'], ['gfx', '🎨', 'الرسوميات'], ['account', '👤', 'حساب اللاعب']] as const) {
       const t = btn('', id === tab ? 'on' : '', () => { tab = id; render(); });
       t.append(mk('span', '', icon), mk('small', '', label));
       tabs.appendChild(t);
@@ -217,7 +235,8 @@ export function initProfile(h: ProfileHooks) {
     const body = mk('div', 'st-body');
     const foot = mk('div', 'st-foot');
     foot.appendChild(btn('💾 حفظ اللعبة', 'st-save', () => { h.onSave(); say('تم الحفظ ✅'); }));
-    modal.append(head, tabs, body, noteEl, foot);
+    modal.append(head, ...(acc ? [] : [tabs]), body, noteEl, foot);
+    if (acc) modal.classList.add('acc');
     panel.appendChild(modal);
 
     if (tab === 'sound') {
@@ -279,9 +298,14 @@ export function initProfile(h: ProfileHooks) {
       try { void navigator.clipboard.writeText(idB.textContent || ''); say('تم نسخ الـ ID ✅'); } catch { say('انسخه يدوياً'); }
     }));
     who.append(nameB, idRow);
-    const ring = mk('div', 'st-ring'); ring.style.background = FRAMES[frame].bg; ring.appendChild(av);
-    const edit = btn('✏️ تعديل الاسم', 'st-opt', () => { renaming = !renaming; render(); });
-    card.append(ring, who, edit, file);
+    const ring = mk('div', 'st-ring r' + frame); ring.appendChild(av);
+    const nameRow = mk('div', 'st-name');
+    const pen = btn('✏️', '', () => { renaming = !renaming; render(); }); pen.setAttribute('aria-label', 'تعديل الاسم');
+    nameRow.append(nameB, pen);
+    const bar = mk('div', 'st-lv'), track = mk('div'), fill = mk('i'); fill.style.width = `${stats?.pct ?? 0}%`;
+    track.append(fill, mk('small', '', `${stats?.pct ?? 0}%`)); bar.append(mk('b', '', String(lvl)), track);
+    who.textContent = ''; who.append(nameRow, idRow, bar);
+    card.append(ring, who, file);
     body.appendChild(card);
 
     // الـ ID الحقيقي من السيرفر (نفس رقم الأصدقاء)
@@ -311,9 +335,37 @@ export function initProfile(h: ProfileHooks) {
     nb.appendChild(mk('small', 'pf-hint', free ? `التغيير المجاني متاح الآن. بعده كل ${NAME_FREE_DAYS} يوم مرة مجاناً، أو بأي وقت بـ ${NAME_CHANGE_GEMS} جوهرة.` : `التغيير المجاني الجاي بعد ${freeIn()} يوم — أو غيّره الآن بـ ${NAME_CHANGE_GEMS} جوهرة (عندك ${h.gems()}).`));
     if (renaming) body.appendChild(nb);
 
-    // --- الإطارات ---
-    body.appendChild(mk('b', 'st-title', 'إطار الصورة'));
-    const frames = mk('div', 'st-frames');
+    const days = mk('div', 'st-days'); days.append(mk('span', '', '📅'), mk('small', '', 'أيام اللعب'), mk('b', '', String(playDays())));
+    body.appendChild(days);
+
+    const has = (g: Goal) => !!stats && stats[g[2]] >= g[3];
+    const section = (title: string) => { const box = mk('div', 'st-sec'); box.appendChild(mk('h4', '', title)); body.appendChild(box); return box; };
+
+    const ach = section('إنجازاتي'), aGrid = mk('div', 'st-medals five');
+    for (const g of ACHIEVEMENTS) {
+      const b = btn('', has(g) ? '' : 'lock', () => say(has(g) ? `إنجاز ${g[1]} 🎉` : `${g[1]}: ${g[4]}`));
+      b.append(mk('span', '', g[0]), mk('small', '', g[1])); aGrid.appendChild(b);
+    }
+    ach.appendChild(aGrid);
+
+    let picked = '';
+    try { picked = localStorage.getItem(TITLE_KEY) ?? ''; } catch { /* ignore */ }
+    const current = TITLES.find(g => g[1] === picked && has(g)) ?? [...TITLES].reverse().find(has) ?? TITLES[0];
+    const tit = section('ألقابي');
+    tit.appendChild(mk('div', 'st-current', `${current[0]} ${current[1]}`));
+    const tGrid = mk('div', 'st-medals');
+    for (const g of TITLES) {
+      const open = has(g);
+      const b = btn('', g === current ? 'on' : open ? '' : 'lock', () => {
+        if (!open) return say(`لقب ${g[1]} ينفتح: ${g[4]} 🔒`);
+        try { localStorage.setItem(TITLE_KEY, g[1]); } catch { /* ignore */ }
+        render();
+      });
+      b.append(mk('span', '', g[0]), mk('small', '', g[1]), mk('em', '', open ? 'مفتوح' : '🔒 مغلق')); tGrid.appendChild(b);
+    }
+    tit.appendChild(tGrid);
+
+    const fr = section('إطار الصورة'), frames = mk('div', 'st-frames');
     FRAMES.forEach((f, i) => {
       const open = lvl >= f.level;
       const b = btn('', (i === frame ? 'on' : '') + (open ? '' : ' lock'), () => {
@@ -321,21 +373,10 @@ export function initProfile(h: ProfileHooks) {
         try { localStorage.setItem(FRAME_KEY, String(i)); } catch { /* ignore */ }
         render();
       });
-      const dot = mk('i', '', open ? '' : '🔒'); dot.style.background = f.bg;
-      b.append(dot, mk('small', '', f.name)); frames.appendChild(b);
+      b.setAttribute('aria-label', 'إطار ' + f.name);
+      b.appendChild(mk('i', 'r' + i, open ? '' : '🔒')); frames.appendChild(b);
     });
-    body.appendChild(frames);
-
-    // --- الأوسمة ---
-    const got = MEDALS.map(m => !!stats && stats[m[2]] >= m[3]);
-    body.appendChild(mk('b', 'st-title', `الأوسمة ${got.filter(Boolean).length}/${MEDALS.length}`));
-    const medals = mk('div', 'st-medals');
-    MEDALS.forEach(([icon, name, , , how], i) => {
-      const b = btn('', got[i] ? '' : 'lock', () => say(got[i] ? `وسام ${name} 🎉` : `${name}: ${how}`));
-      b.append(mk('span', '', icon), mk('small', '', name)); medals.appendChild(b);
-    });
-    body.appendChild(medals);
-
+    fr.appendChild(frames);
     }
     body.scrollTop = oldScroll;
   }
