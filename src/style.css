@@ -788,3 +788,27 @@ body.hunt-climb #joyZone, body.hunt-climb #autoBtn, body.hunt-top #autoBtn, body
 
 /* الشخصيات الكرتونية الجاهزة */
 .st-ready button.st-person { background-size: cover; background-position: center; aspect-ratio: 1; }
+
+/* ---------- لمسات المزرعة لشاشة الأصدقاء والدردشة ---------- */
+#friends {
+  background:
+    url('./assets/farm-bg.svg') center bottom / 100% auto no-repeat,
+    radial-gradient(circle at 86% 17%, #fff6b0 0 22px, #ffd54a 23px 30px, rgba(255, 213, 74, .25) 31px 46px, transparent 47px),
+    radial-gradient(ellipse 60px 18px at 18% 62%, #fff 98%, transparent),
+    radial-gradient(ellipse 34px 22px at 22% 60%, #fff 98%, transparent),
+    radial-gradient(ellipse 52px 15px at 70% 52%, rgba(255, 255, 255, .85) 98%, transparent),
+    linear-gradient(#8fd0f2, #d9f1fb 55%, #9ccc5a 75%, #6a9e33);
+}
+#friends .fr-head { position: relative; box-shadow: inset 0 0 0 2px rgba(255, 226, 160, .35), 0 4px 0 #4a2a10; }
+#friends .fr-head b::before, #friends .fr-head b::after { content: '🌾'; margin: 0 10px; font-size: 20px; }
+#friends .fr-tabs button { box-shadow: 0 3px 0 #4a2a10; }
+#friends .fr-box { box-shadow: 0 4px 0 #5a3414, 0 8px 14px rgba(0, 0, 0, .18); }
+#friends .fr-chat .fr-msgs {
+  background:
+    radial-gradient(rgba(138, 85, 38, .13) 2px, transparent 3px) 0 0 / 26px 26px,
+    rgba(255, 245, 216, .95);
+  box-shadow: inset 0 0 0 2px #e8c987, 0 4px 0 #5a3414;
+}
+#friends .fr-msg { box-shadow: 0 2px 0 rgba(90, 52, 20, .22); }
+#friends .fr-mrow:not(.mine) .fr-av { background-color: #c9772b; }
+#friends .fr-box .fr-empty::before { content: '🐔 🐄 🐐'; display: block; font-size: 34px; margin-bottom: 6px; }
