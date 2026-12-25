@@ -602,7 +602,7 @@ const estateShop = (kind: EstateKind) => ({
   money: () => state.money,
   rows: (): ShopRow[] => ESTATE[kind].tiers.map((t, lv) => {
     const cur = state.estate[kind], max = state.estateMax[kind];
-    const base = { id: `${kind}:${lv}`, name: `${lv + 1}. ${t.name}`, emoji: ESTATE[kind].icon, bg: ESTATE[kind].bg, price: t.gems ? t.gems : t.cost, gem: !!t.gems, desc: t.desc, thumb: kind === 'tower' ? towerThumb(lv) : kind === 'gate' ? gateThumb(lv) : undefined };
+    const base = { id: `${kind}:${lv}`, name: `${PEN_KINDS.includes(kind) ? lv : lv + 1}. ${t.name}`, emoji: ESTATE[kind].icon, bg: ESTATE[kind].bg, price: t.gems ? t.gems : t.cost, gem: !!t.gems, desc: t.desc, thumb: kind === 'tower' ? towerThumb(lv) : kind === 'gate' ? gateThumb(lv) : undefined };
     if (lv === cur) return { ...base, status: 'current' } as ShopRow;
     if (PEN_KINDS.includes(kind) && lv < cur) return { ...base, status: 'owned', dim: true } as ShopRow;   // الحظائر: المستوى الأقل يطلع رمادي بدون زر (ما اكو رجوع)
     if (lv <= max) return { ...base, status: 'owned', btn: 'تفعيل' } as ShopRow;   // مملوك: تقدر ترجع له أو تبدّل بأي وقت

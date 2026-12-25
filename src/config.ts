@@ -279,7 +279,7 @@ export interface EstateTier { name: string; cost: number; desc: string; gems?: n
  *  المستوى 1: اللاعب يختار المكان وينقلها بحرية. التطوير: الحظيرة تكبر مكانها والحظائر القريبة تتزحزح تلقائياً. */
 export const PEN_MAX_LEVEL = 7;
 export const PEN_COIN_LEVELS = 2;                         // أول كم مستوى بالعملات
-export const PEN_COIN_MULT = [1, 0.8];                    // × سعر المستوى الأول (للمستويين 1 و 2)
+export const PEN_COIN_MULT = [1, 1.5];                    // × سعر المستوى الأول (للمستويين 1 و 2)
 /** سعر المستويات 3..7 بالجواهر 💎 لكل حظيرة (تصعد مع كل مستوى) — عدّلها من هنا */
 export const PEN_GEM_PRICES: Record<'coop' | 'goatpen' | 'cowpen', number[]> = {
   coop:    [100, 150, 220, 320, 450],
