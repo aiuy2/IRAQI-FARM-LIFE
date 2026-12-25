@@ -334,9 +334,9 @@ export function initStore(onPick: (name: string) => void = () => {}, shop?: Wate
     if (gemTab === 'topup') {
       src.topups().forEach((p, i) => {
         const card = document.createElement('button'); card.className = 'gem-pack';
-        const size = 26 + i * 7;   // الباقة الأكبر جوهرتها أكبر
+        const size = 26 + i * 5;   // الباقة الأكبر جوهرتها أكبر
         card.innerHTML = `<span class="gem-pack-ico" style="font-size:${size}px">${GEM}</span><b class="gem-n">${fmt(p.gems)}</b>`
-          + (p.bonus ? `<span class="gem-bonus">+${fmt(p.bonus)} هدية</span>` : `<span class="gem-bonus none">بدون هدية</span>`)
+          + (p.bonus ? `<span class="gem-bonus">+${fmt(p.bonus)} هدية</span>` : '')
           + `<small class="gem-cost">شحن تجريبي</small>`;
         if (i === src.topups().length - 1) { const tag = document.createElement('span'); tag.className = 'gem-tag'; tag.textContent = 'الأوفر'; card.appendChild(tag); }
         card.addEventListener('click', () => {
