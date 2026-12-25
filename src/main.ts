@@ -13,6 +13,7 @@ import { FlagPole, openFlagPanel, FLAG_PRICE_GEMS, DEFAULT_FLAG } from './system
 import { initStore, type ShopRow, type PaverShop } from './store';
 import { initSocial } from './systems/social';
 import { initProfile } from './systems/profile';
+import { initAudio } from './systems/audio';
 import { Pavers, PAVERS, PAVER_BY_ID, PAVER_REFUND, paverThumb, PAVER_LIMIT, type PaverItem, type PaverResult } from './systems/pavers';
 import { Hunting, TOWER } from './systems/hunting';
 import { createWorker, WORKER_PRICE_GEMS, HELPER_PRICE_GEMS, type WorkerOps } from './systems/worker';
@@ -906,10 +907,11 @@ const social = initSocial();
 $('#friendsBtn').addEventListener('click', () => social.open());
 $('#friendsSide').addEventListener('click', () => { $('#side').classList.add('hidden'); social.open(); });
 // ---------- الإعدادات والبروفايل (زر الترس) ----------
+initAudio();
 const profile = initProfile({
   social, gems: () => state.gems, message,
   spendGems: n => { const ok = spendGems(n); if (ok) { save(false); updateHud(); } return ok; },
-  onQuality: () => actions.quality(), onSave: () => save(true), onChange: () => { save(false); updateHud(); showOwner(); }
+  quality: () => quality, onQuality: q => { if (q === quality) return; setQuality(q); save(false); message(`الرسوميات: ${QUALITY_NAMES[q]} — جاري إعادة تحميل اللعبة...`); setTimeout(() => location.reload(), 700); }, onSave: () => save(true), onChange: () => { save(false); updateHud(); showOwner(); }
 });
 // لوحة البوابة: «مزرعة + اسم اللاعب» (وبالزيارة اسم صاحب المزرعة). الاسم الافتراضي ما ينكتب
 function showOwner() { const n = visiting ? visiting.name : profile.name; world.setOwnerName(n === 'مزارع' ? '' : n); thumbs.forEach((_, k) => { if (k.startsWith('gate')) thumbs.delete(k); }); }

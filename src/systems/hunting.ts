@@ -2,6 +2,7 @@ import hyenaImg from '../assets/hyena.svg';
 import * as THREE from 'three';
 import { TOWER_LOOKS } from './towerLevels';
 import { WildRig, type WildModel } from './wildModels';
+import { audioCtx, output } from './audio';
 
 /**
  * برج القنص 🎯
@@ -884,8 +885,7 @@ export class Hunting {
   private verb: ConvolverNode | null = null;
   private noiseBuf: AudioBuffer | null = null;
   private audio() {
-    if (!this.ac) { try { const C = (window as any).AudioContext || (window as any).webkitAudioContext; this.ac = new C(); } catch { this.ac = null; } }
-    if (this.ac && this.ac.state === 'suspended') void this.ac.resume();
+    this.ac = audioCtx();
     if (this.ac) this.setup(this.ac);
     return this.ac;
   }
@@ -895,7 +895,7 @@ export class Hunting {
     const sr = ac.sampleRate;
     const comp = ac.createDynamicsCompressor();
     comp.threshold.value = -12; comp.knee.value = 12; comp.ratio.value = 10; comp.attack.value = 0.001; comp.release.value = 0.3;
-    const out = ac.createGain(); out.gain.value = 0.95; comp.connect(out); out.connect(ac.destination);
+    const out = ac.createGain(); out.gain.value = 0.95; comp.connect(out); out.connect(output('sfx'));
     const len = Math.floor(sr * 2.6), ir = ac.createBuffer(2, len, sr);
     for (let c = 0; c < 2; c++) {
       const d = ir.getChannelData(c); let lp = 0;

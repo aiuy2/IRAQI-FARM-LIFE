@@ -1,5 +1,7 @@
 // الإعدادات (زر الترس ⚙️) + البروفايل: اسم اللاعب · ID من 8 أرقام · صورة من الاستوديو مع قص وتكبير
 import { NAME_CHANGE_GEMS, NAME_FREE_DAYS } from '../config';
+import { getPref, setPref, playClick, type Channel } from './audio';
+import { QUALITY_NAMES, QUALITY_ORDER, getQuality } from './weather';
 
 type Stored = { name: string; nameAt: number; avatar: string; localId: string };
 type Social = { getMe(): Promise<{ id: string; friend_code: string; name: string }>; setName(n: string): Promise<void>; setAvatar(url: string | null): Promise<void>; configured: boolean };
@@ -8,7 +10,8 @@ export type ProfileHooks = {
   gems: () => number;
   spendGems: (n: number) => boolean;   // يخصم ويعرض رسالة إذا الجواهر ما تكفي
   message: (t: string, ms?: number) => void;
-  onQuality: () => void;
+  quality: () => ReturnType<typeof getQuality>;
+  onQuality: (q: ReturnType<typeof getQuality>) => void;
   onSave: () => void;
   onChange: () => void;                // بعد خصم جواهر (تحديث الواجهة والحفظ)
 };
@@ -130,8 +133,11 @@ function openCropper(img: HTMLImageElement, done: (dataUrl: string | null) => vo
 
 // ---------- لوحة الإعدادات ----------
 export function initProfile(h: ProfileHooks) {
-  const panel = mk('div', 'fr-panel pf-panel hidden'); panel.id = 'settings'; panel.dir = 'rtl';
+  const panel = mk('div', 'st-wrap hidden'); panel.id = 'settings'; panel.dir = 'rtl';
   document.body.appendChild(panel);
+  const close = () => panel.classList.add('hidden');
+  panel.addEventListener('click', e => { if (e.target === panel) close(); });
+  let tab: 'sound' | 'gfx' | 'account' = 'sound';
   let noteEl: HTMLElement;
   const say = (t: string) => { noteEl.textContent = t; if (t) setTimeout(() => { if (noteEl.textContent === t) noteEl.textContent = ''; }, 3500); };
 
@@ -143,13 +149,54 @@ export function initProfile(h: ProfileHooks) {
   const isFree = () => data.nameAt === 0 || Date.now() - data.nameAt >= NAME_FREE_DAYS * DAY;
 
   function render() {
+    const oldScroll = panel.querySelector('.st-body')?.scrollTop ?? 0;
     panel.textContent = '';
-    const head = mk('div', 'fr-head');
-    head.append(mk('span', 'fr-back invisible'), mk('b', '', '⚙️ الإعدادات'), btn('✕', 'fr-close', () => panel.classList.add('hidden')));
-    noteEl = mk('div', 'fr-note');
-    const body = mk('div', 'fr-body');
-    panel.append(head, noteEl, body);
+    const modal = mk('div', 'st-modal');
+    const head = mk('div', 'st-head');
+    head.append(mk('b', '', 'الإعدادات'), btn('✕', 'st-x', close));
+    const tabs = mk('div', 'st-tabs');
+    for (const [id, icon, label] of [['sound', '🔊', 'الصوت'], ['gfx', '🎨', 'الرسوميات'], ['account', '👤', 'حسابي']] as const) {
+      const t = btn('', id === tab ? 'on' : '', () => { tab = id; render(); });
+      t.append(mk('span', '', icon), mk('small', '', label));
+      tabs.appendChild(t);
+    }
+    noteEl = mk('div', 'st-note');
+    const body = mk('div', 'st-body');
+    const foot = mk('div', 'st-foot');
+    foot.appendChild(btn('💾 حفظ اللعبة', 'st-save', () => { h.onSave(); say('تم الحفظ ✅'); }));
+    modal.append(head, tabs, body, noteEl, foot);
+    panel.appendChild(modal);
 
+    if (tab === 'sound') {
+      const rows: [Channel, string, string][] = [['master', '🔊', 'الصوت العام'], ['music', '🎵', 'الموسيقى'], ['sfx', '💥', 'المؤثرات'], ['ambient', '🐦', 'أصوات الطبيعة']];
+      for (const [c, icon, label] of rows) {
+        const p = getPref(c);
+        const r = mk('div', 'st-sound' + (p.on ? '' : ' off'));
+        const sw = btn(p.on ? icon : '🔇', 'st-mute', () => { setPref(c, { on: !getPref(c).on }); render(); });
+        sw.setAttribute('aria-label', (p.on ? 'كتم ' : 'تشغيل ') + label);
+        const pct = mk('output', '', p.on ? `${Math.round(p.v * 100)}%` : 'مكتوم');
+        const sl = mk('input'); sl.type = 'range'; sl.min = '0'; sl.max = '100'; sl.value = String(Math.round(p.v * 100));
+        sl.setAttribute('aria-label', label);
+        const fill = () => sl.style.setProperty('--p', sl.value + '%');
+        fill();
+        sl.addEventListener('input', () => {
+          setPref(c, { v: Number(sl.value) / 100, on: true }); fill();
+          r.classList.remove('off'); sw.textContent = icon; pct.textContent = sl.value + '%';
+        });
+        sl.addEventListener('change', () => { if (c === 'sfx' || c === 'master') playClick(); });
+        r.append(sw, mk('b', '', label), pct, sl);
+        body.appendChild(r);
+      }
+    } else if (tab === 'gfx') {
+      const info = { low: 'أسرع، يناسب الأجهزة الضعيفة', medium: 'توازن بين الشكل والسرعة', high: 'أحلى شكل، يحتاج جهاز قوي' };
+      for (const q of QUALITY_ORDER) {
+        const on = q === h.quality();
+        const b = btn('', 'st-q' + (on ? ' on' : ''), () => h.onQuality(q));
+        b.append(mk('b', '', QUALITY_NAMES[q]), mk('small', '', info[q]), mk('i', '', on ? '✓' : ''));
+        body.appendChild(b);
+      }
+      body.appendChild(mk('small', 'pf-hint', 'تغيير الرسوميات يعيد تحميل اللعبة.'));
+    } else {
     // --- البروفايل ---
     const card = mk('div', 'fr-box pf-card');
     const av = mk('button', 'pf-avatar'); av.type = 'button'; setAvatarEl(av);
@@ -208,15 +255,8 @@ export function initProfile(h: ProfileHooks) {
     nb.appendChild(mk('small', 'pf-hint', free ? `التغيير المجاني متاح الآن. بعده كل ${NAME_FREE_DAYS} يوم مرة مجاناً، أو بأي وقت بـ ${NAME_CHANGE_GEMS} جوهرة.` : `التغيير المجاني الجاي بعد ${freeIn()} يوم — أو غيّره الآن بـ ${NAME_CHANGE_GEMS} جوهرة (عندك ${h.gems()}).`));
     body.appendChild(nb);
 
-    // --- اللعبة ---
-    const gb = mk('div', 'fr-box');
-    gb.appendChild(mk('div', 'fr-lbl', '🎮 اللعبة'));
-    const g1 = mk('div', 'pf-games');
-    g1.append(
-      btn('🎨 الرسوميات', 'fr-act', () => { panel.classList.add('hidden'); h.onQuality(); }),
-      btn('💾 حفظ اللعبة', 'fr-act', () => { h.onSave(); say('تم الحفظ ✅'); })
-    );
-    gb.appendChild(g1); body.appendChild(gb);
+    }
+    body.scrollTop = oldScroll;
   }
 
   return {
