@@ -67,14 +67,31 @@ const errText = (e: unknown) => {
   return 'صار خطأ، جرّب مرة ثانية. (' + m.replace(/\s+/g, ' ').slice(0, 90) + ')';
 };
 
-// ---------- صور اللاعبين (تتخزن بسيرفر Supabase مصغّرة، وتنجلب بدالة get_social_avatars) ----------
-const avCache = new Map<string, { url: string; t: number }>();
-let avPending = new Set<string>(), avTimer = 0, avBroken = 0;
+// ---------- صور وإطارات اللاعبين (تتخزن بسيرفر Supabase، وتنجلب بدالة get_social_looks) ----------
+type Look = { url: string; frame: number | null; t: number };
+type LookRow = { id: string; avatar: string | null; frame?: number | null };
+const avCache = new Map<string, Look>();
+let avPending = new Set<string>(), avTimer = 0, avBroken = 0, noFrames = 0;
+/** يحط الصورة والإطار المختار على دائرة لاعب */
+function paintEl(el: HTMLElement, c: Look) {
+  if (c.url) { el.style.backgroundImage = `url(${c.url})`; el.textContent = ''; }
+  else if (el.dataset.letter) { el.style.backgroundImage = ''; el.textContent = el.dataset.letter; }
+  for (let i = 0; i < 5; i++) el.classList.toggle(`fx${i}`, c.frame === i);
+  el.classList.toggle('has-frame', c.frame !== null);
+}
 function repaintAvatars() {
-  document.querySelectorAll<HTMLElement>('.fr-av[data-uid]').forEach(el => {
+  document.querySelectorAll<HTMLElement>('.fr-av[data-uid], .lb-av[data-uid]').forEach(el => {
     const c = avCache.get(el.dataset.uid!);
-    if (c?.url) { el.style.backgroundImage = `url(${c.url})`; el.textContent = ''; }
+    if (c) paintEl(el, c);
   });
+}
+async function fetchLooks(ids: string[]): Promise<LookRow[]> {
+  const call = (fn: string) => api<LookRow[]>(`rpc/${fn}`, { method: 'POST', body: { p_ids: ids } });
+  if (Date.now() >= noFrames) {
+    try { return await call('get_social_looks'); }
+    catch { noFrames = Date.now() + 60000; }   // ملف frames.sql بعد ما مشغّل: نعرض الصور بس
+  }
+  return call('get_social_avatars');
 }
 function wantAvatar(id: string) {
   const c = avCache.get(id);
@@ -85,20 +102,26 @@ function wantAvatar(id: string) {
   avTimer = window.setTimeout(async () => {
     avTimer = 0; const ids = [...avPending].slice(0, 60); avPending = new Set([...avPending].slice(60));
     try {
-      const rows = await api<{ id: string; avatar: string | null }[]>('rpc/get_social_avatars', { method: 'POST', body: { p_ids: ids } });
-      for (const id of ids) avCache.set(id, { url: '', t: Date.now() });
-      for (const r of rows) if (r.avatar) avCache.set(r.id, { url: r.avatar, t: Date.now() });
+      const rows = await fetchLooks(ids);
+      for (const id of ids) avCache.set(id, { url: '', frame: null, t: Date.now() });
+      for (const r of rows) avCache.set(r.id, { url: r.avatar ?? '', frame: r.frame ?? null, t: Date.now() });
       repaintAvatars();
     } catch { avBroken = Date.now() + 60000; }
     if (avPending.size) { const n = [...avPending]; avPending = new Set(); n.forEach(wantAvatar); }
   }, 60);
 }
+/** يربط دائرة صورة (دردشة، أصدقاء، ترتيب) بلاعب حتى تاخذ صورته وإطاره */
+export function applyLook(el: HTMLElement, id: string) {
+  el.dataset.uid = id;
+  const c = avCache.get(id);
+  if (c) paintEl(el, c);
+  wantAvatar(id);
+}
 /** دائرة صورة اللاعب (حرف الاسم الأول إذا ماكو صورة) */
 function avatarEl(id: string, name: string, size = 'sm'): HTMLElement {
-  const el = mk('div', `fr-av ${size}`); el.dataset.uid = id;
-  const c = avCache.get(id);
-  if (c?.url) el.style.backgroundImage = `url(${c.url})`; else el.textContent = (name || '?').trim().slice(0, 1);
-  wantAvatar(id);
+  const el = mk('div', `fr-av ${size}`);
+  el.dataset.letter = el.textContent = (name || '?').trim().slice(0, 1);
+  applyLook(el, id);
   return el;
 }
 
@@ -434,6 +457,7 @@ export function initSocial() {
     const bar = mk('div', 'vs-bar'); bar.dir = 'rtl';
     const top = mk('div', 'vs-top');
     const av = mk('div', 'fr-av'); if (v.avatar) av.style.backgroundImage = `url(${v.avatar})`; else av.textContent = (v.name || '?').trim().slice(0, 1);
+    applyLook(av, v.id);
     const title = mk('b', 'vs-title', `🌾 ${v.name}`);
     const fr = mk('span', 'vs-fr');
     top.append(av, title, fr, btn('✕', 'fr-del', () => endVisit()));
@@ -480,7 +504,14 @@ export function initSocial() {
   async function setAvatar(url: string | null) {
     const who = await getMe();
     await api(`social_profiles?id=eq.${who.id}`, { method: 'PATCH', body: { avatar: url }, prefer: 'return=minimal' });
-    avCache.set(who.id, { url: url ?? '', t: Date.now() }); avBroken = 0; repaintAvatars();
+    avCache.set(who.id, { url: url ?? '', frame: avCache.get(who.id)?.frame ?? null, t: Date.now() }); avBroken = 0; repaintAvatars();
   }
-  return { open, getMe, setName, setAvatar, configured: socialConfigured, mountVisitBar, setFarmSource: (fn: () => unknown) => { farmSource = fn; } };
+  async function setFrame(frame: number) {
+    const who = await getMe();
+    await api(`social_profiles?id=eq.${who.id}`, { method: 'PATCH', body: { frame }, prefer: 'return=minimal' });
+    noFrames = 0; avBroken = 0;
+    const old = avCache.get(who.id);
+    avCache.set(who.id, { url: old?.url ?? '', frame, t: old?.t ?? 0 }); repaintAvatars();   // t قديم = نعيد جلب الصورة
+  }
+  return { open, getMe, setName, setAvatar, setFrame, configured: socialConfigured, mountVisitBar, setFarmSource: (fn: () => unknown) => { farmSource = fn; } };
 }

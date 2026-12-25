@@ -828,3 +828,13 @@ body.hunt-climb #joyZone, body.hunt-climb #autoBtn, body.hunt-top #autoBtn, body
 #friends .fr-input { align-items: center; padding: 10px 0 8px; }
 #friends .fr-send { width: 50px; height: 50px; padding: 0; flex-shrink: 0; font-size: 0; background: linear-gradient(#35d4ff, #0a6cf0); border: 3px solid #aef2ff; border-radius: 50%; box-shadow: 0 4px 0 #043a9c; }
 #friends .fr-send::after { content: '➤'; display: block; font-size: 22px; color: #fff; transform: scaleX(-1); }
+
+/* ===== الإطار المختار: يطلع بالعام والأصدقاء وترتيب اللاعبين (نفس ألوان .r0 - .r4) ===== */
+.fx0 { --ring: linear-gradient(135deg,#c48a4a,#6e3d0e); }
+.fx1 { --ring: repeating-conic-gradient(#57b23a 0 12deg,#2a7a2c 12deg 24deg); }
+.fx2 { --ring: linear-gradient(135deg,#fff,#8b97a5,#eef2f6); }
+.fx3 { --ring: linear-gradient(135deg,#fff3a6,#e8a200,#fff0a0); }
+.fx4 { --ring: conic-gradient(#ff4d6d,#ffd23f,#3ddc97,#3fa7ff,#b967ff,#ff4d6d); }
+.has-frame { position: relative; border: 0 !important; box-shadow: none !important; animation: none !important; }
+.has-frame::after { content: ''; position: absolute; inset: 0; padding: 4px; border-radius: 50%; background: var(--ring); pointer-events: none; -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; }
+.lb-stand .lb-av.has-frame::after { padding: 6px; }

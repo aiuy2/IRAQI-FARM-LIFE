@@ -3,7 +3,7 @@ import hyenaImg from '../assets/hyena.svg';
 import { ANIMAL_TYPES, CROPS, ESTATE, ESTATE_KINDS, HOUSE_NAMES, TANK_TIERS, PUMP_TIERS } from '../config';
 import { WALL_BLOCKS, WALL_MAX, wallCount } from '../wall';
 import { visiting, beginVisit, type SaveData } from './save';
-import { api, ensureSession, socialConfigured } from './social';
+import { api, applyLook, ensureSession, socialConfigured } from './social';
 
 export const MAX_LEVEL = 500;
 // نسب النقاط: غيّرها من هنا
@@ -177,6 +177,7 @@ export function initLevels(saved: Progress | undefined, snapshot: () => SaveData
 
   function avatar(r: Row) {
     const av = el('i', `lb-av t${tierOf(r.level)}`, r.avatar ? '' : r.name.slice(0, 1)); if (r.avatar) av.style.backgroundImage = `url(${r.avatar})`;
+    applyLook(av, r.user_id);   // الإطار اللي اختاره اللاعب
     return av;
   }
 

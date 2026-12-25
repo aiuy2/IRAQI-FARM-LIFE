@@ -4,7 +4,7 @@ import { getPref, setPref, playClick, type Channel } from './audio';
 import { QUALITY_NAMES, QUALITY_ORDER, getQuality } from './weather';
 
 type Stored = { name: string; nameAt: number; avatar: string; localId: string };
-type Social = { getMe(): Promise<{ id: string; friend_code: string; name: string }>; setName(n: string): Promise<void>; setAvatar(url: string | null): Promise<void>; configured: boolean };
+type Social = { getMe(): Promise<{ id: string; friend_code: string; name: string }>; setName(n: string): Promise<void>; setAvatar(url: string | null): Promise<void>; setFrame(frame: number): Promise<void>; configured: boolean };
 export type ProfileHooks = {
   social: Social;
   gems: () => number;
@@ -20,6 +20,7 @@ export type ProfileHooks = {
 const KEY = 'iraqi-farm-life-profile-v1';
 const NAME_KEY = 'iraqi-farm-life-chat-name-v1';   // نفس مفتاح اسم الدردشة
 const DAY = 86400000;
+const FRAME_NEED_SQL = 'انحفظ عندك، بس حتى يبين للباقين شغّل ملف supabase/frames.sql بـ Supabase.';
 const AV_NEED_SQL = 'انحفظت عندك، بس حتى تبين لأصدقائك شغّل ملف supabase/avatars.sql بـ Supabase.';
 
 /** نسخة مصغّرة 96×96 تنرفع للسيرفر حتى تظهر بالدردشة */
@@ -375,6 +376,7 @@ export function initProfile(h: ProfileHooks) {
         if (!open) return say(`إطار ${f.name} ينفتح بلفل ${f.level} 🔒`);
         try { localStorage.setItem(FRAME_KEY, String(i)); } catch { /* ignore */ }
         render();
+        if (h.social.configured) void h.social.setFrame(i).catch(() => say(FRAME_NEED_SQL));
       });
       b.setAttribute('aria-label', 'إطار ' + f.name);
       b.appendChild(mk('i', 'r' + i, open ? '' : '🔒')); frames.appendChild(b);
@@ -407,11 +409,20 @@ export function initProfile(h: ProfileHooks) {
     body.scrollTop = oldScroll;
   }
 
+  // مزامنة صورتك وإطارك مع السيرفر (حتى يشوفهم الباقين بالعام والأصدقاء والترتيب)
+  function syncLook() {
+    if (!h.social.configured) return;
+    if (data.avatar) void thumb(data.avatar).then(t => h.social.setAvatar(t)).catch(() => { /* ignore */ });
+    let f: string | null = null;
+    try { f = localStorage.getItem(FRAME_KEY); } catch { /* ignore */ }
+    if (f !== null && FRAMES[Number(f)]) void h.social.setFrame(Number(f)).catch(() => { /* ignore */ });
+  }
+  setTimeout(syncLook, 6000);
+
   return {
     open() {
       panel.classList.remove('hidden'); render();
-      // مزامنة صورتك مع السيرفر (إذا اخترتها قبل تشغيل ملف SQL)
-      if (h.social.configured && data.avatar) void thumb(data.avatar).then(t => h.social.setAvatar(t)).catch(() => { /* ignore */ });
+      syncLook();   // إذا اخترت الصورة أو الإطار قبل تشغيل ملف SQL
     },
     get name() { return data.name; },
     get avatar() { return data.avatar; }
