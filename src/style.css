@@ -789,26 +789,42 @@ body.hunt-climb #joyZone, body.hunt-climb #autoBtn, body.hunt-top #autoBtn, body
 /* الشخصيات الكرتونية الجاهزة */
 .st-ready button.st-person { background-size: cover; background-position: center; aspect-ratio: 1; }
 
-/* ---------- لمسات المزرعة لشاشة الأصدقاء والدردشة ---------- */
+/* ---------- الأصدقاء والدردشة: ستايل أزرق لمّاع ---------- */
 #friends {
   background:
-    url('./assets/farm-bg.svg') center bottom / 100% auto no-repeat,
-    radial-gradient(circle at 86% 17%, #fff6b0 0 22px, #ffd54a 23px 30px, rgba(255, 213, 74, .25) 31px 46px, transparent 47px),
-    radial-gradient(ellipse 60px 18px at 18% 62%, #fff 98%, transparent),
-    radial-gradient(ellipse 34px 22px at 22% 60%, #fff 98%, transparent),
-    radial-gradient(ellipse 52px 15px at 70% 52%, rgba(255, 255, 255, .85) 98%, transparent),
-    linear-gradient(#8fd0f2, #d9f1fb 55%, #9ccc5a 75%, #6a9e33);
+    radial-gradient(circle at 12% 18%, rgba(255,255,255,.9) 0 2px, transparent 3px) 0 0 / 97px 113px,
+    radial-gradient(circle at 70% 60%, rgba(255,224,90,.9) 0 2px, transparent 4px) 0 0 / 131px 89px,
+    radial-gradient(circle at 100% 0, rgba(220,70,255,.65), transparent 55%),
+    radial-gradient(circle at 0 100%, rgba(0,230,255,.55), transparent 55%),
+    linear-gradient(160deg, #16208a, #2b1470 55%, #0a2f86);
 }
-#friends .fr-head { position: relative; box-shadow: inset 0 0 0 2px rgba(255, 226, 160, .35), 0 4px 0 #4a2a10; }
-#friends .fr-head b::before, #friends .fr-head b::after { content: '🌾'; margin: 0 10px; font-size: 20px; }
-#friends .fr-tabs button { box-shadow: 0 3px 0 #4a2a10; }
-#friends .fr-box { box-shadow: 0 4px 0 #5a3414, 0 8px 14px rgba(0, 0, 0, .18); }
-#friends .fr-chat .fr-msgs {
-  background:
-    radial-gradient(rgba(138, 85, 38, .13) 2px, transparent 3px) 0 0 / 26px 26px,
-    rgba(255, 245, 216, .95);
-  box-shadow: inset 0 0 0 2px #e8c987, 0 4px 0 #5a3414;
-}
-#friends .fr-msg { box-shadow: 0 2px 0 rgba(90, 52, 20, .22); }
-#friends .fr-mrow:not(.mine) .fr-av { background-color: #c9772b; }
-#friends .fr-box .fr-empty::before { content: '🐔 🐄 🐐'; display: block; font-size: 34px; margin-bottom: 6px; }
+#friends .fr-head { height: 54px; color: #fff; font-size: 20px; background: linear-gradient(#3fb4ff, #0a6cf0 55%, #0550c4); border: 3px solid #7fe0ff; border-radius: 20px; text-shadow: 0 3px 0 #063a8c; box-shadow: inset 0 3px 0 rgba(255,255,255,.45), 0 5px 0 #042f80, 0 0 22px rgba(60,190,255,.75); }
+#friends .fr-close { background: linear-gradient(#ff6b6b, #d8101f); border: 3px solid #fff; box-shadow: 0 4px 0 #8c0712; font-weight: 900; }
+#friends .fr-back { background: #063a8c; }
+#friends .fr-tabs { gap: 8px; padding: 12px 0 12px; }
+#friends .fr-tabs button { padding: 11px 4px; font-size: 14px; color: #17307a; background: linear-gradient(#fff, #cfdcff); border: 2px solid #fff; border-radius: 16px; box-shadow: 0 4px 0 #6f83c9; }
+#friends .fr-tabs button.on { color: #fff; background: linear-gradient(#35d4ff, #0a6cf0); border-color: #aef2ff; text-shadow: 0 2px 0 #063a8c; box-shadow: 0 4px 0 #043a9c, 0 0 18px #35d4ff; }
+#friends .fr-note { color: #ffe45c; }
+#friends .fr-box { background: #f4f6ff; border: 3px solid #7fb4ff; border-radius: 20px; box-shadow: 0 5px 0 #1c3b9c, 0 0 18px rgba(90,160,255,.45); margin-bottom: 16px; }
+#friends .fr-lbl { color: #fff; background: linear-gradient(#2f9bff, #0857d6); text-shadow: 0 2px 0 rgba(0,0,0,.3); padding: 10px 12px; font-size: 15px; }
+#friends .fr-reqs .fr-lbl { background: linear-gradient(#a94ff0, #6a18b8); }
+#friends .fr-search .fr-lbl { color: #5a3300; background: linear-gradient(#ffe45c, #ffb300); text-shadow: none; }
+#friends .fr-card { color: #17245c; background: #fff; border: 2px solid #c9d6ff; border-radius: 16px; box-shadow: 0 3px 0 #c9d6ff; }
+#friends .fr-card .fr-av { border: 3px solid #2f9bff; }
+#friends .fr-code { color: #0857d6; font-weight: 900; }
+#friends .fr-empty { color: #3a4a8a; opacity: 1; font-weight: 700; }
+#friends .fr-box .fr-empty::before { content: '🤝✨'; display: block; font-size: 46px; margin-bottom: 8px; }
+#friends .fr-row input, #friends .fr-input input { color: #17245c; background: #fff; border: 3px solid #7fb4ff; border-radius: 22px; }
+#friends .fr-act { color: #fff; background: linear-gradient(#5cf04a, #12a81c); border: 2px solid #c6ffb8; border-bottom: 4px solid #08700f; border-radius: 16px; }
+#friends .fr-del { background: linear-gradient(#ff6b6b, #d8101f); border-bottom: 4px solid #8c0712; }
+#friends .fr-chat .fr-msgs { gap: 10px; padding: 10px 8px; background: linear-gradient(#f7f9ff, #e3e9ff); border: 3px solid #7fb4ff; border-radius: 22px; box-shadow: 0 0 20px rgba(90,160,255,.55); }
+#friends .fr-msg { color: #17245c; background: #fff; border: 2px solid #c9d6ff; box-shadow: 0 3px 0 #c2ccf0; }
+#friends .fr-msg.mine { color: #fff; background: linear-gradient(#2fd04a, #0c9a2c); border-color: #9cf5a6; box-shadow: 0 3px 0 #08701f; }
+#friends .fr-from { color: #7a1fd0; font-size: 13px; }
+#friends .fr-msg.mine .fr-from { color: #fff04a; }
+#friends .fr-time { opacity: .8; }
+#friends .fr-mrow .fr-av { width: 40px; height: 40px; border: 3px solid #ffd54a; box-shadow: 0 0 10px rgba(255,213,74,.8); }
+#friends .fr-mrow:not(.mine) .fr-av { background-color: #8b2fe0; }
+#friends .fr-input { align-items: center; padding: 10px 0 8px; }
+#friends .fr-send { width: 50px; height: 50px; padding: 0; flex-shrink: 0; font-size: 0; background: linear-gradient(#35d4ff, #0a6cf0); border: 3px solid #aef2ff; border-radius: 50%; box-shadow: 0 4px 0 #043a9c; }
+#friends .fr-send::after { content: '➤'; display: block; font-size: 22px; color: #fff; transform: scaleX(-1); }
