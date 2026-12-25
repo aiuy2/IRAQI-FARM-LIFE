@@ -1455,7 +1455,8 @@ export function createWorld(scene: THREE.Scene) {
 
   // ---------- الحظائر: دجاج · ماعز · بقر (تنشرى من المتجر، وتنوضع وتنتقل بحرية) ----------
   const penGroups = {} as Record<PenKind, THREE.Group>;
-  const PEN_MAX = 7;
+  const PEN_MAX = 10;
+  const PEN_SIZE_MAX = 7;   // فوق المستوى 7 الحجم يبقى نفسه (حتى تكفي الأرض)، وتزيد السعة والزينة
   const penRot: Record<PenKind, number> = { coop: 2, goatpen: 2, cowpen: 2 };   // أرباع دورة: 0 الباب +z، 1 +x، 2 -z، 3 -x
   for (const k of PEN_KINDS) {
     const g = new THREE.Group(); g.position.copy(anchors[k]); g.visible = false; scene.add(g); penGroups[k] = g;
@@ -1474,11 +1475,11 @@ export function createWorld(scene: THREE.Scene) {
   };
   /** أبعاد الحظيرة المحلية (w = عرض الواجهة، d = العمق) حسب اتجاه الصف والدوران */
   const penLocal = (k: PenKind, lv: number, rot: number) => {
-    const col = penLineCol(), s = 1 + PEN_SCALE_PER_LV * (lv - 1), L = (col ? PEN_DIM[k].d : PEN_DIM[k].w) * s, odd = rot % 2 === 1;
+    const col = penLineCol(), s = 1 + PEN_SCALE_PER_LV * (Math.min(lv, PEN_SIZE_MAX) - 1), L = (col ? PEN_DIM[k].d : PEN_DIM[k].w) * s, odd = rot % 2 === 1;
     return (col ? !odd : odd) ? { w: PEN_ACROSS, d: L } : { w: L, d: PEN_ACROSS };
   };
   const PEN_SHED: Record<PenKind, { w: number; d: number }> = { coop: { w: 2.6, d: 1.8 }, goatpen: { w: 4.6, d: 3.0 }, cowpen: { w: 6.0, d: 3.7 } };
-  // يبني الحظيرة من جديد حسب المستوى (1..7): السياج والسقيفة والترتيب يكبرون مع كل تطوير
+  // يبني الحظيرة من جديد حسب المستوى (1..10): السياج والسقيفة والترتيب يكبرون مع كل تطوير
   // الباب باتجاه اللاعب: المجموعة الداخلية مقلوبة 180° (الباب كان للخلف)
   /** مكان السقيفة/باب البيت لكل حظيرة (بإحداثيات الحظيرة المدوّرة) — الحيوانات تلجأ إله وقت الثلج */
   const shedSpot = {} as Record<PenKind, { cx: number; cz: number; hw: number; hd: number; dx: number; dz: number; doors?: { fx: number; fz: number; ix: number; iz: number }[] } | undefined>;
@@ -1505,7 +1506,8 @@ export function createWorld(scene: THREE.Scene) {
     penSign[k] = { cv, tex, mat: new THREE.MeshBasicMaterial({ map: tex, transparent: true, side: THREE.DoubleSide, alphaTest: 0.05 }), n: 0, cap: 0, inside: 0, hasBarn: false };
     drawSign(k);
   }
-  const buildPen = (k: PenKind, lv: number) => {
+  const buildPen = (k: PenKind, top: number) => {
+    const lv = Math.min(top, PEN_SIZE_MAX);
     const g = penGroups[k];
     for (const c of [...g.children]) { g.remove(c); c.traverse(o => (o as THREE.Mesh).geometry?.dispose()); }
     for (let i = obstacles.length - 1; i >= 0; i--) if (obstacles[i].kind === k) obstacles.splice(i, 1);
@@ -1559,7 +1561,7 @@ export function createWorld(scene: THREE.Scene) {
       const doors = k === 'coop' ? [-1, 1].map(sx => { const lx = bx + sx * shw * 0.22; const [fx, fz] = rp(lx, bz + shd / 2 + 1.3), [ix, iz] = rp(lx, bz + shd / 2 - 0.3); return { fx, fz, ix, iz }; }) : undefined;
       shedSpot[k] = { cx, cz, hw: (odd ? shd : shw) / 2, hd: (odd ? shw : shd) / 2, dx, dz, doors };
     }
-    const roofC = lv >= 7 ? 0xa0452f : lv >= 5 ? 0x9aa3a8 : k === 'coop' ? 0x8a3b2a : 0x8a6d4a;
+    const roofC = top >= 10 ? 0xd4a52a : top === 9 ? 0x2e7d52 : top === 8 ? 0x2f5f9f : lv >= 7 ? 0xa0452f : lv >= 5 ? 0x9aa3a8 : k === 'coop' ? 0x8a3b2a : 0x8a6d4a;
     const shed = (cx: number, cz: number, ww: number, dd: number, hh: number, closed: boolean) => {
       if (closed) {
         inner.add(box(ww, hh, dd, 0xb38b5a, cx, hh / 2, cz));
@@ -1643,6 +1645,12 @@ export function createWorld(scene: THREE.Scene) {
     if (k !== 'coop') for (let i = 0; i < Math.min(lv + 1, 7); i++) hay(-hx + 0.9 + (i % 4) * 1.1, hz - 1.0 - Math.floor(i / 4) * 0.8, 0.05 * i);
     // ممر مفروش من الباب للداخل (المستوى 5+)
     if (lv >= 5) { const path = new THREE.Mesh(new THREE.PlaneGeometry(gap * 0.8, hz), material(0x8e8672)); path.rotation.x = -Math.PI / 2; path.position.set(0, 0.04, hz / 2); inner.add(path); }
+    // زينة المستويات 8..10 على زوايا الحظيرة
+    if (top >= 8) for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      inner.add(box(0.14, 2.4, 0.14, 0xe9e2d0, sx * hx, 1.2, sz * hz));
+      inner.add(box(0.34, 0.34, 0.34, 0xf2c23a, sx * hx, 2.55, sz * hz));
+      if (top >= 9) inner.add(box(0.7, 0.42, 0.05, top >= 10 ? 0x7b3fe4 : 0xb3261e, sx * hx - sx * 0.42, 2.1, sz * hz));
+    }
   };
   /** اتجاه باب الحظيرة (0..3): يتغير أثناء النقل حتى يواجه اللاعب */
   const setPenRot = (k: PenKind, q: number) => {

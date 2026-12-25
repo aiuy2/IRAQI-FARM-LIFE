@@ -684,7 +684,7 @@ const animalShop = {
       }
     }
     for (const a of ANIMAL_TYPES) if (state.estate[a.pen] >= 1)
-      rows.push({ id: `pen:${a.pen}`, name: `تطوير ${ESTATE[a.pen].name}`, emoji: '🏗️', bg: ESTATE[a.pen].bg, price: 0, desc: `المستوى ${state.estate[a.pen]} من 7 · ترقية`, status: 'available', btn: 'فتح' });
+      rows.push({ id: `pen:${a.pen}`, name: `تطوير ${ESTATE[a.pen].name}`, emoji: '🏗️', bg: ESTATE[a.pen].bg, price: 0, desc: `المستوى ${state.estate[a.pen]} من 10 · ترقية`, status: 'available', btn: 'فتح' });
     return rows;
   },
   buy(id: string) {
