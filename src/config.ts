@@ -253,7 +253,8 @@ export const PUMP_TIERS = [
   { name: 'مضخة صناعية', lps: 1500, cost: 350000 }
 ];
 export const TANK_CAPACITY = TANK_TIERS[0].cap;   // السعة الأساسية (للتوافق)
-export const PUMP_COST_PER_LITRE = 0.25; // كهرباء: 250 د.ع لكل 1000 لتر
+export const PUMP_COST_PER_LITRE = 1;    // كهرباء: 1000 د.ع لكل 1000 لتر
+export const WATER_USE_MULT = 3;         // صرف الماء من الخزان (ري يدوي · عامل · تنقيط). 1 = الأصلي
 export const DRIP_COST = 40000;          // سعر منظومة التنقيط (د.ع) — تشتريها مرة وحدة
 export const DRIP_TANK_FACTOR = 0.4;     // التنقيط يوفّر ماء: يسحب 40% بس من الخزان مقارنة بالري اليدوي (حط 1 إذا تريده مثل الري)
 export const DAY_SECONDS = 240;          // مدة اليوم داخل اللعبة بالثواني الحقيقية
