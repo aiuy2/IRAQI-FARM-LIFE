@@ -353,11 +353,12 @@ export const ESTATE: Record<EstateKind, { icon: string; name: string; bg: string
 };
 // ---------- شراء الحيوانات: كل حيوان يروح مباشرة لحظيرته ----------
 export type AnimalType = 'chicken' | 'goat' | 'cow';
-export const ANIMAL_TYPES: { id: AnimalType; pen: 'coop' | 'goatpen' | 'cowpen'; emoji: string; name: string; price: number; capBase: number; capPerLv: number }[] = [
-  { id: 'chicken', pen: 'coop', emoji: '🐔', name: 'دجاجة', price: 5000, capBase: 6, capPerLv: 3 },
-  { id: 'goat', pen: 'goatpen', emoji: '🐐', name: 'عنزة (ماعز)', price: 15000, capBase: 4, capPerLv: 2 },
-  { id: 'cow', pen: 'cowpen', emoji: '🐄', name: 'بقرة', price: 40000, capBase: 3, capPerLv: 2 }
+export const ANIMAL_TYPES: { id: AnimalType; pen: 'coop' | 'goatpen' | 'cowpen'; emoji: string; name: string; price: number; gemPrice: number; oldPrice: number; capBase: number; capPerLv: number }[] = [
+  { id: 'chicken', pen: 'coop', emoji: '🐔', name: 'دجاجة', price: 25000, gemPrice: 250, oldPrice: 5000, capBase: 6, capPerLv: 3 },
+  { id: 'goat', pen: 'goatpen', emoji: '🐐', name: 'عنزة (ماعز)', price: 100000, gemPrice: 850, oldPrice: 15000, capBase: 4, capPerLv: 2 },
+  { id: 'cow', pen: 'cowpen', emoji: '🐄', name: 'بقرة', price: 25000, gemPrice: 1500, oldPrice: 40000, capBase: 3, capPerLv: 2 }
 ];
+export const COIN_ANIMALS = 2;   // أول كم حيوان من كل نوع ينشرى بالعملات، والباقي بالجواهر
 export const MARKET_BONUS = [0, 0.1, 0.2, 0.35, 0.5];   // زيادة سعر البيع حسب مستوى السوق
 
 

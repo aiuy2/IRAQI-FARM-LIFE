@@ -32,6 +32,7 @@ export type SaveData = {
   marketName?: string;     // اسم السوق على اللوحة
   animalNames?: Record<string, string>;   // أسماء الحيوانات: chicken · goat · cow
   animals?: Record<string, number>;   // عدد الحيوانات بالحظائر: chicken · goat · cow
+  animalGems?: Record<string, number>;   // كم حيوان من الموجودين مشترى بالجواهر
   progress?: import('./levels').Progress;   // نقاط اللفل ووقت اللعب
   gems?: number;           // جواهر المزرعة
   lastDaily?: string;      // آخر يوم (حقيقي) استلم فيه مكافأة الدخول

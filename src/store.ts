@@ -463,9 +463,9 @@ export function initStore(onPick: (name: string) => void = () => {}, shop?: Wate
       as.buy(id);
     } };
     show('water'); fromHouse = true;
-    title.textContent = '🐾 شراء الحيوانات';
+    title.textContent = '🐄 شراء الحيوانات';
     $p('.store-paintbtn').classList.add('hidden'); renderWater(src);
-    const nt = $p('.store-note'); nt.textContent = 'اشتر الحيوان وينزل مباشرة لحظيرته. أول مرة تبني الحظيرة، وبعدها تشتري الحيوانات.'; nt.classList.remove('hidden');
+    const nt = $p('.store-note'); nt.textContent = 'اشتر الحيوان وينزل مباشرة لحظيرته. أول مرة تبني الحظيرة، وبعدها تشتري الحيوانات. أول 2 من كل نوع بالعملات والباقي بالجواهر 💎.'; nt.classList.remove('hidden');
     wireAnimalNames(as.names);
   };
   const openEstate = (kind: string) => {
@@ -505,7 +505,7 @@ export function initStore(onPick: (name: string) => void = () => {}, shop?: Wate
     };
     const PENS = ['coop', 'goatpen', 'cowpen'];   // الحظائر انلغت من الأزرار: صارت كلها داخل «شراء الحيوانات»
     for (const [kind, e] of Object.entries(estate ?? {})) if (!(animalShop && PENS.includes(kind))) add(e.icon, e.name.replace('تطوير ', ''), () => openEstate(kind));
-    if (animalShop) add('🐾', 'شراء الحيوانات', openAnimals);
+    if (animalShop) add('🐔🐐🐄', 'شراء الحيوانات', openAnimals);
     add('🧱', 'الأرصفة', () => openHouseSub('pavers'));
     add('🚰', 'المضخة والماي', () => openHouseSub('water'));
     return strip;

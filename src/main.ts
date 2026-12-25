@@ -22,7 +22,7 @@ import { createHut, HUT_PRICES, hutInGems, hutArea } from './systems/hut';
 import { Atmosphere, QUALITY_NAMES, QUALITY_ORDER, getQuality, setQuality } from './systems/weather';
 import {
   CROPS, CROP_ORDER, CROP_BY_NAME, REFUND_RATE, type CropType, START_MONEY, TANK_TIERS, PUMP_TIERS,
-  PUMP_COST_PER_LITRE, DAY_SECONDS, HOUSE_NAMES, HOUSE_COSTS, HOUSE_HOURS, DRIP_COST, DRIP_TANK_FACTOR, ESTATE, ESTATE_KINDS, PEN_KINDS, PEN_DELETE_REFUND, ANIMAL_TYPES, ANIMAL_CARE, PRODUCE_HOURS, FEED_DRAIN_HOURS, type EstateKind,
+  PUMP_COST_PER_LITRE, DAY_SECONDS, HOUSE_NAMES, HOUSE_COSTS, HOUSE_HOURS, DRIP_COST, DRIP_TANK_FACTOR, ESTATE, ESTATE_KINDS, PEN_KINDS, PEN_DELETE_REFUND, ANIMAL_TYPES, COIN_ANIMALS, ANIMAL_CARE, PRODUCE_HOURS, FEED_DRAIN_HOURS, type EstateKind,
   PLANT_FREE_LIMIT, PLANT_GEM_COST, PALM_GEM_COST, CITRUS_GEM_COST, TREE_GEM_COST, limitGroupOf,
   START_GEMS, DAILY_GEMS, BOOST_BONUS, BOOST_MINUTES, BOOST_COST, FILL_TANK_COST, WATER_ALL_COST, GEM_PACKS, GEM_TOPUPS
 } from './config';
@@ -122,6 +122,8 @@ world.setPenRots(saved.penRot);
 // عدد الحيوانات بكل حظيرة (محفوظ)
 const animalCount: Record<string, number> = { chicken: 0, goat: 0, cow: 0 };
 for (const a of ANIMAL_TYPES) { const v = Number(saved.animals?.[a.id]); if (Number.isFinite(v) && v > 0) animalCount[a.id] = Math.floor(v); }
+const animalGems: Record<string, number> = { chicken: 0, goat: 0, cow: 0 };
+for (const a of ANIMAL_TYPES) animalGems[a.id] = Math.min(animalCount[a.id], Math.max(0, Math.floor(Number(saved.animalGems?.[a.id]) || 0)));
 world.setAnimals(animalCount);
 // منتجات الحيوانات (بيض/حليب) بالمخزن لحد ما تنباع بالشاحنة
 const produce: Record<string, number> = { egg: 0, goatMilk: 0, cowMilk: 0 };
@@ -671,9 +673,10 @@ const animalShop = {
     const rows: ShopRow[] = [];
     for (const a of ANIMAL_TYPES) {
       const built = state.estate[a.pen] >= 1, cap = penCap(a), n = animalCount[a.id];
-      const base = { id: `buy:${a.id}`, name: a.name, emoji: a.emoji, bg: ESTATE[a.pen].bg, price: a.price };
+      const gem = n >= COIN_ANIMALS;
+      const base = { id: `buy:${a.id}`, name: a.name, emoji: a.emoji, bg: ESTATE[a.pen].bg, price: gem ? a.gemPrice : a.price, gem };
       if (!built) {
-        rows.push({ ...base, desc: `ما عندك ${ESTATE[a.pen].name} — ابنها أول وبعدين اشتري الحيوان`, price: ESTATE[a.pen].tiers[1].cost, showPrice: true, status: 'available', btn: 'ابنِ الحظيرة' });
+        rows.push({ ...base, desc: `ما عندك ${ESTATE[a.pen].name} — ابنها أول وبعدين اشتري الحيوان`, price: ESTATE[a.pen].tiers[1].cost, gem: false, showPrice: true, status: 'available', btn: 'ابنِ الحظيرة' });
       } else if (n >= cap) {
         rows.push({ ...base, desc: `الحظيرة ممتلئة (${n}/${cap}) — طوّرها لتزيد السعة`, status: 'owned', label: 'ممتلئة' });
       } else {
@@ -688,8 +691,14 @@ const animalShop = {
     const a = ANIMAL_TYPES.find(x => `buy:${x.id}` === id); if (!a) return;
     if (state.estate[a.pen] < 1) { message(`ابني ${ESTATE[a.pen].name} أول، وبعدها اشتري الحيوان 🏗️`); estateShop(a.pen).buy(`${a.pen}:1`); return; }
     if (animalCount[a.id] >= penCap(a)) return message(`${ESTATE[a.pen].name} ممتلئة. طوّرها لتزيد السعة.`);
-    if (state.money < a.price) return message(`سعر ${a.name} ${fmt(a.price)} د.ع، رصيدك ما يكفي.`);
-    state.money -= a.price; animalCount[a.id]++; world.addAnimal(a.id); refreshPenSigns();
+    if (animalCount[a.id] >= COIN_ANIMALS) {
+      if (state.gems < a.gemPrice) return message(`سعر ${a.name} ${fmt(a.gemPrice)} جوهرة 💎، وعندك ${fmt(state.gems)}.`);
+      state.gems -= a.gemPrice; animalGems[a.id]++;
+    } else {
+      if (state.money < a.price) return message(`سعر ${a.name} ${fmt(a.price)} د.ع، رصيدك ما يكفي.`);
+      state.money -= a.price;
+    }
+    animalCount[a.id]++; world.addAnimal(a.id); refreshPenSigns();
     save(false); updateHud();
     message(`اشتريت ${a.name} ${a.emoji} ودخلت مباشرة لـ${ESTATE[a.pen].name} ✅`);
   },
@@ -704,14 +713,16 @@ function deletePen(k: EstateKind) {
   if (mv || pm) { message('أنت تنقل شيئاً الآن: ثبّته أو ألغِ أول.'); return; }
   if (!penDelArmed(k)) { penDelArm = { k, t: Date.now() }; message(`⚠️ اضغط «تأكيد الحذف» مرة ثانية خلال 4 ثواني لحذف ${ESTATE[k].name}.`, 3500); return; }
   penDelArm = { k: '', t: 0 };
-  let back = 0;
+  let back = 0, gemBack = 0;
   ESTATE[k].tiers.forEach((t, lv) => { if (lv >= 1 && lv <= state.estateMax[k]) back += t.cost; });
   back = Math.round(back * PEN_DELETE_REFUND);
-  for (const a of ANIMAL_TYPES) if (a.pen === k && animalCount[a.id] > 0) { back += animalCount[a.id] * a.price; animalCount[a.id] = 0; care[a.id].pending = 0; care[a.id].feed = 0; }   // الحيوانات ترجع بسعرها
+  for (const a of ANIMAL_TYPES) if (a.pen === k && animalCount[a.id] > 0) { const coinN = animalCount[a.id] - animalGems[a.id];   // المشترى بالجواهر يرجع جواهر، والقديم يرجع بسعره القديم
+    back += Math.min(coinN, COIN_ANIMALS) * a.price + Math.max(0, coinN - COIN_ANIMALS) * a.oldPrice;
+    gemBack += animalGems[a.id] * a.gemPrice; animalGems[a.id] = 0; animalCount[a.id] = 0; care[a.id].pending = 0; care[a.id].feed = 0; }   // الحيوانات ترجع بسعرها
   world.setAnimals(animalCount);
-  state.money += back; state.estate[k] = 0; state.estateMax[k] = 0; applyEstate(k); save(false); updateHud();
+  state.money += back; state.gems += gemBack; state.estate[k] = 0; state.estateMax[k] = 0; applyEstate(k); save(false); updateHud();
   $('#store').classList.add('hidden');
-  message(back > 0 ? `تم حذف ${ESTATE[k].name} ورجع لك ${fmt(back)} د.ع.` : `تم حذف ${ESTATE[k].name}. تقدر تشتريها من جديد بأي وقت.`);
+  message(back > 0 || gemBack > 0 ? `تم حذف ${ESTATE[k].name} ورجع لك ${fmt(back)} د.ع${gemBack ? ` و ${fmt(gemBack)} جوهرة 💎` : ''}.` : `تم حذف ${ESTATE[k].name}. تقدر تشتريها من جديد بأي وقت.`);
 }
 
 // ---------- الأرصفة: شراء قطعة 1م×1م وتنوضع قدام اللاعب مباشرة ----------
@@ -924,7 +935,7 @@ function collect(): SaveData {
     crops: farm.serialize(), pavers: pavers.serialize(), inventory: state.inventory, pumpOn: state.pumpOn,
     tankLevel: state.tankLevel, pumpLevel: state.pumpLevel, tankColor: state.tankColor,
     dripOwned: state.dripOwned, dripOn: state.dripOn, weather: atm.serialize(),
-    time: state.time, day: state.day, estate: state.estate, estateMax: state.estateMax, marketName: world.marketName, animalNames: { ...animalNames }, animals: { ...animalCount }, flag: state.flag,
+    time: state.time, day: state.day, estate: state.estate, estateMax: state.estateMax, marketName: world.marketName, animalNames: { ...animalNames }, animals: { ...animalCount }, animalGems: { ...animalGems }, flag: state.flag,
     produce: { ...produce }, care: JSON.parse(JSON.stringify(care)), hunt: hunt.serialize(), worker: { ...worker.serialize(), helper: shaghool.owned },
     progress: levels?.serialize() ?? saved.progress
   };
