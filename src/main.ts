@@ -9,7 +9,7 @@ import { loadGame, saveGame, visiting, type SaveData } from './systems/save';
 import { FarmSystems, type Crop } from './systems/farm';
 import { setFoliageLight } from './systems/trees';
 import { HouseUpgrade } from './systems/houseUpgrade';
-import { FlagPole, openFlagPanel, FLAG_UNLOCK_GATE_LEVEL, DEFAULT_FLAG } from './systems/flag';
+import { FlagPole, openFlagPanel, FLAG_PRICE_GEMS, DEFAULT_FLAG } from './systems/flag';
 import { initStore, type ShopRow, type PaverShop } from './store';
 import { initSocial } from './systems/social';
 import { initProfile } from './systems/profile';
@@ -100,6 +100,7 @@ const state = {
   estate: Object.fromEntries(ESTATE_KINDS.map(k => [k, k === 'wall' ? 1000 + wallCount(Number(saved.estate?.wall)) : clampLv(saved.estate?.[k], ESTATE[k].tiers.length - 1)])) as Record<EstateKind, number>,   // تطوير السوق/البوابة/الحائط
   estateMax: Object.fromEntries(ESTATE_KINDS.map(k => [k, k === 'wall' ? 1000 + wallCount(Number(saved.estate?.wall)) : Math.max(clampLv(saved.estate?.[k], ESTATE[k].tiers.length - 1), clampLv(saved.estateMax?.[k], ESTATE[k].tiers.length - 1))])) as Record<EstateKind, number>,   // أعلى مستوى اشتراه اللاعب (يقدر يرجع لأي مستوى أقل منه)
   flag: (typeof saved.flag === 'string' && saved.flag ? saved.flag : DEFAULT_FLAG) as string,   // العلم المختار
+  flagOwned: saved.flagOwned === true || (!!visiting && saved.flagOwned === undefined && Number(saved.estateMax?.gate) >= 2),
   paverSel: null as string | null,   // آخر رصيف اشتراه اللاعب (زر «قطعة ثانية»)
   inventory: { ...Object.fromEntries(CROP_ORDER.map(t => [t, 0])), ...Object.fromEntries(Object.entries(saved.inventory ?? {}).filter(([k, v]) => CROPS[k] && Number.isFinite(v))) } as Record<CropType, number>
 };
@@ -263,7 +264,7 @@ let penSignsReady = false;   // لوحات العدد فوق الحظائر (ت�
 const applyEstate = (k: EstateKind) => {
   world.setEstate(k, state.estate[k]);
   if (penSignsReady) refreshPenSigns();
-  if (k === 'gate') { flagPole.setFlag(state.flag); flagPole.setUnlocked(state.estateMax.gate >= FLAG_UNLOCK_GATE_LEVEL); }
+  if (k === 'gate') { flagPole.setFlag(state.flag); flagPole.setUnlocked(state.flagOwned); }
 };
 ESTATE_KINDS.forEach(applyEstate);
 world.relayoutPens();   // أبعاد الحظائر الموحّدة بعد ما تنبني كلها
@@ -661,7 +662,7 @@ const estateShop = (kind: EstateKind) => ({
       }
       return message(growMoves.length ? `تم تطوير الحظيرة: ${t.name} ✅ — وتزحزحت الحظائر القريبة تلقائياً.` : `تم تطوير الحظيرة: ${t.name} ✅`);
     }
-    message(kind === 'gate' && lv === FLAG_UNLOCK_GATE_LEVEL ? `تم شراء ${t.name} ✅ — انفتحت خاصية العلم 🚩 من القائمة ☰` : `تم شراء ${t.name} ✅`);
+    message(`تم شراء ${t.name} ✅`);
   }
 });
 
@@ -675,6 +676,7 @@ function refreshPenSigns() {
   world.setPenSigns(animalCount, caps);
 }
 penSignsReady = true; refreshPenSigns();
+let flagBuyArm = 0;
 const animalShop = {
   money: () => state.money,
   rows: (): ShopRow[] => {
@@ -892,7 +894,7 @@ const plantStore = initStore(name => {
 }, waterShop, () => state.selected, houseShop, paverShop,
   Object.assign(Object.fromEntries(ESTATE_KINDS.filter(k => k !== 'market').map(k => [k, {
     icon: ESTATE[k].icon, name: ESTATE[k].name, shop: k === 'wall' ? wallShop : estateShop(k),
-    extra: k === 'gate' ? { label: () => flagPole.isUnlocked ? '🚩 علم المزرعة' : '🔒 🚩 علم المزرعة — يفتح بشراء المستوى 3', run: () => actions.flag() } : undefined,
+    extra: k === 'gate' ? { label: () => state.flagOwned ? 'علم المزرعة' : `علم المزرعة ${fmt(FLAG_PRICE_GEMS)} 💎`, run: () => actions.flag() } : undefined,
     animals: PEN_KINDS.includes(k) ? { get: (a: string) => animalNames[a] ?? '', set: (a: string, n: string) => { animalNames[a] = n.trim().slice(0, 20) || ANIMAL_DEFAULTS[a]; save(false); message(`تم تغيير الاسم إلى «${animalNames[a]}» ✅`); } } : undefined
   }])), { hut: { icon: '🛖', name: 'الكوخ والبلازما', shop: hutShop } }) as unknown as Record<EstateKind, { icon: string; name: string; shop: ReturnType<typeof estateShop>; rename?: { get(): string; set(n: string): void }; animals?: { get(a: string): string; set(a: string, n: string): void }; extra?: { label(): string; run(): void }; note?: () => string }>,
   gemShop, name => priceOf(CROP_BY_NAME[name] ?? ''), animalShop);
@@ -924,7 +926,7 @@ function collect(): SaveData {
     crops: farm.serialize(), pavers: pavers.serialize(), inventory: state.inventory, pumpOn: state.pumpOn,
     tankLevel: state.tankLevel, pumpLevel: state.pumpLevel, tankColor: state.tankColor,
     dripOwned: state.dripOwned, dripOn: state.dripOn, weather: atm.serialize(),
-    time: state.time, day: state.day, estate: state.estate, estateMax: state.estateMax, marketName: world.marketName, animalNames: { ...animalNames }, animals: { ...animalCount }, animalGems: { ...animalGems }, flag: state.flag,
+    time: state.time, day: state.day, estate: state.estate, estateMax: state.estateMax, marketName: world.marketName, animalNames: { ...animalNames }, animals: { ...animalCount }, animalGems: { ...animalGems }, flag: state.flag, flagOwned: state.flagOwned,
     produce: { ...produce }, care: JSON.parse(JSON.stringify(care)), hunt: hunt.serialize(), worker: { ...worker.serialize(), helper: shaghool.owned },
     progress: levels?.serialize() ?? saved.progress
   };
@@ -942,7 +944,7 @@ social.setFarmSource(() => {
   return {
     houseBuilt: c.houseBuilt, houseLevel: c.houseLevel, places: c.places, penRot: c.penRot, houseRot: c.houseRot, marketV: c.marketV, marketName: c.marketName,
     crops: c.crops, pavers: c.pavers, tankLevel: c.tankLevel, tankColor: c.tankColor, pumpLevel: c.pumpLevel, dripOwned: c.dripOwned,
-    estate: c.estate, estateMax: c.estateMax, flag: c.flag === 'u:custom' ? DEFAULT_FLAG : c.flag, day: c.day, time: 0.4
+    estate: c.estate, estateMax: c.estateMax, flag: c.flag === 'u:custom' ? DEFAULT_FLAG : c.flag, flagOwned: c.flagOwned, day: c.day, time: 0.4
   };
 });
 // ---------- وضع الزيارة: كاميرا فقط تجول فوق مزرعة لاعب ثاني ----------
@@ -1147,7 +1149,12 @@ function collectProduce(pen: string) {
 const actions: Record<string, () => void> = {
   flag() {
     $('#side').classList.add('hidden');
-    if (!flagPole.isUnlocked) return message('🚩 خاصية العلم تنفتح من شراء «بوابة حديد مزخرف» (المستوى 3) من تطوير باب المزرعة.');
+    if (!state.flagOwned) {   // شراء مرة وحدة، بضغطتين حتى ما تنصرف الجواهر بالغلط
+      if (state.gems < FLAG_PRICE_GEMS) return message(`ميزة العلم سعرها ${fmt(FLAG_PRICE_GEMS)} جوهرة 💎، وعندك ${fmt(state.gems)}.`);
+      if (Date.now() - flagBuyArm > 4000) { flagBuyArm = Date.now(); return message(`اضغط مرة ثانية لشراء ميزة العلم 🚩 بـ ${fmt(FLAG_PRICE_GEMS)} جوهرة 💎`, 3500); }
+      state.gems -= FLAG_PRICE_GEMS; state.flagOwned = true; flagPole.setFlag(state.flag); flagPole.setUnlocked(true); save(false); updateHud();
+      message('تم شراء ميزة العلم ✅ 🚩');
+    }
     openFlagPanel(flagPole, id => { state.flag = id; flagPole.setFlag(id); save(false); message('تم تغيير العلم 🚩'); });
   },
   door() { world.toggleDoor(); message(world.doorOpen ? 'انفتح الباب، تفضل.' : 'انسد الباب.'); },

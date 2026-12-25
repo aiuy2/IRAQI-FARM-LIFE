@@ -461,10 +461,6 @@ export function initStore(onPick: (name: string) => void = () => {}, shop?: Wate
     title.textContent = `${e.icon} ${e.name}`;
     $p('.store-paintbtn').classList.add('hidden'); renderWater(e.shop);
     if (e.note) { const nt = $p('.store-note'); nt.textContent = e.note(); nt.classList.remove('hidden'); }
-    if (e.extra) {
-      const fb = $p('.store-flagbtn'), x = e.extra; fb.textContent = x.label(); fb.classList.remove('hidden');
-      fb.onclick = () => { x.run(); fb.textContent = x.label(); };
-    }
     if (e.rename) {
       const box = $p('.store-rename'), inp = box.querySelector<HTMLInputElement>('input')!;
       inp.value = e.rename.get(); box.classList.remove('hidden');
@@ -488,10 +484,13 @@ export function initStore(onPick: (name: string) => void = () => {}, shop?: Wate
       b.append(ic, tx);
       b.addEventListener('click', onClick);
       strip.appendChild(b);
+      return tx;
     };
     const PENS = ['coop', 'goatpen', 'cowpen'];   // الحظائر انلغت من الأزرار: صارت كلها داخل «شراء الحيوانات»
     for (const [kind, e] of Object.entries(estate ?? {})) if (!(animalShop && PENS.includes(kind))) add(e.icon, e.name.replace('تطوير ', ''), () => openEstate(kind));
     if (animalShop) add('🐔🐐🐄', 'شراء الحيوانات', openAnimals);
+    const flag = estate?.gate?.extra;
+    if (flag) { const tx = add('🚩', flag.label(), () => { flag.run(); tx.textContent = flag.label(); }); }
     add('🧱', 'الأرصفة', () => openHouseSub('pavers'));
     add('🚰', 'المضخة والماي', () => openHouseSub('water'));
     return strip;

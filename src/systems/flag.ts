@@ -7,7 +7,7 @@ import * as THREE from 'three';
  * - صورة يختارها اللاعب من جهازه
  */
 
-export const FLAG_UNLOCK_GATE_LEVEL = 2;   // المستوى 3 بالمتجر = رقم 2 داخلياً
+export const FLAG_PRICE_GEMS = 2000;   // شراء ميزة العلم مرة وحدة بالجواهر
 export const DEFAULT_FLAG = 'c:IQ';
 
 // ---------- الأعلام الخاصة (صور شفافة جاهزة بسارية ذهبية) ----------
