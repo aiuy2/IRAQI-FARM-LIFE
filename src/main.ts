@@ -22,7 +22,7 @@ import { createHut, HUT_PRICES, hutInGems, hutArea } from './systems/hut';
 import { Atmosphere, QUALITY_NAMES, QUALITY_ORDER, getQuality, setQuality } from './systems/weather';
 import {
   CROPS, CROP_ORDER, CROP_BY_NAME, REFUND_RATE, type CropType, START_MONEY, TANK_TIERS, PUMP_TIERS,
-  PUMP_COST_PER_LITRE, DAY_SECONDS, HOUSE_NAMES, HOUSE_COSTS, HOUSE_HOURS, DRIP_COST, DRIP_TANK_FACTOR, ESTATE, ESTATE_KINDS, PEN_KINDS, PEN_DELETE_REFUND, ANIMAL_TYPES, COIN_ANIMALS, ANIMAL_CARE, PRODUCE_HOURS, FEED_DRAIN_HOURS, type EstateKind,
+  PUMP_COST_PER_LITRE, DAY_SECONDS, HOUSE_NAMES, HOUSE_COSTS, HOUSE_HOURS, DRIP_COST, DRIP_TANK_FACTOR, ESTATE, ESTATE_KINDS, PEN_KINDS, ANIMAL_TYPES, COIN_ANIMALS, ANIMAL_CARE, PRODUCE_HOURS, FEED_DRAIN_HOURS, type EstateKind,
   PLANT_FREE_LIMIT, PLANT_GEM_COST, PALM_GEM_COST, CITRUS_GEM_COST, TREE_GEM_COST, limitGroupOf,
   START_GEMS, DAILY_GEMS, BOOST_BONUS, BOOST_MINUTES, BOOST_COST, FILL_TANK_COST, WATER_ALL_COST, GEM_PACKS, GEM_TOPUPS
 } from './config';
@@ -684,7 +684,7 @@ const animalShop = {
       }
     }
     for (const a of ANIMAL_TYPES) if (state.estate[a.pen] >= 1)
-      rows.push({ id: `pen:${a.pen}`, name: `تطوير ${ESTATE[a.pen].name}`, emoji: '🏗️', bg: ESTATE[a.pen].bg, price: 0, desc: `المستوى ${state.estate[a.pen]} من 7 · ترقية · حذف الحظيرة`, status: 'available', btn: 'فتح' });
+      rows.push({ id: `pen:${a.pen}`, name: `تطوير ${ESTATE[a.pen].name}`, emoji: '🏗️', bg: ESTATE[a.pen].bg, price: 0, desc: `المستوى ${state.estate[a.pen]} من 7 · ترقية`, status: 'available', btn: 'فتح' });
     return rows;
   },
   buy(id: string) {
@@ -705,25 +705,6 @@ const animalShop = {
   names: { get: (a: string) => animalNames[a] ?? '', set: (a: string, n: string) => { animalNames[a] = n.trim().slice(0, 20) || ANIMAL_DEFAULTS[a]; save(false); message(`تم تغيير الاسم إلى «${animalNames[a]}» ✅`); } }
 };
 
-// ---------- حذف الحظيرة (ضغطتين للتأكيد) ----------
-let penDelArm = { k: '', t: 0 };
-const penDelArmed = (k: string) => penDelArm.k === k && Date.now() - penDelArm.t < 4000;
-function deletePen(k: EstateKind) {
-  if (state.estate[k] < 1) { message('الحظيرة مو مبنية أصلاً.'); return; }
-  if (mv || pm) { message('أنت تنقل شيئاً الآن: ثبّته أو ألغِ أول.'); return; }
-  if (!penDelArmed(k)) { penDelArm = { k, t: Date.now() }; message(`⚠️ اضغط «تأكيد الحذف» مرة ثانية خلال 4 ثواني لحذف ${ESTATE[k].name}.`, 3500); return; }
-  penDelArm = { k: '', t: 0 };
-  let back = 0, gemBack = 0;
-  ESTATE[k].tiers.forEach((t, lv) => { if (lv >= 1 && lv <= state.estateMax[k]) back += t.cost; });
-  back = Math.round(back * PEN_DELETE_REFUND);
-  for (const a of ANIMAL_TYPES) if (a.pen === k && animalCount[a.id] > 0) { const coinN = animalCount[a.id] - animalGems[a.id];   // المشترى بالجواهر يرجع جواهر، والقديم يرجع بسعره القديم
-    back += Math.min(coinN, COIN_ANIMALS) * a.price + Math.max(0, coinN - COIN_ANIMALS) * a.oldPrice;
-    gemBack += animalGems[a.id] * a.gemPrice; animalGems[a.id] = 0; animalCount[a.id] = 0; care[a.id].pending = 0; care[a.id].feed = 0; }   // الحيوانات ترجع بسعرها
-  world.setAnimals(animalCount);
-  state.money += back; state.gems += gemBack; state.estate[k] = 0; state.estateMax[k] = 0; applyEstate(k); save(false); updateHud();
-  $('#store').classList.add('hidden');
-  message(back > 0 || gemBack > 0 ? `تم حذف ${ESTATE[k].name} ورجع لك ${fmt(back)} د.ع${gemBack ? ` و ${fmt(gemBack)} جوهرة 💎` : ''}.` : `تم حذف ${ESTATE[k].name}. تقدر تشتريها من جديد بأي وقت.`);
-}
 
 // ---------- الأرصفة: شراء قطعة 1م×1م وتنوضع قدام اللاعب مباشرة ----------
 function buyPaver(id: string) {
@@ -903,7 +884,7 @@ const plantStore = initStore(name => {
 }, waterShop, () => state.selected, houseShop, paverShop,
   Object.assign(Object.fromEntries(ESTATE_KINDS.filter(k => k !== 'market').map(k => [k, {
     icon: ESTATE[k].icon, name: ESTATE[k].name, shop: k === 'wall' ? wallShop : estateShop(k),
-    extra: PEN_KINDS.includes(k) ? { label: () => state.estate[k] < 1 ? '🗑️ الحظيرة مو مبنية' : penDelArmed(k) ? '⚠️ تأكيد الحذف' : '🗑️ حذف الحظيرة', run: () => deletePen(k) } : k === 'gate' ? { label: () => flagPole.isUnlocked ? '🚩 علم المزرعة' : '🔒 🚩 علم المزرعة — يفتح بشراء المستوى 3', run: () => actions.flag() } : undefined,
+    extra: k === 'gate' ? { label: () => flagPole.isUnlocked ? '🚩 علم المزرعة' : '🔒 🚩 علم المزرعة — يفتح بشراء المستوى 3', run: () => actions.flag() } : undefined,
     animals: PEN_KINDS.includes(k) ? { get: (a: string) => animalNames[a] ?? '', set: (a: string, n: string) => { animalNames[a] = n.trim().slice(0, 20) || ANIMAL_DEFAULTS[a]; save(false); message(`تم تغيير الاسم إلى «${animalNames[a]}» ✅`); } } : undefined
   }])), { hut: { icon: '🛖', name: 'الكوخ والبلازما', shop: hutShop } }) as unknown as Record<EstateKind, { icon: string; name: string; shop: ReturnType<typeof estateShop>; rename?: { get(): string; set(n: string): void }; animals?: { get(a: string): string; set(a: string, n: string): void }; extra?: { label(): string; run(): void }; note?: () => string }>,
   gemShop, name => priceOf(CROP_BY_NAME[name] ?? ''), animalShop);

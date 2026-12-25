@@ -442,18 +442,6 @@ export function initStore(onPick: (name: string) => void = () => {}, shop?: Wate
 
   $p('[data-store="plant"]').addEventListener('click', () => { show('plant'); renderPlant(); });
   // ---------- تطوير البيت والمزرعة: أيقونات (السوق · الباب · الحائط · الإضاءة · الأرصفة · المضخة والماي) ----------
-  const wireAnimalNames = (an: { get(a: string): string; set(a: string, n: string): void }) => {
-    const ab = $p('.store-animalbtn'), ap = $p('.store-animals');
-    ab.classList.remove('hidden'); ap.classList.add('hidden');
-    ab.onclick = () => ap.classList.toggle('hidden');
-    ap.querySelectorAll<HTMLElement>('.store-animal-row').forEach(row => {
-      const key = row.dataset.animal!, inp = row.querySelector('input')!;
-      inp.value = an.get(key);
-      const doSave = () => { an.set(key, inp.value); inp.value = an.get(key); };
-      row.querySelector('button')!.onclick = doSave;
-      inp.onkeydown = ev => { if (ev.key === 'Enter') doSave(); };
-    });
-  };
   // ---------- شراء الحيوانات: زر واحد بدل أزرار الحظائر الثلاثة ----------
   const openAnimals = () => {
     if (!animalShop) return;
@@ -466,7 +454,6 @@ export function initStore(onPick: (name: string) => void = () => {}, shop?: Wate
     title.textContent = '🐄 شراء الحيوانات';
     $p('.store-paintbtn').classList.add('hidden'); renderWater(src);
     const nt = $p('.store-note'); nt.textContent = 'اشتر الحيوان وينزل مباشرة لحظيرته. أول مرة تبني الحظيرة، وبعدها تشتري الحيوانات. أول 2 من كل نوع بالعملات والباقي بالجواهر 💎.'; nt.classList.remove('hidden');
-    wireAnimalNames(as.names);
   };
   const openEstate = (kind: string) => {
     const e = estate?.[kind]; if (!e) return;
@@ -478,7 +465,6 @@ export function initStore(onPick: (name: string) => void = () => {}, shop?: Wate
       const fb = $p('.store-flagbtn'), x = e.extra; fb.textContent = x.label(); fb.classList.remove('hidden');
       fb.onclick = () => { x.run(); fb.textContent = x.label(); };
     }
-    if (e.animals) wireAnimalNames(e.animals);
     if (e.rename) {
       const box = $p('.store-rename'), inp = box.querySelector<HTMLInputElement>('input')!;
       inp.value = e.rename.get(); box.classList.remove('hidden');
