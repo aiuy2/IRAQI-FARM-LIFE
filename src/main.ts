@@ -124,6 +124,14 @@ const animalCount: Record<string, number> = { chicken: 0, goat: 0, cow: 0 };
 for (const a of ANIMAL_TYPES) { const v = Number(saved.animals?.[a.id]); if (Number.isFinite(v) && v > 0) animalCount[a.id] = Math.floor(v); }
 const animalGems: Record<string, number> = { chicken: 0, goat: 0, cow: 0 };
 for (const a of ANIMAL_TYPES) animalGems[a.id] = Math.min(animalCount[a.id], Math.max(0, Math.floor(Number(saved.animalGems?.[a.id]) || 0)));
+// الحيوانات الزايدة عن السعة الجديدة تنشال وترجع فلوسها (المشترى بالجواهر يرجع جواهر)
+for (const a of ANIMAL_TYPES) {
+  const extra = animalCount[a.id] - (a.caps[state.estate[a.pen] - 1] ?? 0);
+  if (visiting || state.estate[a.pen] < 1 || extra <= 0) continue;
+  const g = Math.min(extra, animalGems[a.id]);
+  state.gems += g * a.gemPrice; state.money += (extra - g) * a.oldPrice;
+  animalGems[a.id] -= g; animalCount[a.id] -= extra;
+}
 world.setAnimals(animalCount);
 // منتجات الحيوانات (بيض/حليب) بالمخزن لحد ما تنباع بالشاحنة
 const produce: Record<string, number> = { egg: 0, goatMilk: 0, cowMilk: 0 };
@@ -659,7 +667,7 @@ const estateShop = (kind: EstateKind) => ({
 
 
 // ---------- شراء الحيوانات: كل حيوان يدخل حظيرته مباشرة ----------
-const penCap = (a: typeof ANIMAL_TYPES[number]) => state.estate[a.pen] >= 1 ? Math.floor(a.capBase + a.capPerLv * (state.estate[a.pen] - 1)) : 0;
+const penCap = (a: typeof ANIMAL_TYPES[number]) => a.caps[state.estate[a.pen] - 1] ?? 0;   // الأعداد لكل مستوى: ANIMAL_TYPES.caps
 /** لوحة عدد الحيوانات فوق كل حظيرة: العدد الحقيقي / السعة حسب مستوى الحظيرة */
 function refreshPenSigns() {
   const caps: Record<string, number> = {};

@@ -45,7 +45,7 @@ function evaluate(s: SaveData) {
   xp += (s.crops ?? []).filter(c => c.gem && CROPS[c.type]?.kind === 'palm').length * XP.gemPalm;
   const pct = Math.floor(100 * parts.reduce((n, [v, m]) => n + Math.min(1, v / Math.max(1, m)), 0) / parts.length);
   const farm = ESTATE_KINDS.filter(k => k !== 'wall');
-  const stock = ANIMAL_TYPES.reduce((n, t) => n + Math.floor(t.capBase + t.capPerLv * (ESTATE[t.pen].tiers.length - 2)), 0);
+  const stock = ANIMAL_TYPES.reduce((n, t) => n + t.caps[t.caps.length - 1], 0);
   // [المنجز، الكل] لكل شي إله نهاية
   const done: Record<string, [number, number]> = {
     house: parts[0], wall: parts[1], drip: parts[4],
