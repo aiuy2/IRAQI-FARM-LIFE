@@ -197,7 +197,9 @@ export function createPlayer(scene: THREE.Scene) {
     /** يغيّر شكل الشخصية وملابسها */
     setLook(l: Look) {
       const girl = l.gender === 'f';
-      skin.color.setHex(l.skin); cloth.color.setHex(l.thobe); vest.color.setHex(l.vest); pants.color.setHex(l.pants);
+      skin.color.setHex(l.skin); cloth.color.setHex(l.thobe); vest.color.setHex(l.vest);
+      // تحت الدشداشة/العباية يصير السروال بنفس لونها، فما يبين أبداً حتى لو طلع جزء من الرجل
+      pants.color.setHex(l.style === 'shirt' ? l.pants : l.thobe);
       hairMat.color.setHex(l.hairColor); eyeMat.color.setHex(l.eyes);
       group.scale.setScalar(girl ? 0.95 : 1);
       head.scale.set(l.face === 'round' ? 1.07 : l.face === 'long' ? 0.94 : 1, l.face === 'round' ? 0.96 : l.face === 'long' ? 1.08 : 1, 1);
