@@ -79,24 +79,6 @@ function loadMusic() {
     .catch(() => { musicAsked = false; });
 }
 
-// صوت الزراعة: حفر بالتراب، بعدين نثر البذور، بعدين تغطية التراب
-function soil(t: number, dur: number, freq: number, vol: number, type: BiquadFilterType = 'bandpass') {
-  const buf = ac!.createBuffer(1, Math.ceil(ac!.sampleRate * dur), ac!.sampleRate);
-  const d = buf.getChannelData(0);
-  for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (0.4 + 0.6 * Math.random()) * (1 - i / d.length);
-  const src = ac!.createBufferSource(), f = ac!.createBiquadFilter(), g = ac!.createGain();
-  src.buffer = buf; f.type = type; f.frequency.value = freq; g.gain.value = vol;
-  src.connect(f); f.connect(g); g.connect(bus.sfx);
-  src.start(t);
-}
-export function playPlant() {
-  if (!audioCtx()) return;
-  const t = ac!.currentTime + 0.05;
-  for (const at of [0, 0.32]) { soil(t + at, 0.22, 900, 2.2); soil(t + at, 0.14, 250, 2.5, 'lowpass'); } // حفر
-  for (let i = 0; i < 14; i++) soil(t + 0.68 + i * 0.028 + Math.random() * 0.02, 0.018, 3500 + Math.random() * 2500, 1.8); // بذور
-  for (const at of [1.18, 1.38]) { soil(t + at, 0.12, 400, 2.8, 'lowpass'); note('sfx', 130, t + at, 0.1, 0.5, 'sine', 70); } // طبطبة
-}
-
 // بلبل عراقي: إذا موجود تسجيل حقيقي public/sounds/bulbul.mp3 يشتغل، وإلا تغريد مولّد بالكود
 // كل نغمة: [تردد البداية، تردد النهاية، المدة، التوقيت]
 const PHRASES = [

@@ -13,7 +13,7 @@ import { FlagPole, openFlagPanel, FLAG_PRICE_GEMS, DEFAULT_FLAG } from './system
 import { initStore, type ShopRow, type PaverShop } from './store';
 import { initSocial } from './systems/social';
 import { initProfile, titleText } from './systems/profile';
-import { initAudio, playPlant } from './systems/audio';
+import { initAudio } from './systems/audio';
 import { Pavers, PAVERS, PAVER_BY_ID, PAVER_REFUND, paverThumb, PAVER_LIMIT, type PaverItem, type PaverResult } from './systems/pavers';
 import { Hunting, TOWER } from './systems/hunting';
 import { createWorker, WORKER_PRICE_GEMS, HELPER_PRICE_GEMS, type WorkerOps } from './systems/worker';
@@ -1099,7 +1099,6 @@ function plantCrop(id: CropType) {
   const r = farm.plant(id, player.position, player.facing, pr.gems);
   if (r === 'ok') {
     track('plant');
-    playPlant();
     // النبتة تبين بعد ما المزارع يغطي البذرة
     const planted = farm['crops'][farm['crops'].length - 1];
     if (!def.decor && planted) { planted.group.visible = false; player.act('plant', planted.group.position, () => { planted.group.visible = true; }); }
