@@ -197,5 +197,6 @@ export function initWardrobe(player: { setLook(l: Look): void }) {
   }
 
   const open = button('👕 الشخصية', () => { page.hidden = false; start(); draw(); }, 'wd-open');
+  open.innerHTML = '<b>👕</b><span>الشخصية</span>';
   document.body.append(open, page);
 }
