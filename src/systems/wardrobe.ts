@@ -29,7 +29,7 @@ const CSS = `
 .wd .wd-bar{position:sticky;top:-12px;justify-content:space-between;background:#f7e6c0;padding:4px 0;z-index:1}
 `;
 
-type Player = { setLook(l: Look): void; turn(): void };
+type Player = { setLook(l: Look): void; spinLook(): void };
 
 export function initWardrobe(player: Player) {
   let look: Look = { ...CHARACTERS[0][2] };
@@ -48,7 +48,7 @@ export function initWardrobe(player: Player) {
     player.setLook(look); marks.forEach(m => m());
     try { localStorage.setItem(KEY, JSON.stringify(look)); } catch { /* ignore */ }
   };
-  const bar = make('div', 'wd-bar'); bar.append(button('✔ تم', () => { panel.hidden = true; }), button('🔄 دوّر الشخصية', () => player.turn()));
+  const bar = make('div', 'wd-bar'); bar.append(button('✔ تم', () => { panel.hidden = true; }), button('🔄 دوّر الشخصية', () => player.spinLook()));
   const chars = make('div');
   for (const [icon, name, l] of CHARACTERS) chars.append(button(`${icon} ${name}`, () => apply(l)));
   panel.append(bar, make('h4', '', 'الشخصية'), chars);

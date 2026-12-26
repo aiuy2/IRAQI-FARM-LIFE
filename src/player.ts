@@ -186,7 +186,7 @@ export function createPlayer(scene: THREE.Scene) {
   return {
     group, position, facing,
     /** يغيّر شكل الشخصية وملابسها */
-    turn() {
+    spinLook() {
       if (sleeping || seated) return;
       group.rotation.y += Math.PI / 2;
       facing.set(Math.sin(group.rotation.y), 0, Math.cos(group.rotation.y));
