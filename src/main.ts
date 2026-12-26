@@ -328,6 +328,7 @@ function updateHud() {
   const buildBtn = document.querySelector<HTMLButtonElement>('[data-action="build"]')!;
   const cost = HOUSE_COSTS[houseMax] ?? 0;
   buildBtn.textContent = buildEndsAt ? `🔨 باقي ${timeLeft()}` : cost ? `🏠 ${world.houseLevel ? 'تطوير' : 'بناء'} (${fmt(cost)})` : '🏠 البيت مكتمل';
+  buildBtn.classList.toggle('hidden', !buildEndsAt && !cost);   // البيت المكتمل ما يطلع بالقائمة
   const pumpBtn = document.querySelector<HTMLButtonElement>('[data-action="water"]')!;
   pumpBtn.textContent = state.pumpOn ? '⏹ إيقاف المضخة' : '💧 تشغيل المضخة';
   document.querySelector<HTMLButtonElement>('[data-action="drip"]')!.textContent = !state.dripOwned ? `💦 شراء منظومة التنقيط (${fmt(DRIP_COST)})` : state.dripOn ? '💦 التنقيط التلقائي: شغّال ✅' : '💦 التنقيط التلقائي: متوقف ⏸';

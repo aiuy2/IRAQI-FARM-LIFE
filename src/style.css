@@ -896,3 +896,8 @@ body #autoBtn { left: max(50px, env(safe-area-inset-left)); bottom: calc(max(28p
   :root { --ui-size: 46px; --ui-step: 52px; }
   body #storeBtn b, body #rankBtn b, body #friendsBtn b, body .wd-open b, body #menuToggle b { font-size: 18px; line-height: 22px; }
 }
+
+/* القائمة بدون المكرر: الأصدقاء إلهم زر، والرسوميات بالإعدادات */
+body .side #friendsSide, body .side [data-action=quality], body .side [data-action=build].hidden { display: none; }
+/* الأزرار المؤقتة تطلع فوق أزرار الأفعال حتى ما تغطيها */
+body #editBtn, body #penBox, body #paverBar { bottom: calc(max(28px, env(safe-area-inset-bottom)) + 192px); }

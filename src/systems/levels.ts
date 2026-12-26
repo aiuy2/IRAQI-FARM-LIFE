@@ -244,7 +244,6 @@ export function initLevels(saved: Progress | undefined, snapshot: () => SaveData
     } catch { list.textContent = 'ما كدرت أجيب الترتيب. تأكد من النت ومن تشغيل ملف supabase/leaderboard.sql'; }
   }
 
-  document.querySelector('#friendsSide')?.after(button('🎖️ ترتيب اللاعبين', 'lb-open', () => void open()));
   const top = button('🎖️ ترتيب اللاعبين', 'lb-open', () => void open()); top.id = 'rankBtn'; top.innerHTML = '<b>🏆</b><span>الترتيب</span>';
   if (!visiting) document.querySelector('#storeBtn')?.before(top);
 
