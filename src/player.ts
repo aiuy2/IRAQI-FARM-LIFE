@@ -48,7 +48,7 @@ export function createPlayer(scene: THREE.Scene) {
   add(torso, lathe([[0.23, 1.02], [0.27, 1.32], [0.28, 1.46], [0.17, 1.56], [0.08, 1.6]]), cloth, 0, 0, 0, 1, 1, 0.72);
   // ذيل الدشداشة مفصول عند الخصر حتى يتحرك مع المشي
   const skirt = joint(torso, 0, 1.02);
-  add(skirt, lathe([[0.32, -0.64], [0.27, -0.32], [0.23, 0]]), cloth, 0, 0, 0, 1, 1, 0.72);
+  add(skirt, lathe([[0.32, -0.64], [0.27, -0.32], [0.23, 0]]), cloth, 0, 0, 0, 1, 1, 0.85);
   // صدرية مفتوحة من الأمام
   const vestGeo = new THREE.LatheGeometry(
     [[0.25, 0.98], [0.29, 1.32], [0.3, 1.46], [0.18, 1.57]].map(p => new THREE.Vector2(p[0], p[1])),
@@ -207,6 +207,7 @@ export function createPlayer(scene: THREE.Scene) {
       // الملابس: دشداشة أو قميص وبنطلون أو عباية
       skirt.visible = l.style !== 'shirt';
       skirt.scale.set(l.style === 'abaya' ? 1.12 : 1, l.style === 'abaya' || girl ? 1.45 : 1, l.style === 'abaya' ? 1.12 : 1);
+      skirt.userData.width = skirt.scale.x;
       torso.children.forEach(o => { if ((o as THREE.Mesh).material === vest) o.visible = l.vestOn; });
       // الراس
       const wrap = l.head !== 'none' && l.head !== 'cap';
@@ -251,7 +252,7 @@ export function createPlayer(scene: THREE.Scene) {
     climbPose(o: { footL: [number, number]; footR: [number, number]; handL: THREE.Vector3; handR: THREE.Vector3; lean: number; look: number; sway: number }) {
       actions.stop();
       torso.position.y = 0; torso.rotation.set(o.lean, 0, o.sway);
-      head.rotation.set(-o.look, 0, 0); skirt.rotation.set(0, 0, 0); skirt.scale.x = 1;
+      head.rotation.set(-o.look, 0, 0); skirt.rotation.set(0, 0, 0); skirt.scale.x = skirt.userData.width ?? 1;
       legIK(legL, o.footL[0], o.footL[1]); legIK(legR, o.footR[0], o.footR[1]);
       group.updateMatrixWorld(true);
       reachArm(armL, -1, o.handL); reachArm(armR, 1, o.handR);
@@ -262,7 +263,7 @@ export function createPlayer(scene: THREE.Scene) {
       legL.knee.rotation.set(0, 0, 0); legR.knee.rotation.set(0, 0, 0);
       armL.shoulder.rotation.set(0, 0, -0.08); armR.shoulder.rotation.set(0, 0, 0.08);
       armL.elbow.rotation.set(0, 0, 0); armR.elbow.rotation.set(0, 0, 0);
-      torso.rotation.set(0, 0, 0); torso.position.y = 0; head.rotation.set(0, 0, 0); skirt.rotation.set(0, 0, 0); skirt.scale.x = 1;
+      torso.rotation.set(0, 0, 0); torso.position.y = 0; head.rotation.set(0, 0, 0); skirt.rotation.set(0, 0, 0); skirt.scale.x = skirt.userData.width ?? 1;
     },
     /** يتمدد على الجربايه (الرأس باتجاه الوسادة -x) أو يقوم واقفاً */
     setSleeping(on: boolean, bedX = 0, bedZ = 0, yaw = 0) {
@@ -326,17 +327,17 @@ export function createPlayer(scene: THREE.Scene) {
       const run = THREE.MathUtils.smoothstep(blend, 0.72, 0.98);   // 0 مشي، 1 ركض
       phase += dt * (4.5 + 5 * blend + 3 * run) * (blend > 0.02 ? 1 : 0);
       idle += dt;
-      const s = Math.sin(phase), c = Math.cos(phase), a = 0.6 * blend + 0.3 * run;
+      const s = Math.sin(phase), c = Math.cos(phase), a = (0.6 * blend + 0.3 * run) * (skirt.visible ? 0.35 : 1);   // خطوة أقصر تحت الدشداشة حتى ما تطلع الرجل منها
       legL.hip.rotation.x = s * a; legR.hip.rotation.x = -s * a;
-      legL.knee.rotation.x = Math.max(0, c) * (blend * 0.9 + run * 0.8);
-      legR.knee.rotation.x = Math.max(0, -c) * (blend * 0.9 + run * 0.8);
+      legL.knee.rotation.x = Math.max(0, c) * (blend * 0.9 + run * 0.8) * (skirt.visible ? 0.35 : 1);
+      legR.knee.rotation.x = Math.max(0, -c) * (blend * 0.9 + run * 0.8) * (skirt.visible ? 0.35 : 1);
       armL.shoulder.rotation.x = -s * a; armR.shoulder.rotation.x = s * a;
       armL.elbow.rotation.x = armR.elbow.rotation.x = -0.15 - 0.35 * blend - 1.05 * run;
       torso.rotation.x = 0.07 * blend + 0.13 * run + Math.sin(idle * 1.7) * 0.006 * (1 - blend);
       torso.rotation.y = s * 0.09 * blend; torso.rotation.z = c * 0.02 * blend + Math.sin(idle * 0.7) * 0.01 * (1 - blend);
       head.rotation.y = -s * 0.05 * blend + Math.sin(idle * 0.4) * Math.sin(idle * 0.17) * 0.18 * (1 - blend);
       head.rotation.x = Math.sin(idle * 1.1) * 0.012 - 0.04 * blend * blend;
-      skirt.rotation.x = -Math.abs(s) * 0.06 * blend; skirt.rotation.z = c * 0.04 * blend; skirt.scale.x = 1 + Math.abs(c) * 0.03 * blend;
+      skirt.rotation.x = -Math.abs(s) * 0.06 * blend; skirt.rotation.z = c * 0.04 * blend; skirt.scale.x = (skirt.userData.width ?? 1) * (1 + Math.abs(c) * 0.03 * blend);
       torso.position.y = Math.abs(c) * (0.035 * blend + 0.05 * run) + Math.sin(idle * 2) * 0.006;
     }
   };
