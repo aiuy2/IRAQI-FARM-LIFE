@@ -1,7 +1,7 @@
 import type { CapacitorConfig } from '@capacitor/cli';
 const config: CapacitorConfig = {
   appId: 'com.iraqifarm.life',
-  appName: 'IRAQI FARM LIFE',
+  appName: 'مزرعة بغداد',
   webDir: 'dist',
   bundledWebRuntime: false
 };
