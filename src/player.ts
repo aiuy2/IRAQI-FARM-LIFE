@@ -203,32 +203,16 @@ export function createPlayer(scene: THREE.Scene) {
     l.knee.rotation.set(phi - psi, 0, 0);
   };
 
-  // يشكّل الدشداشة: long = طولها الكامل، follow = قد إيش تلحگ الرجلين
+  // الدشداشة شكلها ثابت ومرتب: من يمشي يتوسع ذيلها شوي بالتساوي، بدون ما تنتفخ ويا كل خطوة
+  // والرجلين مخفية جواها (يبين بس النعال) حتى ما تطلع الركبة من الگماش أبداً
   const clothDrape = (long: boolean, follow: number) => {
+    const hideLegs = long && skirt.visible;
+    for (const l of [legL, legR]) l.hip.children[0].visible = l.knee.children[0].visible = !hideLegs;
     const p = hem.attributes.position, len = long ? 1 : 0.74;
-    const sy = skirt.scale.y, sz = 0.85 * skirt.scale.z, lean = torso.rotation.x;
     for (let i = 0; i < p.count; i++) {
-      const x = hemRest[i * 3], y = hemRest[i * 3 + 1] * len;
-      let z = hemRest[i * 3 + 2];
-      if (follow > 0) {
-        const h = 1.02 + torso.position.y + y * sy;           // ارتفاع هاي النقطة عن الگاع
-        const shift = torso.position.z + Math.sin(lean) * h;
-        const side = THREE.MathUtils.clamp(0.5 + x / 0.3, 0, 1);
-        const legZ = (l: typeof legL) => {
-          const a = -l.hip.rotation.x, drop = l.hip.position.y - h;
-          const kneeY = 0.44 * Math.cos(a);
-          if (drop <= kneeY) return Math.max(0, drop) * Math.tan(a);
-          return 0.44 * Math.sin(a) + (drop - kneeY) * Math.tan(a - l.knee.rotation.x);
-        };
-        const zl = legZ(legL), zr = legZ(legR);
-        const own = zl * (1 - side) + zr * side;
-        let world = z * sz + shift;
-        if (z >= 0) world = Math.max(world, own + 0.105);     // من گدام: ما تطلع الركبة
-        else world = Math.min(world, own - 0.105);            // من ورا
-        world += (zl + zr) * 0.08;
-        z = THREE.MathUtils.lerp(z, (world - shift) / sz, follow);
-      }
-      p.setXYZ(i, x, y, z);
+      const y = hemRest[i * 3 + 1], k = -y / 0.86;            // 1 عند الذيل، 0 عند الخصر
+      const open = 1 + follow * k * k * 0.16;
+      p.setXYZ(i, hemRest[i * 3], y * len, hemRest[i * 3 + 2] * open);
     }
     p.needsUpdate = true;
     hem.computeVertexNormals(); hem.computeBoundingBox(); hem.computeBoundingSphere();
@@ -257,6 +241,7 @@ export function createPlayer(scene: THREE.Scene) {
       mustache.visible = !girl && l.beard !== 'none';
       // الملابس: دشداشة أو قميص وبنطلون أو عباية
       skirt.visible = l.style !== 'shirt';
+      for (const g of [legL, legR]) g.hip.children[0].visible = g.knee.children[0].visible = !skirt.visible;
       skirt.scale.set(l.style === 'abaya' ? 1.12 : 1, l.style === 'abaya' || girl ? 1.07 : 1, l.style === 'abaya' ? 1.12 : 1);
       skirt.userData.width = skirt.scale.x;
       torso.children.forEach(o => { if ((o as THREE.Mesh).material === vest) o.visible = l.vestOn; });
@@ -386,9 +371,10 @@ export function createPlayer(scene: THREE.Scene) {
       blend += (Math.min(1, vel / 1.2) - blend) * Math.min(1, dt * 12);   // 0 واقف، 1 يمشي
       const run = THREE.MathUtils.smoothstep(vel, 2.8, 4.0);              // 0 مشي، 1 ركض
       const size = group.scale.y;
-      const freq = 1.25 + 0.3 * Math.min(vel, 4);                          // دورات بالثانية
+      const longest = skirt.visible ? 0.6 : 0.8;
+      const freq = Math.max(1.25 + 0.3 * Math.min(vel, 4), vel * THREE.MathUtils.lerp(0.56, 0.36, run) / (longest * size));                          // دورات بالثانية
       const duty = THREE.MathUtils.lerp(0.56, 0.36, run);                  // نسبة بقاء القدم على الگاع
-      const stride = Math.min(0.8, vel * duty / (freq * size));            // المسافة اللي تقطعها القدم وهي ثابتة
+      const stride = Math.min(longest, vel * duty / (freq * size));            // المسافة اللي تقطعها القدم وهي ثابتة
       if (blend > 0.02) cycle = (cycle + dt * freq) % 1;
       idle += dt;
 
@@ -405,7 +391,7 @@ export function createPlayer(scene: THREE.Scene) {
         else {                                                             // بالهوا: تتقدم وترتفع
           const u = (p - duty) / (1 - duty);
           z = -half + stride * u * u * (3 - 2 * u);
-          lift = Math.sin(u * Math.PI) * (0.055 + 0.07 * run);
+          lift = Math.sin(u * Math.PI) * (0.045 + 0.05 * run);
         }
         leg.hip.position.y = hipY;
         legIK(leg, z * blend, lift * blend - hipY);
@@ -422,12 +408,12 @@ export function createPlayer(scene: THREE.Scene) {
       armR.elbow.rotation.set(elbow - Math.max(0, -nr) * 0.14, 0, 0);
 
       const lean = 0.025 * blend + 0.07 * run + Math.sin(idle * 1.7) * 0.006 * (1 - blend);
-      torso.rotation.set(lean, nl * 0.06, Math.sin(cycle * Math.PI * 2) * 0.015 * blend + Math.sin(idle * 0.7) * 0.01 * (1 - blend));
+      torso.rotation.set(lean, nl * 0.035, Math.sin(cycle * Math.PI * 2) * 0.006 * blend + Math.sin(idle * 0.7) * 0.01 * (1 - blend));
       // الميلان يصير حول الخصر مو حول القدم، حتى الجسم ما ينفصل عن الرجلين
       torso.position.set(0, hipY - 0.92 + (1 - Math.cos(lean)) * 0.95 + Math.sin(idle * 2) * 0.004 * (1 - blend), -Math.sin(lean) * 0.95);
       head.rotation.y = -nl * 0.04 + Math.sin(idle * 0.4) * Math.sin(idle * 0.17) * 0.18 * (1 - blend);
       head.rotation.x = Math.sin(idle * 1.1) * 0.012 - lean * 0.5;
-      skirt.rotation.set(0, 0, Math.sin(cycle * Math.PI * 2) * 0.012 * blend);
+      skirt.rotation.set(0, 0, Math.sin(cycle * Math.PI * 2) * 0.006 * blend);
       skirt.scale.x = skirt.userData.width ?? 1;
       clothDrape(true, blend);
     }
