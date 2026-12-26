@@ -136,9 +136,10 @@ export function createPlayer(scene: THREE.Scene) {
     add(hip, tube(0.095, 0.075, 0.44), pants, 0, -0.22);
     const knee = joint(hip, 0, -0.44);
     add(knee, tube(0.075, 0.055, 0.42), pants, 0, -0.21);
-    add(knee, ball(0.07), leather, 0, -0.43, 0.06, 1, 0.55, 1.9);
-    add(knee, new THREE.BoxGeometry(0.13, 0.025, 0.3), dark, 0, -0.465, 0.06);
-    return { hip, knee };
+    const ankle = joint(knee, 0, -0.42);   // الكاحل
+    add(ankle, ball(0.07), leather, 0, -0.01, 0.06, 1, 0.55, 1.9);
+    add(ankle, new THREE.BoxGeometry(0.13, 0.025, 0.3), dark, 0, -0.045, 0.06);
+    return { hip, knee, ankle };
   };
   const armL = arm(-1), armR = arm(1), legL = leg(-1), legR = leg(1);
 
@@ -150,7 +151,8 @@ export function createPlayer(scene: THREE.Scene) {
   const facing = new THREE.Vector3(0, 0, -1);
   group.position.copy(position);
   group.rotation.y = Math.PI;
-  let phase = 0, blend = 0, idle = 0;
+  let cycle = 0, blend = 0, vel = 0, idle = 0;
+  const last = position.clone();   // حتى نعرف المسافة الحقيقية اللي مشاها
   let sleeping = false;
   let seated = false;
   const bodyBox = new THREE.Box3(), tmpBox = new THREE.Box3();
@@ -193,6 +195,11 @@ export function createPlayer(scene: THREE.Scene) {
     const psi = Math.atan2(dz - kz, -(dy - ky));           // اتجاه الساق
     l.hip.rotation.set(-phi, 0, 0);
     l.knee.rotation.set(phi - psi, 0, 0);
+  };
+
+  const neutral = () => {
+    for (const l of [legL, legR]) { l.hip.position.y = 0.92; l.ankle.rotation.x = 0; }
+    torso.position.x = torso.position.z = 0;
   };
 
   return {
@@ -238,7 +245,7 @@ export function createPlayer(scene: THREE.Scene) {
     get seated() { return seated; },
     /** يجلس على مقعد الجرار (الرجلين للأمام والركبة مثنية) أو يقوم واقفاً */
     setSeated(on: boolean) {
-      actions.stop();
+      actions.stop(); neutral();
       seated = on; shadow.visible = !on && !sleeping;
       if (!on) for (const [a, s] of [[armL, -1], [armR, 1]] as const) { a.shoulder.rotation.set(0, 0, s * 0.08); a.elbow.rotation.set(0, 0, 0); }
       if (!on) {
@@ -256,7 +263,7 @@ export function createPlayer(scene: THREE.Scene) {
     },
     /** وضعية تسلق السلم: footL/footR = [أمام، ارتفاع] نسبة للورك · handL/handR = أهداف الأيدي بإحداثيات العالم */
     climbPose(o: { footL: [number, number]; footR: [number, number]; handL: THREE.Vector3; handR: THREE.Vector3; lean: number; look: number; sway: number }) {
-      actions.stop();
+      actions.stop(); neutral();
       torso.position.y = 0; torso.rotation.set(o.lean, 0, o.sway);
       head.rotation.set(-o.look, 0, 0); skirt.rotation.set(0, 0, 0); skirt.scale.x = skirt.userData.width ?? 1;
       legIK(legL, o.footL[0], o.footL[1]); legIK(legR, o.footR[0], o.footR[1]);
@@ -265,6 +272,7 @@ export function createPlayer(scene: THREE.Scene) {
     },
     /** يرجّع كل المفاصل لوضع الوقوف الطبيعي (بعد السلم) */
     resetPose() {
+      neutral();
       legL.hip.rotation.set(0, 0, 0); legR.hip.rotation.set(0, 0, 0);
       legL.knee.rotation.set(0, 0, 0); legR.knee.rotation.set(0, 0, 0);
       armL.shoulder.rotation.set(0, 0, -0.08); armR.shoulder.rotation.set(0, 0, 0.08);
@@ -273,7 +281,7 @@ export function createPlayer(scene: THREE.Scene) {
     },
     /** يتمدد على الجربايه (الرأس باتجاه الوسادة -x) أو يقوم واقفاً */
     setSleeping(on: boolean, bedX = 0, bedZ = 0, yaw = 0) {
-      actions.stop();
+      actions.stop(); neutral();
       sleeping = on;
       shadow.visible = !on;
       if (on) {
@@ -308,6 +316,10 @@ export function createPlayer(scene: THREE.Scene) {
     },
     // speed من 0 (واقف) إلى 1 (ركض)
     animate(dt: number, speed: number) {
+      // السرعة الحقيقية (متر/ثانية) من الحركة الفعلية، حتى القدم ما تتزحلق
+      const moved = Math.hypot(group.position.x - last.x, group.position.z - last.z);
+      last.copy(group.position);
+      neutral();
       if (sleeping) {
         idle += dt; speed = 0;
         armL.shoulder.rotation.x = armR.shoulder.rotation.x = 0;
@@ -329,22 +341,53 @@ export function createPlayer(scene: THREE.Scene) {
       if (actions.busy) {   // أي حركة مشي تلغي الفعل فوراً
         if (speed > 0.02) actions.stop(); else { actions.update(dt); return; }
       }
-      blend += (speed - blend) * Math.min(1, dt * 10);
-      const run = THREE.MathUtils.smoothstep(blend, 0.72, 0.98);   // 0 مشي، 1 ركض
-      phase += dt * (4.5 + 5 * blend + 3 * run) * (blend > 0.02 ? 1 : 0);
+      const v = speed > 0.02 && dt > 0 ? Math.min(6, moved / dt) : 0;
+      vel += (v - vel) * Math.min(1, dt * 12);
+      blend += (Math.min(1, vel / 1.2) - blend) * Math.min(1, dt * 12);   // 0 واقف، 1 يمشي
+      const run = THREE.MathUtils.smoothstep(vel, 3.2, 4.6);              // 0 مشي، 1 ركض
+      const size = group.scale.y;
+      const freq = 1.25 + 0.3 * Math.min(vel, 4);                          // دورات بالثانية
+      const duty = THREE.MathUtils.lerp(0.56, 0.36, run);                  // نسبة بقاء القدم على الگاع
+      const stride = Math.min(0.8, vel * duty / (freq * size));            // المسافة اللي تقطعها القدم وهي ثابتة
+      if (blend > 0.02) cycle = (cycle + dt * freq) % 1;
       idle += dt;
-      const s = Math.sin(phase), c = Math.cos(phase), a = (0.6 * blend + 0.3 * run) * (skirt.visible ? 0.35 : 1);   // خطوة أقصر تحت الدشداشة حتى ما تطلع الرجل منها
-      legL.hip.rotation.x = s * a; legR.hip.rotation.x = -s * a;
-      legL.knee.rotation.x = Math.max(0, c) * (blend * 0.9 + run * 0.8) * (skirt.visible ? 0.35 : 1);
-      legR.knee.rotation.x = Math.max(0, -c) * (blend * 0.9 + run * 0.8) * (skirt.visible ? 0.35 : 1);
-      armL.shoulder.rotation.x = -s * a; armR.shoulder.rotation.x = s * a;
-      armL.elbow.rotation.x = armR.elbow.rotation.x = -0.15 - 0.35 * blend - 1.05 * run;
-      torso.rotation.x = 0.07 * blend + 0.13 * run + Math.sin(idle * 1.7) * 0.006 * (1 - blend);
-      torso.rotation.y = s * 0.09 * blend; torso.rotation.z = c * 0.02 * blend + Math.sin(idle * 0.7) * 0.01 * (1 - blend);
-      head.rotation.y = -s * 0.05 * blend + Math.sin(idle * 0.4) * Math.sin(idle * 0.17) * 0.18 * (1 - blend);
-      head.rotation.x = Math.sin(idle * 1.1) * 0.012 - 0.04 * blend * blend;
-      skirt.rotation.x = -Math.abs(s) * 0.06 * blend; skirt.rotation.z = c * 0.04 * blend; skirt.scale.x = (skirt.userData.width ?? 1) * (1 + Math.abs(c) * 0.03 * blend);
-      torso.position.y = Math.abs(c) * (0.035 * blend + 0.05 * run) + Math.sin(idle * 2) * 0.006;
+
+      const half = stride / 2, reach = LEG1 + LEG2;
+      const low = Math.sqrt(reach * reach - half * half) - 0.004;
+      const bob = Math.abs(Math.sin((cycle - duty / 2) * Math.PI * 2));
+      const hipY = THREE.MathUtils.lerp(0.92, low + (0.02 + 0.015 * run) * (run > 0.5 ? bob : 1 - bob), blend);
+
+      // يرجّع مكان القدم للأمام/للخلف (-1..1) حتى نحرّك الذراع عكسها
+      const step = (leg: typeof legL, offset: number) => {
+        const p = (cycle + offset) % 1;
+        let z: number, lift = 0;
+        if (p < duty) z = half - stride * (p / duty);                      // على الگاع: ترجع بنفس سرعة المشي
+        else {                                                             // بالهوا: تتقدم وترتفع
+          const u = (p - duty) / (1 - duty);
+          z = -half + stride * u * u * (3 - 2 * u);
+          lift = Math.sin(u * Math.PI) * (0.09 + 0.14 * run);
+        }
+        leg.hip.position.y = hipY;
+        legIK(leg, z * blend, lift * blend - hipY);
+        leg.ankle.rotation.x = -(leg.hip.rotation.x + leg.knee.rotation.x);
+        return half > 0.01 ? (z / half) * blend : 0;
+      };
+      const nl = step(legL, 0), nr = step(legR, 0.5);
+
+      const swing = 0.38 + 0.4 * run;
+      armL.shoulder.rotation.set(nl * swing, 0, -0.1); armR.shoulder.rotation.set(nr * swing, 0, 0.1);
+      const elbow = -0.12 - 0.12 * blend - 0.9 * run;
+      armL.elbow.rotation.set(elbow - Math.max(0, -nl) * 0.22, 0, 0);
+      armR.elbow.rotation.set(elbow - Math.max(0, -nr) * 0.22, 0, 0);
+
+      const lean = 0.03 * blend + 0.11 * run + Math.sin(idle * 1.7) * 0.006 * (1 - blend);
+      torso.rotation.set(lean, nl * 0.06, Math.sin(cycle * Math.PI * 2) * 0.015 * blend + Math.sin(idle * 0.7) * 0.01 * (1 - blend));
+      // الميلان يصير حول الخصر مو حول القدم، حتى الجسم ما ينفصل عن الرجلين
+      torso.position.set(0, hipY - 0.92 + (1 - Math.cos(lean)) * 0.95 + Math.sin(idle * 2) * 0.004 * (1 - blend), -Math.sin(lean) * 0.95);
+      head.rotation.y = -nl * 0.04 + Math.sin(idle * 0.4) * Math.sin(idle * 0.17) * 0.18 * (1 - blend);
+      head.rotation.x = Math.sin(idle * 1.1) * 0.012 - lean * 0.5;
+      skirt.rotation.set(-0.02 * blend, 0, Math.sin(cycle * Math.PI * 2) * 0.025 * blend);
+      skirt.scale.x = (skirt.userData.width ?? 1) * (1 + Math.abs(nl) * 0.04);
     }
   };
 }
