@@ -55,6 +55,7 @@ export function playClick() {
 
 // لحن خاص باللعبة (public/sounds/music.mp3)، يتكرر بدون توقف
 let musicAsked = false;
+let musicGain: GainNode | null = null; // للدخول التدريجي وخفض الموسيقى وقت تغريد البلبل
 function loadMusic() {
   if (musicAsked) return;
   musicAsked = true;
@@ -63,7 +64,11 @@ function loadMusic() {
     .then(data => ac!.decodeAudioData(data))
     .then(buf => {
       const src = ac!.createBufferSource();
-      src.buffer = buf; src.loop = true; src.connect(bus.music); src.start();
+      musicGain = ac!.createGain();
+      musicGain.gain.setValueAtTime(0, ac!.currentTime);
+      musicGain.gain.linearRampToValueAtTime(1, ac!.currentTime + 4);
+      musicGain.connect(bus.music);
+      src.buffer = buf; src.loop = true; src.connect(musicGain); src.start();
     })
     .catch(() => { musicAsked = false; });
 }
@@ -115,6 +120,10 @@ function schedule() {
   const now = ac.currentTime;
   if (now > nextBird) {
     const len = level('ambient') > 0 ? bulbul(now + 0.05) : 0;
+    if (len && musicGain && now > 0) {
+      musicGain.gain.setTargetAtTime(0.55, now, 0.3);
+      musicGain.gain.setTargetAtTime(1, now + len + 0.2, 0.8);
+    }
     nextBird = now + len + 2.5 + Math.random() * 4;
   }
 }
