@@ -13,6 +13,24 @@ const BOY: Look = { gender: 'm', skin: 0xb07a52, face: 'normal', eyes: 0x1c1512,
   head: 'red', veil: 0x6b2f55, style: 'thobe', thobe: 0x4e6a86, vest: 0xcbb48a, vestOn: true, pants: 0x39414b };
 const GIRL: Look = { ...BOY, gender: 'f', skin: 0xc08a62, beard: 'none', hair: 'long', head: 'hijab', style: 'abaya', thobe: 0x1d1d20, vestOn: false };
 
+// شخصيات جاهزة: الضغطة تبدّل الشخصية كلها
+const man = (p: Partial<Look>): Look => ({ ...BOY, ...p });
+const woman = (p: Partial<Look>): Look => ({ ...GIRL, ...p });
+const CHARACTERS: [string, Look][] = [
+  ['أبو علي', man({})],
+  ['الشيخ كاظم', man({ head: 'white', style: 'abaya', thobe: 0xf1ede2, vest: 0x3a2a1e, hairColor: 0xb9b9b9, face: 'long' })],
+  ['حيدر', man({ head: 'none', beard: 'none', style: 'shirt', thobe: 0x2f3a46, pants: 0x2b4a72, vestOn: false, skin: 0xc08a62 })],
+  ['سجاد', man({ head: 'cap', beard: 'mustache', style: 'shirt', thobe: 0x8a2f2f, vest: 0x2a2a2e, pants: 0x3f4a35, face: 'round' })],
+  ['أبو حسين', man({ head: 'black', thobe: 0x6b4a32, vest: 0x2a2a2e, skin: 0x8d5c3b, nose: 1.3, face: 'round' })],
+  ['كرار', man({ head: 'none', hair: 'bald', thobe: 0x1d1d20, style: 'shirt', pants: 0x151518, skin: 0x6b4128 })],
+  ['أم علي', woman({})],
+  ['زينب', woman({ veil: 0x2f5d8a, style: 'thobe', thobe: 0x3f6b4a, vest: 0x6b4a32, vestOn: true })],
+  ['فاطمة', woman({ head: 'none', thobe: 0xc65f86, style: 'thobe', skin: 0xe8bd98, hairColor: 0x4a2e1a, eyes: 0x3f7a4a })],
+  ['نور', woman({ head: 'none', hair: 'tail', style: 'shirt', thobe: 0xe7dccb, pants: 0x2b4a72, hairColor: 0x8a2f1f })],
+  ['رقية', woman({ veil: 0xf1ede2, thobe: 0x7a1f2b, vest: 0xd4af37, vestOn: true, face: 'round', skin: 0xd7a57e })],
+  ['مريم', woman({ head: 'cap', hair: 'long', style: 'shirt', thobe: 0x2f3a46, pants: 0x39414b, face: 'long', hairColor: 0xc9a25a })],
+];
+
 type Opt = [Partial<Look>, string, number?];   // [التغيير، الكتابة، لون المربع]
 const colors = (key: keyof Look, list: number[]): Opt[] => list.map(c => [{ [key]: c }, '', c]);
 const outfit = (label: string, style: Look['style'], thobe: number, vest: number, pants: number, vestOn: boolean): Opt =>
@@ -69,6 +87,9 @@ const CSS = `
 .wd h4{margin:12px 0 6px;font-size:14px}
 .wd-row{display:flex;flex-wrap:wrap;gap:8px}
 .wd button{min-width:42px;min-height:42px;border:3px solid #b9894e;border-radius:12px;background:#fff4da;color:#4a2c0f;font:700 14px inherit;padding:4px 12px}
+.wd-cards{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:10px}
+.wd .wd-cards button{display:flex;flex-direction:column;align-items:center;padding:4px}
+.wd-cards img{width:100%;aspect-ratio:4/5;object-fit:contain}
 .wd button.on{border-color:#17634c;box-shadow:0 0 0 3px #4caf50}
 `;
 
@@ -93,7 +114,8 @@ export function initWardrobe(player: { setLook(l: Look): void }) {
 
   // ---- المعاينة: نسخة ثانية من اللاعب بمشهد خاص ----
   let preview: ReturnType<typeof createPlayer> | null = null;
-  let tab = 'clothes', angle = 0;
+  let tab = 'chars', angle = 0;
+  const pictures: string[] = [];
   function start() {
     if (preview) return;
     const scene = new THREE.Scene();
@@ -105,12 +127,22 @@ export function initWardrobe(player: { setLook(l: Look): void }) {
     const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
     renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
     view.prepend(renderer.domElement);
+    // صورة مصغرة لكل شخصية جاهزة
+    renderer.setSize(160, 200, false);
+    camera.aspect = 0.8; camera.updateProjectionMatrix();
+    camera.position.set(0, 1.1, 11.3); camera.lookAt(0, 0.98, 8);
+    preview.group.rotation.y = 0;
+    for (const [, l] of CHARACTERS) {
+      preview.setLook(l); renderer.render(scene, camera);
+      pictures.push(renderer.domElement.toDataURL());
+    }
+    preview.setLook(look);
     const frame = () => {
       requestAnimationFrame(frame);
       if (page.hidden) return;
       const w = view.clientWidth, h = view.clientHeight;
       renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
-      const close = tab !== 'clothes';   // الوجه والشعر: تقريب على الراس
+      const close = tab === 'face' || tab === 'hair';   // الوجه والشعر: تقريب على الراس
       camera.position.set(0, close ? 1.72 : 1.1, close ? 9.45 : 11.5);
       camera.lookAt(0, close ? 1.7 : 0.98, 8);
       preview!.group.rotation.y = angle;
@@ -132,8 +164,20 @@ export function initWardrobe(player: { setLook(l: Look): void }) {
   function draw() {
     const scroll = body.scrollTop;
     tabs.textContent = body.textContent = '';
-    for (const [id, name] of [['clothes', '👕 الملابس'], ['face', '🙂 الوجه'], ['hair', '💇 الشعر والراس']])
+    for (const [id, name] of [['chars', '🧑 الشخصيات'], ['clothes', '👕 الملابس'], ['face', '🙂 الوجه'], ['hair', '💇 الشعر']])
       tabs.append(button(name, () => { tab = id; draw(); body.scrollTop = 0; }, id === tab ? 'on' : ''));
+    if (tab === 'chars') {
+      const grid = make('div', 'wd-cards');
+      CHARACTERS.forEach(([name, l], i) => {
+        const on = (Object.keys(l) as (keyof Look)[]).every(k => look[k] === l[k]);
+        const card = button('', () => apply(l), on ? 'on' : '');
+        const img = make('img'); img.src = pictures[i]; img.alt = name;
+        card.append(img, make('span', '', name)); grid.append(card);
+      });
+      body.append(grid);
+      body.scrollTop = scroll;
+      return;
+    }
     const who = make('div', 'wd-row');
     who.style.marginTop = '10px';
     for (const [g, name, base] of [['m', '👦 ولد', BOY], ['f', '👧 بنت', GIRL]] as const)
