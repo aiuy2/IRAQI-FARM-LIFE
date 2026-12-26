@@ -931,3 +931,13 @@ body #autoBtn { bottom: calc(max(28px, env(safe-area-inset-bottom)) + 172px); }
   body .stats #money { flex-basis: 100px; } body .stats #gems { flex-basis: 88px; }
   body .stats .cur-pill { font-size: 11px; }
 }
+
+/* رسالة «غير متصل» بالترتيب */
+.lb-offline { display: flex; flex-direction: column; align-items: center; gap: 10px; max-width: 300px; margin: 12vh auto 0; padding: 26px 20px; border: 2px solid #e6b94a; border-radius: 22px; background: #173f35; color: #fff; box-shadow: 0 10px 30px rgba(0,0,0,.45); }
+.lb-offline i { font-size: 54px; font-style: normal; }
+.lb-offline h3, .lb-offline p { margin: 0; text-align: center; }
+.lb-offline p { color: #cfe5da; font-size: 14px; }
+.lb-offline button { width: 100%; padding: 12px; border: 0; border-radius: 12px; font: inherit; font-weight: 800; color: #fff; background: #2f7a5c; }
+.lb-offline .retry { margin-top: 8px; background: linear-gradient(180deg, #f0a62c, #a9600f); }
+/* زر الإغلاق ما يختفي ورا شريط التلفون */
+body .lb-top .lb-x { top: calc(max(env(safe-area-inset-top, 0px), 30px) + 6px); z-index: 2; }

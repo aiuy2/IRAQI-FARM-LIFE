@@ -241,8 +241,20 @@ export function initLevels(saved: Progress | undefined, snapshot: () => SaveData
         else list.append(row(r, r.user_id === uid));
       }
       const me = rows.find(r => r.user_id === uid); if (me && me.pos > 3) foot.append(row(me, true));
-    } catch { list.textContent = 'ما كدرت أجيب الترتيب. تأكد من النت ومن تشغيل ملف supabase/leaderboard.sql'; }
+    } catch { showOffline(); }
   }
+
+  // رسالة انقطاع النت مثل الألعاب: بدون أي كلام برمجي للاعب
+  function showOffline() {
+    const off = !navigator.onLine;
+    const box = el('div', 'lb-offline');
+    box.append(el('i', '', '📡'), el('h3', '', off ? 'أنت غير متصل بالإنترنت' : 'تعذّر الاتصال بالسيرفر'),
+      el('p', '', off ? 'شغّل النت وحاول مرة ثانية' : 'تأكد من النت وحاول بعد شوي'),
+      button('🔄 إعادة المحاولة', 'retry', () => void open()), button('رجوع للعبة', 'back', () => panel.classList.add('hidden')));
+    list.textContent = ''; list.append(box);
+  }
+  // من يرجع النت والرسالة طالعة، يحمّل الترتيب وحده
+  window.addEventListener('online', () => { if (!panel.classList.contains('hidden') && list.querySelector('.lb-offline')) void open(); });
 
   const top = button('🎖️ ترتيب اللاعبين', 'lb-open', () => void open()); top.id = 'rankBtn'; top.innerHTML = '<b>🏆</b><span>الترتيب</span>';
   if (!visiting) document.querySelector('#storeBtn')?.before(top);
