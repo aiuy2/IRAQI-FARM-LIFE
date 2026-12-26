@@ -233,7 +233,7 @@ export function initStore(onPick: (name: string) => void = () => {}, shop?: Wate
     paintView.classList.toggle('hidden', v !== 'paint');
     paversView.classList.toggle('hidden', v !== 'pavers');
     back.classList.toggle('hidden', v === 'home');
-    title.textContent = v === 'plant' ? '🌱 الزراعة' : v === 'water' ? '🚰 المضخة والماي' : v === 'paint' ? '🎨 ألوان الخزان' : v === 'pavers' ? '🧱 الأرصفة' : '🛒 المتجر';
+    title.textContent = v === 'plant' ? '🌱 الزراعة' : v === 'water' ? '🚰 المضخة والماي' : v === 'paint' ? '🎨 ألوان الخزان' : v === 'pavers' ? '🔲 الأرصفة' : '🛒 المتجر';
   };
 
   const renderPlant = () => {
@@ -497,7 +497,8 @@ export function initStore(onPick: (name: string) => void = () => {}, shop?: Wate
     if (animalShop) add('🐔🐐🐄', 'شراء الحيوانات', openAnimals);
     const flag = estate?.gate?.extra;
     if (flag) { const tx = add('🚩', flag.label(), () => { flag.run(); tx.textContent = flag.label(); }); }
-    add('🧱', 'الأرصفة', () => openHouseSub('pavers'));
+    add('', 'الأرصفة', () => openHouseSub('pavers')).previousElementSibling!.innerHTML =
+      '<svg viewBox="0 0 48 48" width="1.25em" height="1.25em" aria-hidden="true"><path d="M3 24l21 14 21-14v4L24 42 3 28z" fill="#6d6258"/><path d="M24 10.0l6.6 4.3-6.6 4.3-6.6-4.3z" fill="#d9d3c4" stroke="#4a4038" stroke-width="0.7"/><path d="M31 14.6l6.6 4.3-6.6 4.3-6.6-4.3z" fill="#8f969c" stroke="#4a4038" stroke-width="0.7"/><path d="M38 19.2l6.6 4.3-6.6 4.3-6.6-4.3z" fill="#c7a477" stroke="#4a4038" stroke-width="0.7"/><path d="M17 14.6l6.6 4.3-6.6 4.3-6.6-4.3z" fill="#c7a477" stroke="#4a4038" stroke-width="0.7"/><path d="M24 19.2l6.6 4.3-6.6 4.3-6.6-4.3z" fill="#d9d3c4" stroke="#4a4038" stroke-width="0.7"/><path d="M31 23.799999999999997l6.6 4.3-6.6 4.3-6.6-4.3z" fill="#8f969c" stroke="#4a4038" stroke-width="0.7"/><path d="M10 19.2l6.6 4.3-6.6 4.3-6.6-4.3z" fill="#8f969c" stroke="#4a4038" stroke-width="0.7"/><path d="M17 23.799999999999997l6.6 4.3-6.6 4.3-6.6-4.3z" fill="#c7a477" stroke="#4a4038" stroke-width="0.7"/><path d="M24 28.4l6.6 4.3-6.6 4.3-6.6-4.3z" fill="#d9d3c4" stroke="#4a4038" stroke-width="0.7"/></svg>';
     add('🚰', 'المضخة والماي', () => openHouseSub('water'));
     return strip;
   };

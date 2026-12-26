@@ -338,7 +338,7 @@ function updateHud() {
   $('#editBtn').classList.toggle('hidden', !(free && farm.nearestCrop(player.position, plantReach())));
   const pd = state.paverSel ? PAVER_BY_ID[state.paverSel] : null;
   $('#paverBar').classList.toggle('hidden', !(pd && free));
-  if (pd) $('#paverMore').textContent = `🧱 قطعة ثانية: ${pd.name} (${fmt(pd.price)})`;
+  if (pd) $('#paverMore').textContent = `🔲 قطعة ثانية: ${pd.name} (${fmt(pd.price)})`;
   const doorBtn = $('#doorBtn');
   doorBtn.classList.add('hidden'); // الباب أوتوماتيكي
   // أزرار الحظيرة: تطلع لمن توكف قرب حظيرة مبنية
