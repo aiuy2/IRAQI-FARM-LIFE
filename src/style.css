@@ -915,3 +915,19 @@ body .stats #season { display: none; position: fixed; top: calc(var(--ui-top) + 
 body .stats #season.show { display: flex; animation: seasonPop 4s ease forwards; }
 @keyframes seasonPop { 0% { opacity: 0; transform: translateY(-14px) scale(.85); } 12%, 80% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateY(-10px); visibility: hidden; } }
 body .stats .cur-pill { font-size: 13px; padding: 0 6px !important; } body .stats .cur-pill .gem-plus { width: 15px; height: 15px; line-height: 17px; font-size: 15px; }
+
+/* الشريط العلوي: عرض ثابت للعملات والجواهر، والترس بنص المسافة بينهم وبين اللفل */
+body .top .stats { width: 220px; max-width: none; gap: 6px; }
+body .stats #money { flex: 0 0 112px; }
+body .stats #gems { flex: 0 0 102px; }
+body #settingsBtn { left: max(64px, calc(50vw - 104px)); }
+/* «تم الحفظ» وعداد البناء يطلعون تحت الشريط وما يزاحمون أي شي */
+body .stats #saveInfo, body .stats #house { position: fixed; right: max(8px, env(safe-area-inset-right)); top: calc(var(--ui-top) + 52px); }
+body .stats #house { top: calc(var(--ui-top) + 80px); }
+/* المشي التلقائي مرفوع شوي */
+body #autoBtn { bottom: calc(max(28px, env(safe-area-inset-bottom)) + 172px); }
+@media (max-width: 345px) {
+  body .top .stats { width: 192px; gap: 4px; }
+  body .stats #money { flex-basis: 100px; } body .stats #gems { flex-basis: 88px; }
+  body .stats .cur-pill { font-size: 11px; }
+}
