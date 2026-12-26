@@ -4,6 +4,7 @@ import './style.css';
 import { createWorld, PUMP_POS, WELL_POS, TANK_POS, MARKET_POS, HOUSE_POS, type PlaceKind } from './world';
 import { houseToWorld, houseToLocal } from './systems/houseRot';
 import { createPlayer } from './player';
+import { initWardrobe } from './systems/wardrobe';
 import { initLevels, track } from './systems/levels';
 import { loadGame, saveGame, visiting, type SaveData } from './systems/save';
 import { FarmSystems, type Crop } from './systems/farm';
@@ -67,6 +68,7 @@ scene.add(hemi, sun);
 const world = createWorld(scene);
 const flagPole = new FlagPole(scene);   // سارية العلم (تنفتح من باب المستوى 3)
 const player = createPlayer(scene);
+initWardrobe(player);
 const farm = new FarmSystems(scene, world);
 const pavers = new Pavers(scene, world);
 farm.paved = (x, z) => pavers.covers(x, z) || world.onTrack(x, z);   // ممنوع الزراعة على الأرصفة

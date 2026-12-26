@@ -20,6 +20,8 @@ const THOBE_COLOR = 0x4e6a86;   // الدشداشة (أزرق رمادي)
 const VEST_COLOR = 0xcbb48a;    // الصدرية (رملي)
 const PANTS_COLOR = 0x39414b;   // البنطلون (رمادي غامق)
 
+import type { Look } from './systems/wardrobe';
+
 export function createPlayer(scene: THREE.Scene) {
   const group = new THREE.Group();
   const mat = (color: number, roughness = 0.85) => new THREE.MeshStandardMaterial({ color, roughness });
@@ -65,17 +67,28 @@ export function createPlayer(scene: THREE.Scene) {
     add(head, ball(0.035), skin, s * 0.157, 0, 0, 0.5, 1, 0.8); // أذن
   }
   add(head, new THREE.ConeGeometry(0.03, 0.09, 8), skin, 0, -0.015, 0.17);
-  add(head, ball(0.12), dark, 0, -0.095, 0.065, 1.05, 0.7, 0.85); // لحية
-  add(head, ball(0.05), dark, 0, -0.062, 0.155, 1.6, 0.4, 0.5);   // شارب
+  const beard = add(head, ball(0.12), dark, 0, -0.095, 0.065, 1.05, 0.7, 0.85); // لحية
+  const mustache = add(head, ball(0.05), dark, 0, -0.062, 0.155, 1.6, 0.4, 0.5);   // شارب
 
   // اليشماغ: غطاء + ذيل خلفي + عقال
-  add(head, new THREE.SphereGeometry(0.195, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.4), shemagh, 0, 0.035, -0.008);
+  const top = add(head, new THREE.SphereGeometry(0.195, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.4), shemagh, 0, 0.035, -0.008);
   const drape = new THREE.CylinderGeometry(0.19, 0.27, 0.38, 18, 1, true, Math.PI * 0.4, Math.PI * 1.2);
-  add(head, drape, shemagh, 0, -0.095, -0.015);
+  const back = add(head, drape, shemagh, 0, -0.095, -0.015);
+  const agals: THREE.Object3D[] = [];
   for (const y of [0.135, 0.165]) {
     const agal = add(head, new THREE.TorusGeometry(0.162, 0.018, 8, 24), dark, 0, y, -0.008);
-    agal.rotation.x = Math.PI / 2;
+    agal.rotation.x = Math.PI / 2; agals.push(agal);
   }
+
+  // شعر وكاسكيتة (يطلعون حسب اختيار اللاعب)
+  const hairMat = mat(0x1c1512), capMat = mat(0x2f5d3a);
+  const dome = (r: number) => new THREE.SphereGeometry(r, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.42);
+  const hair = add(head, dome(0.175), hairMat, 0, 0.035, -0.012, 0.97, 1.12, 1);
+  const cap = new THREE.Group(); head.add(cap);
+  add(cap, dome(0.184), capMat, 0, 0.05, -0.008, 0.98, 1.12, 1.02);
+  add(cap, new THREE.BoxGeometry(0.17, 0.02, 0.13), capMat, 0, 0.13, 0.18);
+  beard.material = mustache.material = hairMat;
+  const shemaghMap = shemagh.map;
 
   // ذراع بمفصلين (كتف + كوع) وكف
   const arm = (s: number) => {
@@ -172,6 +185,22 @@ export function createPlayer(scene: THREE.Scene) {
 
   return {
     group, position, facing,
+    /** يغيّر شكل الشخصية وملابسها */
+    turn() {
+      if (sleeping || seated) return;
+      group.rotation.y += Math.PI / 2;
+      facing.set(Math.sin(group.rotation.y), 0, Math.cos(group.rotation.y));
+    },
+    setLook(l: Look) {
+      skin.color.setHex(l.skin); cloth.color.setHex(l.thobe); vest.color.setHex(l.vest); pants.color.setHex(l.pants);
+      beard.visible = mustache.visible = l.beard;
+      const wrap = l.head !== 'none' && l.head !== 'cap';
+      top.visible = back.visible = wrap; agals.forEach(a => { a.visible = wrap; });
+      cap.visible = l.head === 'cap'; hair.visible = !wrap;
+      shemagh.map = l.head === 'red' ? shemaghMap : null;
+      shemagh.color.setHex(l.head === 'black' ? 0x26262a : l.head === 'white' ? 0xf4f1e8 : 0xffffff);
+      shemagh.needsUpdate = true;
+    },
     /** حركة تفاعلية (زرع/سقي/حصاد) — بصرية فقط */
     act(kind: ActionKind, target: THREE.Vector3 | null, onDone?: () => void) {
       if (sleeping || seated) return onDone?.();
