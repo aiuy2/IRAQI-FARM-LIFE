@@ -60,13 +60,14 @@ export function createPlayer(scene: THREE.Scene) {
   add(torso, tube(0.075, 0.085, 0.14), skin, 0, 1.62);
   const head = joint(torso, 0, 1.8);
   add(head, ball(0.17), skin, 0, 0, 0, 0.92, 1.12, 0.96);
+  const irises: THREE.Mesh[] = [], brows: THREE.Mesh[] = [];
   for (const s of [-1, 1]) {
     add(head, ball(0.028), mat(0xf4efe8), s * 0.058, 0.025, 0.148, 1.2, 0.8, 0.5);
-    add(head, ball(0.015), dark, s * 0.058, 0.025, 0.163);
-    add(head, new THREE.BoxGeometry(0.07, 0.016, 0.02), dark, s * 0.06, 0.07, 0.155);
+    irises.push(add(head, ball(0.015), dark, s * 0.058, 0.025, 0.163));
+    brows.push(add(head, new THREE.BoxGeometry(0.07, 0.016, 0.02), dark, s * 0.06, 0.07, 0.155));
     add(head, ball(0.035), skin, s * 0.157, 0, 0, 0.5, 1, 0.8); // أذن
   }
-  add(head, new THREE.ConeGeometry(0.03, 0.09, 8), skin, 0, -0.015, 0.17);
+  const nose = add(head, new THREE.ConeGeometry(0.03, 0.09, 8), skin, 0, -0.015, 0.17);
   const beard = add(head, ball(0.12), dark, 0, -0.095, 0.065, 1.05, 0.7, 0.85); // لحية
   const mustache = add(head, ball(0.05), dark, 0, -0.062, 0.155, 1.6, 0.4, 0.5);   // شارب
 
@@ -87,7 +88,14 @@ export function createPlayer(scene: THREE.Scene) {
   const cap = new THREE.Group(); head.add(cap);
   add(cap, dome(0.184), capMat, 0, 0.05, -0.008, 0.98, 1.12, 1.02);
   add(cap, new THREE.BoxGeometry(0.17, 0.02, 0.13), capMat, 0, 0.13, 0.18);
+  hairMat.side = THREE.DoubleSide;
+  const eyeMat = mat(0x1c1512, 0.4);
+  irises.forEach(m => { m.material = eyeMat; });
+  brows.forEach(m => { m.material = hairMat; });
   beard.material = mustache.material = hairMat;
+  const longHair = add(head, new THREE.CylinderGeometry(0.175, 0.21, 0.4, 18, 1, true, Math.PI * 0.4, Math.PI * 1.2), hairMat, 0, -0.12, -0.012);
+  const tail = add(head, new THREE.CapsuleGeometry(0.06, 0.24, 4, 10), hairMat, 0, -0.1, -0.21);
+  tail.rotation.x = 0.35;
   const shemaghMap = shemagh.map;
 
   // ذراع بمفصلين (كتف + كوع) وكف
@@ -186,19 +194,31 @@ export function createPlayer(scene: THREE.Scene) {
   return {
     group, position, facing,
     /** يغيّر شكل الشخصية وملابسها */
-    spinLook() {
-      if (sleeping || seated) return;
-      group.rotation.y += Math.PI / 2;
-      facing.set(Math.sin(group.rotation.y), 0, Math.cos(group.rotation.y));
-    },
+    /** يغيّر شكل الشخصية وملابسها */
     setLook(l: Look) {
+      const girl = l.gender === 'f';
       skin.color.setHex(l.skin); cloth.color.setHex(l.thobe); vest.color.setHex(l.vest); pants.color.setHex(l.pants);
-      beard.visible = mustache.visible = l.beard;
+      hairMat.color.setHex(l.hairColor); eyeMat.color.setHex(l.eyes);
+      group.scale.setScalar(girl ? 0.95 : 1);
+      head.scale.set(l.face === 'round' ? 1.07 : l.face === 'long' ? 0.94 : 1, l.face === 'round' ? 0.96 : l.face === 'long' ? 1.08 : 1, 1);
+      nose.scale.setScalar(l.nose);
+      beard.visible = !girl && l.beard === 'full';
+      mustache.visible = !girl && l.beard !== 'none';
+      // الملابس: دشداشة أو قميص وبنطلون أو عباية
+      skirt.visible = l.style !== 'shirt';
+      skirt.scale.set(l.style === 'abaya' ? 1.12 : 1, l.style === 'abaya' || girl ? 1.45 : 1, l.style === 'abaya' ? 1.12 : 1);
+      torso.children.forEach(o => { if ((o as THREE.Mesh).material === vest) o.visible = l.vestOn; });
+      // الراس
       const wrap = l.head !== 'none' && l.head !== 'cap';
-      top.visible = back.visible = wrap; agals.forEach(a => { a.visible = wrap; });
-      cap.visible = l.head === 'cap'; hair.visible = !wrap;
+      top.visible = back.visible = wrap;
+      back.scale.y = l.head === 'hijab' ? 1.25 : 1;
+      agals.forEach(a => { a.visible = wrap && l.head !== 'hijab'; });
+      cap.visible = l.head === 'cap';
+      hair.visible = !wrap && l.hair !== 'bald';
+      longHair.visible = !wrap && l.hair === 'long';
+      tail.visible = !wrap && l.hair === 'tail';
       shemagh.map = l.head === 'red' ? shemaghMap : null;
-      shemagh.color.setHex(l.head === 'black' ? 0x26262a : l.head === 'white' ? 0xf4f1e8 : 0xffffff);
+      shemagh.color.setHex(l.head === 'black' ? 0x26262a : l.head === 'white' ? 0xf4f1e8 : l.head === 'hijab' ? l.veil : 0xffffff);
       shemagh.needsUpdate = true;
     },
     /** حركة تفاعلية (زرع/سقي/حصاد) — بصرية فقط */
