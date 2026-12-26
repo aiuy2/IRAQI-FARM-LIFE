@@ -346,18 +346,18 @@ export function createHut(scene: THREE.Scene, saved?: HutSave) {
   }
   // 🌙 زر الأجواء الليلية (يطلع من يگعد)
   const nightBtn = document.createElement('button');
-  nightBtn.style.cssText = 'position:fixed;left:8px;top:calc(env(safe-area-inset-top) + 134px);z-index:30;display:none;padding:8px 12px;border-radius:12px;border:1px solid #fff5;background:#10241ae0;color:#fff;font:700 13px system-ui';
+  nightBtn.style.cssText = 'position:fixed;left:72px;top:calc(env(safe-area-inset-top) + 134px);z-index:30;display:none;padding:8px 12px;border-radius:12px;border:1px solid #fff5;background:#10241ae0;color:#fff;font:700 13px system-ui';
   const showNight = () => { nightBtn.style.display = seated && s.level >= 5 ? 'block' : 'none'; nightBtn.textContent = night ? '💡 إطفاء الإضاءة' : '💡 تشغيل الإضاءة'; };
   nightBtn.onclick = () => { night = !night; showNight(); };
   document.body.appendChild(nightBtn);
   // 🎬 قائمة التشغيل على جنب
   const panel = document.createElement('div');
-  panel.style.cssText = 'position:fixed;left:8px;top:calc(env(safe-area-inset-top) + 178px);z-index:30;display:none;flex-direction:column;gap:6px;width:160px;max-height:38vh;overflow-y:auto;padding:8px;border-radius:14px;background:#10241ae0;border:1px solid #fff3';
+  panel.style.cssText = 'position:fixed;left:72px;top:calc(env(safe-area-inset-top) + 178px);z-index:30;display:none;flex-direction:column;gap:6px;width:160px;max-height:38vh;overflow-y:auto;padding:8px;border-radius:14px;background:#10241ae0;border:1px solid #fff3';
   document.body.appendChild(panel);
   // زر إظهار/إخفاء القائمة (يطلع بس وهو گاعد)
   let open = false;
   const toggle = document.createElement('button');
-  toggle.style.cssText = 'position:fixed;left:8px;top:calc(env(safe-area-inset-top) + 90px);z-index:30;display:none;padding:8px 12px;border-radius:12px;border:1px solid #fff5;background:#10241ae0;color:#fff;font:700 13px system-ui';
+  toggle.style.cssText = 'position:fixed;left:72px;top:calc(env(safe-area-inset-top) + 90px);z-index:30;display:none;padding:8px 12px;border-radius:12px;border:1px solid #fff5;background:#10241ae0;color:#fff;font:700 13px system-ui';
   const showList = () => {
     toggle.style.display = seated ? 'block' : 'none';
     panel.style.display = seated && open ? 'flex' : 'none';

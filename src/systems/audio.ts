@@ -118,12 +118,20 @@ function bulbul(t: number): number {
   return times * 0.85;
 }
 
-let nextBird = 0;
+let nextBird = 0, videoWasOn = false;
 function schedule() {
   if (!ac || ac.state !== 'running') return;
   loadRecording();
   loadMusic();
   const now = ac.currentTime;
+  // من يشتغل فيديو (بالكوخ أو البلازما) تسكت موسيقى اللعبة والبلبل، ومن يوقف ترجع
+  if ([...videos].some(v => !v.paused && !v.ended)) {
+    musicGain?.gain.cancelScheduledValues(now);
+    musicGain?.gain.setTargetAtTime(0, now, 0.12);
+    videoWasOn = true;
+    return;
+  }
+  if (videoWasOn) { videoWasOn = false; musicGain?.gain.setTargetAtTime(1, now, 0.6); }
   if (now > nextBird) {
     const len = level('ambient') > 0 ? bulbul(now + 0.05) : 0;
     if (len && musicGain && now > 0) {
