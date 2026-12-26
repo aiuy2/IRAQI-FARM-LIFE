@@ -100,29 +100,31 @@ export function createPlayer(scene: THREE.Scene) {
 
   // ذراع بمفصلين (كتف + كوع) وكف
   const arm = (s: number) => {
-    const shoulder = joint(torso, s * 0.3, 1.44);
-    add(shoulder, ball(0.085), cloth);
-    add(shoulder, tube(0.08, 0.065, 0.32), cloth, 0, -0.16);
+    const shoulder = joint(torso, s * 0.285, 1.44);
+    const cap8 = (r: number, l: number) => new THREE.CapsuleGeometry(r, l, 6, 12);
+    add(shoulder, ball(0.082), cloth, -s * 0.01, -0.005, 0, 1, 0.95, 0.9);   // كتف مدمج ويا الجسم
+    add(shoulder, tube(0.074, 0.056, 0.32), cloth, 0, -0.16);
     const elbow = joint(shoulder, 0, -0.32);
-    add(elbow, tube(0.065, 0.052, 0.32), cloth, 0, -0.15);                 // الكم يوصل للرسغ
-    add(elbow, tube(0.05, 0.05, 0.035), cloth, 0, -0.3);                   // طرف الكم
+    add(elbow, ball(0.056), cloth);                                          // كوع ناعم
+    add(elbow, tube(0.056, 0.04, 0.3), cloth, 0, -0.15);                     // الكم يضيق للرسغ
+    add(elbow, tube(0.043, 0.043, 0.025), cloth, 0, -0.29);                  // طرف الكم
     const hand = joint(elbow, 0, -0.33);
-    add(hand, tube(0.037, 0.033, 0.09), skin, 0, 0.0);                      // الرسغ (يسدّ الفراغ بين الكم واليد)
-    add(hand, new THREE.BoxGeometry(0.036, 0.095, 0.086), skin, 0, -0.058); // الكف (عريض باتجاه الجسم)
-    add(hand, new THREE.SphereGeometry(0.02, 10, 8), skin, 0, -0.012, 0, 0.9, 1.6, 2.1);   // ظهر الكف
-    add(hand, new THREE.SphereGeometry(0.02, 10, 8), skin, 0, -0.105, 0, 0.9, 0.7, 2.3);   // مفاصل الأصابع
-    const lens = [0.05, 0.058, 0.054, 0.043];
-    for (let i = 0; i < 4; i++) {
-      const L = lens[i], r = 0.0118 - i * 0.0004;
-      const f1 = joint(hand, 0, -0.105); f1.position.z = (i - 1.5) * 0.021; f1.rotation.z = -s * (0.2 + i * 0.06);
-      add(f1, new THREE.CapsuleGeometry(r, L, 3, 8), skin, 0, -(L / 2 + r));
-      const f2 = joint(f1, 0, -(L + 2 * r)); f2.rotation.z = -s * 0.45;
-      add(f2, new THREE.CapsuleGeometry(r * 0.92, L * 0.75, 3, 8), skin, 0, -(L * 0.375 + r * 0.92));
+    add(hand, tube(0.031, 0.026, 0.08), skin, 0, -0.002, 0, 0.85, 1, 1.15);  // الرسغ
+    add(hand, ball(0.045), skin, 0, -0.058, 0, 0.45, 1.15, 0.95);            // الكف (مدوّر)
+    add(hand, ball(0.022), skin, -s * 0.008, -0.045, 0.025, 0.8, 1.4, 1);    // لحمة الإبهام
+    const lens = [0.03, 0.036, 0.033, 0.024];
+    for (let i = 0; i < 4; i++) {   // أصابع متقاربة ومثنية شوي مثل اليد المرتاحة
+      const L = lens[i], r = i === 3 ? 0.0092 : 0.0105;
+      const f1 = joint(hand, 0, -0.092); f1.position.z = (1.5 - i) * 0.0205; f1.rotation.z = -s * (0.1 + i * 0.05);
+      add(f1, cap8(r, L), skin, 0, -L / 2);
+      const f2 = joint(f1, 0, -L); f2.rotation.z = -s * 0.28;
+      add(f2, cap8(r * 0.9, L * 0.75), skin, 0, -L * 0.375);
+      add(f2, ball(r * 0.6), mat(0xd9a68c, 0.45), s * r * 0.55, -L * 0.62, 0, 0.45, 1.5, 0.9); // ظفر
     }
-    const th = joint(hand, -s * 0.006, -0.035); th.position.z = 0.045; th.rotation.x = -0.5; th.rotation.z = -s * 0.3;
-    add(th, new THREE.CapsuleGeometry(0.0135, 0.04, 3, 8), skin, 0, -0.03);
-    const th2 = joint(th, 0, -0.058); th2.rotation.x = -0.35;
-    add(th2, new THREE.CapsuleGeometry(0.0122, 0.03, 3, 8), skin, 0, -0.022);
+    const th = joint(hand, -s * 0.008, -0.045); th.position.z = 0.034; th.rotation.x = -0.55; th.rotation.z = -s * 0.15;
+    add(th, cap8(0.0128, 0.032), skin, 0, -0.022);
+    const th2 = joint(th, 0, -0.044); th2.rotation.x = 0.2;
+    add(th2, cap8(0.0112, 0.022), skin, 0, -0.014);
     shoulder.rotation.z = s * 0.08;
     return { shoulder, elbow };
   };
