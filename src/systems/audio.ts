@@ -53,31 +53,19 @@ export function playClick() {
   note('sfx', 620, ac!.currentTime, 0.09, 0.25, 'triangle', 330);
 }
 
-// لحن خاص باللعبة: مقام البيات (بربع تون) على إيقاع الجورجينا العراقي 10/16، بصوت شبيه بالسنطور
-const hz = (semi: number) => 146.83 * Math.pow(2, semi / 12);
-const BAYAT = [-2, 0, 1.5, 3, 5, 7, 8, 10, 12, 13.5, 15]; // دو ري مي(نص بيمول) فا صول لا سي♭ دو ري مي فا
-// كل سطر مازورة من 10 وحدات: رقم = درجة بالسلم، . = سكتة
-const BARS = [
-  '1..23.4.3.', '2..32.1...', '1.23.45.4.', '3..43.2...',
-  '5..54.6.5.', '4.35.4.3..', '2.34.32.1.', '1..01.1...',
-  '8..87.8.9.', '8.76.7.5..', '6..65.7.6.', '5.43.45...',
-  '3.45.6.54.', '4..32.3.4.', '3.2.1.232.', '1...0.1...',
-].map(b => b.split('').map(ch => (ch === '.' ? -1 : ch === 'A' ? 10 : Number(ch))));
-const UNIT = 0.17;
-
-function santur(deg: number, t: number, vol: number) {
-  const f = hz(BAYAT[deg]) * 2;
-  note('music', f, t, 0.9, vol, 'triangle');
-  note('music', f * 1.004, t + 0.008, 0.7, vol * 0.6, 'triangle');
-  note('music', f * 2, t, 0.25, vol * 0.25);
-}
-
-function playUnit(i: number, t: number) {
-  const bar = Math.floor(i / 10) % BARS.length, u = i % 10, d = BARS[bar][u];
-  if (d >= 0) santur(d, t, u === 0 ? 0.12 : 0.09);
-  if (u === 0 || u === 7) note('music', 115, t, 0.28, 0.22, 'sine', 55);      // دم
-  if (u === 3 || u === 5) note('music', 420, t, 0.07, 0.07, 'triangle', 260); // تك
-  if (u === 0 && bar % 2 === 0) note('music', hz(0) / 2, t, UNIT * 20, 0.07); // قرار
+// لحن خاص باللعبة (public/sounds/music.mp3)، يتكرر بدون توقف
+let musicAsked = false;
+function loadMusic() {
+  if (musicAsked) return;
+  musicAsked = true;
+  fetch(`${import.meta.env.BASE_URL}sounds/music.mp3`)
+    .then(r => (r.ok ? r.arrayBuffer() : Promise.reject()))
+    .then(data => ac!.decodeAudioData(data))
+    .then(buf => {
+      const src = ac!.createBufferSource();
+      src.buffer = buf; src.loop = true; src.connect(bus.music); src.start();
+    })
+    .catch(() => { musicAsked = false; });
 }
 
 // بلبل عراقي: إذا موجود تسجيل حقيقي public/sounds/bulbul.mp3 يشتغل، وإلا تغريد مولّد بالكود
@@ -119,16 +107,12 @@ function bulbul(t: number): number {
   return times * 0.85;
 }
 
-let step = 0, nextNote = 0, nextBird = 0;
+let nextBird = 0;
 function schedule() {
   if (!ac || ac.state !== 'running') return;
   loadRecording();
+  loadMusic();
   const now = ac.currentTime;
-  if (nextNote < now) nextNote = now + 0.05;
-  while (nextNote < now + 0.5) {
-    if (level('music') > 0) playUnit(step, nextNote);
-    step++; nextNote += UNIT;
-  }
   if (now > nextBird) {
     const len = level('ambient') > 0 ? bulbul(now + 0.05) : 0;
     nextBird = now + len + 2.5 + Math.random() * 4;
