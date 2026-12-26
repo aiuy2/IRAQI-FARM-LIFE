@@ -1,3 +1,4 @@
+import { bindVideo } from './systems/audio';
 import * as THREE from 'three';
 import { HOUSE_COSTS, TV_ALBUMS } from './config';
 import { createTraffic } from './systems/traffic';
@@ -942,7 +943,7 @@ export function createWorld(scene: THREE.Scene) {
   const tvEnsure = () => {
     if (tvVideo) return tvVideo;
     const v = document.createElement('video');
-    v.loop = true; v.playsInline = true; v.preload = 'auto'; v.volume = 0.7;
+    v.loop = true; v.playsInline = true; v.preload = 'auto'; bindVideo(v);
     const vt = new THREE.VideoTexture(v);
     vt.colorSpace = THREE.SRGBColorSpace; vt.minFilter = vt.magFilter = THREE.LinearFilter; vt.generateMipmaps = false;
     v.addEventListener('loadedmetadata', () => fitVideo());

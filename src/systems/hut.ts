@@ -1,3 +1,4 @@
+import { bindVideo } from './audio';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { TV_ALBUMS } from '../config';
@@ -334,7 +335,7 @@ export function createHut(scene: THREE.Scene, saved?: HutSave) {
     lookYaw = lookPitch = 0; showList(); showNight();
     if (on && list[album]) {
       if (!video) {
-        video = document.createElement('video'); video.loop = true; video.playsInline = true; video.src = list[album].src;
+        video = document.createElement('video'); video.loop = true; video.playsInline = true; video.src = list[album].src; bindVideo(video);
         video.onplay = video.onpause = () => draw();
         tex = new THREE.VideoTexture(video); tex.colorSpace = THREE.SRGBColorSpace;
       }

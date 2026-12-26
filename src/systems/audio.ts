@@ -1,9 +1,9 @@
 // نظام الصوت: عام + موسيقى + مؤثرات + أجواء. كل الأصوات مولّدة بالكود (بدون ملفات)
 export type Channel = 'master' | 'music' | 'sfx' | 'ambient';
 type Prefs = Record<Channel, { v: number; on: boolean }>;
-const KEY = 'iraqi-farm-life-audio-v1';
+const KEY = 'iraqi-farm-life-audio-v2';
 const CHANNELS: Channel[] = ['master', 'music', 'sfx', 'ambient'];
-const prefs: Prefs = { master: { v: 0.8, on: true }, music: { v: 0.5, on: true }, sfx: { v: 0.8, on: true }, ambient: { v: 0.5, on: true } };
+const prefs: Prefs = { master: { v: 0.17, on: true }, music: { v: 0.24, on: true }, sfx: { v: 0.28, on: true }, ambient: { v: 0.33, on: true } };
 try {
   const s = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Prefs>;
   for (const c of CHANNELS) {
@@ -16,9 +16,15 @@ let ac: AudioContext | null = null;
 const bus = {} as Record<Channel, GainNode>;
 const level = (c: Channel) => (prefs[c].on ? prefs[c].v : 0);
 
+// فيديوهات الشاشة تتبع "الصوت العام" و"المؤثرات"
+const videos = new Set<HTMLVideoElement>();
+const videoVolume = () => level('master') * level('sfx');
+export function bindVideo(v: HTMLVideoElement) { videos.add(v); v.volume = videoVolume(); }
+
 export const getPref = (c: Channel) => ({ ...prefs[c] });
 export function setPref(c: Channel, p: Partial<{ v: number; on: boolean }>) {
   Object.assign(prefs[c], p);
+  videos.forEach(v => { v.volume = videoVolume(); });
   if (ac) bus[c].gain.setTargetAtTime(level(c), ac.currentTime, 0.03);
   try { localStorage.setItem(KEY, JSON.stringify(prefs)); } catch { /* ignore */ }
 }
