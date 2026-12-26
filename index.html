@@ -160,5 +160,26 @@
     })();
   </script>
   <script type="module" src="/src/main.ts"></script>
+  <!-- اللعبة بالطول فقط: إذا التلفون بالعرض تطلع رسالة تغطي اللعبة -->
+  <div id="rotateMsg" dir="rtl" style="display:none;position:fixed;inset:0;z-index:2147483647;background:#14271b;color:#fff;flex-direction:column;align-items:center;justify-content:center;gap:14px;font:bold 22px sans-serif;text-align:center;touch-action:none">
+    <div style="font-size:64px">📱</div>
+    <div>دوّر التلفون بالطول حتى تلعب</div>
+  </div>
+  <script>
+    (function () {
+      var box = document.getElementById('rotateMsg');
+      function check() {
+        var o = screen.orientation && screen.orientation.type;
+        var wide = o ? o.indexOf('landscape') === 0 : Math.abs(window.orientation || 0) === 90;
+        var on = wide && matchMedia('(pointer: coarse)').matches;   // التلفون فقط، مو الكمبيوتر
+        box.style.display = on ? 'flex' : 'none';
+        if (on) window.dispatchEvent(new Event('blur'));            // يوقف المشي والعصا
+      }
+      if (screen.orientation) screen.orientation.addEventListener('change', check);
+      window.addEventListener('orientationchange', check);
+      window.addEventListener('resize', check);
+      check();
+    })();
+  </script>
 </body>
 </html>

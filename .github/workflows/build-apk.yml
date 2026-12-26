@@ -31,8 +31,8 @@ jobs:
         run: |
           npx cap add android
           npx cap sync android
-          # قفل الشاشة على العرض (يسمح بالاتجاهين فقط، ما يرجع طولي أبداً)
-          sed -i 's/<activity\([[:space:]]\|$\)/<activity android:screenOrientation="sensorLandscape"\1/' android/app/src/main/AndroidManifest.xml
+          # قفل الشاشة على الطول
+          sed -i 's/<activity\([[:space:]]\|$\)/<activity android:screenOrientation="portrait"\1/' android/app/src/main/AndroidManifest.xml
           grep -n screenOrientation android/app/src/main/AndroidManifest.xml
 
       - name: Build debug APK
