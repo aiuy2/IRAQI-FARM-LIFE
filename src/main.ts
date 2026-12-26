@@ -322,7 +322,11 @@ function updateHud() {
   $('#money').innerHTML = `${COIN}<b class="cur-n">${fmt(state.money)}</b>`;
   $('#gems').innerHTML = `${GEM}<b class="cur-n">${fmt(state.gems)}${Date.now() < state.boostEnds ? ' 📈' : ''}</b><b class="gem-plus">+</b>`;
   world.setTankLabel(state.tank, tankCap(), state.pumpOn);   // عداد الماء صار فوق الخزان بالعالم
-  $('#season').textContent = `${atm.season.icon} ${atm.season.name}`;
+  const seasonText = `${atm.season.icon} ${atm.season.name}`, seasonEl = $('#season');
+  if (seasonEl.textContent !== seasonText) {   // يطلع بس من يتغير الموسم، ويختفي بعد ثواني
+    seasonEl.textContent = seasonText;
+    seasonEl.classList.remove('show'); void seasonEl.offsetWidth; seasonEl.classList.add('show');
+  }
   document.querySelector<HTMLButtonElement>('[data-action="quality"]')!.textContent = `🎨 الرسوميات: ${QUALITY_NAMES[quality]}`;
   $('#house').textContent = buildEndsAt ? `🔨 مستوى ${houseMax + 1} · باقي ${timeLeft()}` : '';   // اسم البيت انشال من الشاشة (يبين بس وقت الترقية)
   const buildBtn = document.querySelector<HTMLButtonElement>('[data-action="build"]')!;
