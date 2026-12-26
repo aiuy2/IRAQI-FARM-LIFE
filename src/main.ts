@@ -1533,7 +1533,7 @@ function animate() {
   autoBtn.classList.toggle('on', auto);
   if ((moving || auto) && !player.sleeping) {
     if (auto) move.set(-Math.sin(cameraAngle), 0, -Math.cos(cameraAngle)); else move.normalize().applyAxisAngle(up, cameraAngle);
-    const step = dt * (auto ? 3.3 : running ? 5 : 1.4 + 1.8 * power);   // متر/ثانية: تلقائي، ركض، مشي
+    const step = dt * (auto ? 5.5 : running ? 5.5 : 1.4 + 1.8 * power);   // متر/ثانية: تلقائي، ركض، مشي
     const px = player.position.x, pz = player.position.z;
     if (auto) {
       const nx = px + move.x * step * 2, nz = pz + move.z * step * 2;   // نشوف قدامه شوية
