@@ -60,6 +60,6 @@ export function initAds(give: (n: number) => void, say: (t: string) => void) {
   }
 
   const b = document.createElement('button'); b.id = 'adBtn'; b.type = 'button';
-  b.innerHTML = `<b>🎬</b><span>إعلان +${REWARD}💎</span>`;
+  b.innerHTML = `<b>🎬</b><span>إعلان +${REWARD}<i class="gem"></i></span>`;
   b.onclick = watch; document.body.appendChild(b);
 }

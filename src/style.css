@@ -950,3 +950,6 @@ body #storeBtn b, body #rankBtn b, body #friendsBtn b, body .wd-open b, body #me
 #adBox { position: fixed; inset: 0; z-index: 9999; background: #000; color: #fff; display: flex; flex-direction: column; gap: 14px; align-items: center; justify-content: center; }
 #adBox > video, #adBox > iframe, #adBox > img, #adBox > div { width: 100%; height: 60%; border: 0; object-fit: contain; display: flex; align-items: center; justify-content: center; font-size: 26px; }
 #adBox button { padding: 12px 24px; border: 0; border-radius: 12px; background: #8c2d35; color: #fff; font: inherit; }
+#adBtn { width: 68px; }
+#adBtn span { display: flex; align-items: center; justify-content: center; gap: 2px; white-space: nowrap; }
+#adBtn .gem { width: 15px; height: 15px; flex: none; }
