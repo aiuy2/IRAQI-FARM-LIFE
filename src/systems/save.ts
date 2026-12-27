@@ -25,6 +25,7 @@ export type SaveData = {
   time?: number;           // 0..1 من اليوم
   day?: number;
   estate?: Record<string, number>;   // مستويات تطوير المزرعة
+  towerOwned?: boolean;   // اشترى برج القنص
   estateMax?: Record<string, number>;   // أعلى مستوى مشتراه (للرجوع لمستوى أقل)
   poles?: { x: number; z: number; r: number; c: number }[];   // أعمدة الإنارة المشتراة (الموقع · الاتجاه · اللون)
   flag?: string;           // العلم المختار: c:IQ دولة · a:اسم علم خاص · u:custom صورة اللاعب

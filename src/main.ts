@@ -91,6 +91,7 @@ const state = {
   money: (saved.money ?? START_MONEY) + legacyRefund,
   gems: Math.max(0, Math.floor(Number(saved.gems ?? START_GEMS)) || 0),   // جواهر المزرعة 💎
   boostEnds: Number(saved.boostEnds) || 0,   // نهاية بونص البيع
+  towerOwned: saved.towerOwned ?? (Number(saved.estateMax?.tower) || Number(saved.estate?.tower) || 0) > 0,
   usedTopupGifts: (Array.isArray(saved.usedTopupGifts) ? saved.usedTopupGifts : []) as string[],
   tankLevel: tankLv0,
   tankColor: (typeof saved.tankColor === 'number' ? saved.tankColor : null) as number | null,
@@ -316,8 +317,14 @@ const hunt = new Hunting({
   stopAuto: () => { autoOn = false; },
   saved: saved.hunt
 });
-world.onTowerMove((x, z) => hunt.setTowerPos(x, z));
+world.onTowerMove((x, z) => { if (state.towerOwned) hunt.setTowerPos(x, z); });
+const TOWER_PRICE = 100000;
+function setTowerOwned(v: boolean) {
+  state.towerOwned = v; world.setTowerOwned(v);
+  const p = world.getPlaces().tower; hunt.setTowerPos(v ? p[0] : 9999, v ? p[1] : 9999);   // غير مشترى: ينشال من المزرعة
+}
 world.onTowerLevel(lv => hunt.setLevel(lv));
+setTowerOwned(state.towerOwned);
 
 function updateHud() {
   $('#money').innerHTML = `${COIN}<b class="cur-n">${fmt(state.money)}</b>`;
@@ -622,6 +629,7 @@ const estateShop = (kind: EstateKind) => ({
   rows: (): ShopRow[] => ESTATE[kind].tiers.map((t, lv) => {
     const cur = state.estate[kind], max = state.estateMax[kind];
     const base = { id: `${kind}:${lv}`, name: `${PEN_KINDS.includes(kind) ? lv : lv + 1}. ${t.name}`, emoji: ESTATE[kind].icon, bg: ESTATE[kind].bg, price: t.gems ? t.gems : t.cost, gem: !!t.gems, desc: t.desc, thumb: kind === 'tower' ? towerThumb(lv) : kind === 'gate' ? gateThumb(lv) : undefined };
+    if (kind === 'tower' && !state.towerOwned) return { ...base, price: lv === 0 ? TOWER_PRICE : base.price, status: lv === 0 ? 'available' : 'locked' } as ShopRow;
     if (lv === cur) return { ...base, status: 'current' } as ShopRow;
     if (PEN_KINDS.includes(kind) && lv < cur) return { ...base, status: 'owned', dim: true } as ShopRow;   // الحظائر: المستوى الأقل يطلع رمادي بدون زر (ما اكو رجوع)
     if (lv <= max) return { ...base, status: 'owned', btn: 'تفعيل' } as ShopRow;   // مملوك: تقدر ترجع له أو تبدّل بأي وقت
@@ -630,6 +638,14 @@ const estateShop = (kind: EstateKind) => ({
   buy(id: string) {
     const lv = Number(id.split(':')[1]), t = ESTATE[kind].tiers[lv];
     if (!t) return;
+      if (kind === 'tower' && !state.towerOwned) {   // أول شراء للبرج: اللاعب يختار مكانه
+        if (lv !== 0) return message('اشترِ البرج الأول وبعدين طوّره.');
+        if (mv || pm) return message('أنت تنقل شيئاً الآن: ثبّته أو ألغِ أول.');
+        if (state.money < TOWER_PRICE) return message(`البرج سعره ${fmt(TOWER_PRICE)}، رصيدك ما يكفي.`);
+        state.money -= TOWER_PRICE; setTowerOwned(true); save(false); updateHud();
+        $('#store').classList.add('hidden'); $('#side').classList.add('hidden');
+        return beginMove('tower', TOWER_PRICE);
+      }
     if (PEN_KINDS.includes(kind) && lv === 0) return;
     if (PEN_KINDS.includes(kind) && lv <= state.estateMax[kind]) return;   // الحظائر: ما اكو تفعيل لمستوى أقل (حتى ما تصير فوضى بالسعة)
     if (lv <= state.estateMax[kind]) {   // مستوى مملوك: تبديل بدون دفع
@@ -928,7 +944,7 @@ $('#settingsBtn').addEventListener('click', () => profile.open());
 // ---------- الحفظ ----------
 function collect(): SaveData {
   return {
-    money: state.money, gems: state.gems, usedTopupGifts: state.usedTopupGifts, boostEnds: state.boostEnds, lastDaily, waterLitres: Math.round(state.tank),
+    money: state.money, gems: state.gems, usedTopupGifts: state.usedTopupGifts, towerOwned: state.towerOwned, boostEnds: state.boostEnds, lastDaily, waterLitres: Math.round(state.tank),
     player: [player.position.x, player.position.y, player.position.z],
     houseBuilt: world.houseBuilt, houseLevel: world.houseLevel, houseMax, hut: hut.save, buildEndsAt, places: world.getPlaces(), penRot: world.getPenRots(), houseRot: world.houseRot, marketV: 5,
     crops: farm.serialize(), pavers: pavers.serialize(), inventory: state.inventory, pumpOn: state.pumpOn,
@@ -952,7 +968,7 @@ social.setFarmSource(() => {
   return {
     houseBuilt: c.houseBuilt, houseLevel: c.houseLevel, places: c.places, penRot: c.penRot, houseRot: c.houseRot, marketV: c.marketV, marketName: c.marketName,
     crops: c.crops, pavers: c.pavers, tankLevel: c.tankLevel, tankColor: c.tankColor, pumpLevel: c.pumpLevel, dripOwned: c.dripOwned,
-    estate: c.estate, estateMax: c.estateMax, flag: c.flag === 'u:custom' ? DEFAULT_FLAG : c.flag, flagOwned: c.flagOwned, day: c.day, time: 0.4
+    towerOwned: c.towerOwned, estate: c.estate, estateMax: c.estateMax, flag: c.flag === 'u:custom' ? DEFAULT_FLAG : c.flag, flagOwned: c.flagOwned, day: c.day, time: 0.4
   };
 });
 // ---------- وضع الزيارة: كاميرا فقط تجول فوق مزرعة لاعب ثاني ----------
@@ -1237,6 +1253,7 @@ const actions: Record<string, () => void> = {
       if (PEN_KINDS.includes(k)) b.style.display = state.estate[k] >= 1 ? '' : 'none';
     });
     document.querySelectorAll<HTMLButtonElement>('[data-move="rest"]').forEach(b => { b.style.display = worker.owned ? '' : 'none'; });
+    $('[data-move="tower"]').style.display = state.towerOwned ? '' : 'none';
     $('[data-move="hut"]').style.display = hut.save.level ? '' : 'none';
     $('#moveMenu').classList.toggle('hidden');
     message('اختر المبنى الذي تريد نقله.');
@@ -1420,6 +1437,7 @@ $('#moveCancel').addEventListener('click', () => {
   const fresh = mv, k = fresh.kind as EstateKind;
   endMove();
   if (fresh.refund !== undefined) {   // حظيرة جديدة ما تثبتت: نشيلها ونرجّع الفلوس (أو الجواهر)
+    if (k === 'tower') setTowerOwned(false);
     state.money += fresh.refund; state.gems += fresh.refundGems ?? 0; state.estate[k] = fresh.revert?.lv ?? 0; state.estateMax[k] = fresh.revert?.max ?? 0; applyEstate(k); save(false); updateHud();
     return message(fresh.revert ? 'تم إلغاء التطوير ورجعت لك فلوسك.' : 'تم إلغاء الشراء ورجعت لك فلوسك.');
   }
@@ -1684,3 +1702,14 @@ addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight);
 });
+
+// أول شراء لاستراحة العامل أو الكوخ: اللاعب يختار المكان
+let hadRest = worker.owned, hadHut = !!hut.save.level;
+setInterval(() => {
+  if (visiting || mv || pm) return;
+  const rest = worker.owned, h = !!hut.save.level;
+  const newRest = rest && !hadRest, newHut = h && !hadHut; hadRest = rest; hadHut = h;
+  if (!newRest && !newHut) return;
+  $('#store').classList.add('hidden'); $('#side').classList.add('hidden');
+  if (newRest) beginMove('rest'); else startHutMove();
+}, 700);

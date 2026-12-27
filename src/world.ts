@@ -175,7 +175,8 @@ export function createWorld(scene: THREE.Scene) {
     rest: new THREE.Vector3(-40, 0, -22) };
   let restOwned = false, restCb: ((x: number, z: number) => void) | null = null;   // استراحة العامل: تظهر بس إذا اشترى العامل
   const penLv: Record<PenKind, number> = { coop: 0, goatpen: 0, cowpen: 0 };   // 0 = غير مبنية، 1..7 = مستوى الحظيرة
-  const placed = (k: PlaceKind) => k === 'market' ? false : k === 'rest' ? restOwned : (!isPen(k) || penLv[k] >= 1);
+  let towerOn = true;
+  const placed = (k: PlaceKind) => k === 'tower' ? towerOn : k === 'market' ? false : k === 'rest' ? restOwned : (!isPen(k) || penLv[k] >= 1);
   // h = ارتفاع العائق (تستعمله الكاميرا حتى تعرف تمرّ من فوق الجدران القصيرة)
   // الإحداثيات نسبة لمرساة المبنى
   const block = (kind: PlaceKind, dx: number, dz: number, hw: number, hd: number, active?: () => boolean, h = 3.4) =>
@@ -2441,6 +2442,7 @@ export function createWorld(scene: THREE.Scene) {
     penSpot(k: PenKind) { const a = anchors[k], e = EXT[k]; return { x: a.x + (e.minX + e.maxX) / 2, z: a.z + e.maxZ + 1.3 }; },
     /** المنتج الجاهز للاستلام بكل حظيرة (0 = ما اكو): بيض بعدد الدجاج، وسطل حليب للماعز والبقر */
     /** مستوى العلف 0..1 لكل حظيرة (-1 = ما يظهر العداد) */
+    setTowerOwned(v: boolean) { towerOn = v; },
     setPenFeed(c: Record<string, number>) { for (const k of PEN_KINDS) feedLv[k] = k === 'coop' ? -1 : (Number.isFinite(c[k]) ? c[k] : -1); },
     setPenProduce(c: Record<string, number>) { for (const k of PEN_KINDS) prodCount[k] = Math.max(0, Math.floor(c[k] ?? 0)); },
     getPenRots(): Record<string, number> { return { ...penRot }; },
