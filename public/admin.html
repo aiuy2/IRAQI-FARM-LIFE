@@ -5,13 +5,14 @@ section{background:#2d2154;border-radius:14px;padding:14px;margin-bottom:12px}
 input,button{box-sizing:border-box;font:inherit;border:0;border-radius:10px;padding:11px}
 input{width:100%;margin-bottom:8px}button{background:#7c3fd1;color:#fff;margin-left:6px}.no{background:#8c2d35}
 h2{margin:0 0 10px;font-size:18px}.o{border-top:1px solid #ffffff22;padding:10px 0}#msg{color:#ffd54a;min-height:1.5em}[hidden]{display:none}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:8px}.row>button{flex:1;margin:0}.off{background:#43346e}small{display:block;opacity:.7;font-size:13px}.amt{text-align:left;font-weight:700;white-space:nowrap}.claimed{color:#7ee2a0;opacity:1}.rejected{color:#ff9aa2;opacity:1}
 </style></head><body>
 <h1>💎 لوحة التحكم</h1><div id="msg" role="status"></div>
 <section id="login"><input id="em" type="email" placeholder="إيميل الأدمن"><input id="pw" type="password" placeholder="كلمة السر"><button id="go">دخول</button></section>
 <main id="app" hidden>
 <section><h2>شحن على ID لاعب</h2><input id="code" placeholder="ID اللاعب"><input id="amt" type="number" min="1" placeholder="عدد الجواهر"><button id="grant">اشحن</button></section>
 <section><h2>رقم واتساب الأدمن</h2><input id="wa" inputmode="tel" placeholder="9647XXXXXXXXX"><button id="savewa">حفظ الرقم</button></section>
-<section><h2>طلبات الشراء</h2><button id="ref">تحديث</button><div id="list"></div></section>
+<section><h2>طلبات الشراء</h2><button id="ref">تحديث</button><div class="row"><button id="tn"></button><button id="th"></button></div><div id="list"></div></section>
 </main>
 <script>
 const U='https://eohnxnpdbaxmfkxzmwfh.supabase.co',K='sb_publishable_0Ouz1h0G47NbX2-Ip4040A_ZzCw0vS4';
@@ -21,14 +22,29 @@ async function call(path,body){
   const t=await r.text();if(!r.ok)throw Error(t);return t?JSON.parse(t):null}
 const rpc=(f,b)=>call('/rest/v1/rpc/'+f,b);
 const run=fn=>async()=>{try{await fn()}catch(e){const m=e.message;say(m.includes('no player')?'ماكو لاعب بهذا الـ ID':m.includes('invalid')?'الإيميل أو كلمة السر غلط':m.includes('JWT')?'انتهت الجلسة، حدّث الصفحة وادخل من جديد':'صار خطأ: '+m.slice(0,120))}};
-async function load(){
-  const rows=await rpc('gem_admin_list');$('list').textContent=rows.length?'':'ماكو طلبات بعد';
-  const st={pending:'بالانتظار',approved:'موافق، ما استلمها بعد',claimed:'استلمها',rejected:'مرفوض'};
-  for(const o of rows){const d=document.createElement('div');d.className='o';
-    const p=document.createElement('p');p.textContent=`${o.name||'لاعب'} (ID: ${o.code}) يريد ${o.gems} 💎 — ${st[o.status]} — ${new Date(o.created_at).toLocaleString('ar-IQ')}`;d.append(p);
-    if(o.status==='pending')for(const [label,ok] of [['اشحن',true],['ارفض',false]]){const b=document.createElement('button');b.textContent=label;if(!ok)b.className='no';
-      b.onclick=run(async()=>{if(ok&&!confirm(`تأكد استلمت الفلوس. تشحن ${o.gems} جوهرة؟`))return;b.disabled=true;await rpc('gem_admin_decide',{p_id:o.id,p_ok:ok});say(ok?'تم الشحن ✅':'تم الرفض');await load()});d.append(b)}
-    $('list').append(d)}}
+let rows=[],tab='new',shown=10;
+async function load(){rows=await rpc('gem_admin_list');draw()}
+const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!==undefined)e.textContent=x;return e};
+function draw(){
+  const pend=rows.filter(o=>o.status==='pending'),done=rows.filter(o=>o.status!=='pending');
+  $('tn').textContent=`الجديدة (${pend.length})`;$('th').textContent=`السجل (${done.length})`;
+  $('tn').className=tab==='new'?'':'off';$('th').className=tab==='new'?'off':'';
+  const all=tab==='new'?pend:done,list=$('list');
+  list.textContent=all.length?'':(tab==='new'?'ماكو طلبات جديدة':'السجل فارغ');
+  const st={approved:'بالطريق',claimed:'وصلت',rejected:'مرفوض'};
+  for(const o of all.slice(0,shown)){
+    const d=el('div','o'),top=el('div','row'),who=el('div');
+    who.append(el('b','',o.name||'لاعب'),el('small','',`ID ${o.code} · ${new Date(o.created_at).toLocaleString('ar-IQ',{month:'numeric',day:'numeric',hour:'numeric',minute:'2-digit'})}`));
+    const amt=el('div','amt',`${o.gems.toLocaleString('en')} 💎`);
+    if(tab!=='new')amt.append(el('small',o.status,st[o.status]));
+    top.append(who,amt);d.append(top);
+    if(tab==='new'){const acts=el('div','row');
+      for(const [label,ok] of [['اشحن',true],['ارفض',false]]){const b=el('button',ok?'':'no',label);
+        b.onclick=run(async()=>{if(!confirm(ok?`تأكد استلمت الفلوس. تشحن ${o.gems} جوهرة؟`:'ترفض الطلب؟'))return;b.disabled=true;await rpc('gem_admin_decide',{p_id:o.id,p_ok:ok});say(ok?'تم الشحن ✅':'تم الرفض');await load()});acts.append(b)}
+      d.append(acts)}
+    list.append(d)}
+  if(all.length>shown){const m=el('button','off','عرض المزيد');m.onclick=()=>{shown+=10;draw()};list.append(m)}}
+$('tn').onclick=()=>{tab='new';shown=10;draw()};$('th').onclick=()=>{tab='done';shown=10;draw()};
 $('go').onclick=run(async()=>{
   token='';token=(await call('/auth/v1/token?grant_type=password',{email:$('em').value.trim(),password:$('pw').value})).access_token;
   if(!await rpc('gem_is_admin'))return say('هذا الحساب مو أدمن');
