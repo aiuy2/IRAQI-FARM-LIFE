@@ -953,3 +953,9 @@ body #storeBtn b, body #rankBtn b, body #friendsBtn b, body .wd-open b, body #me
 #adBtn { width: 68px; }
 #adBtn span { display: flex; align-items: center; justify-content: center; gap: 2px; white-space: nowrap; }
 #adBtn .gem { width: 15px; height: 15px; flex: none; }
+
+/* قائمة اللاعب بالدردشة */
+.pl-menu { position: fixed; inset: 0; z-index: 9000; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.55); pointer-events: auto; }
+.pl-card { width: min(280px, 82vw); display: flex; flex-direction: column; gap: 10px; padding: 16px; border-radius: 20px; background: #fff; color: #173a8a; text-align: center; }
+.pl-btn { padding: 12px; border: 0; border-radius: 14px; font: inherit; font-weight: 800; color: #fff; background: linear-gradient(180deg, #38b6ff, #0a6cf0); }
+.pl-btn.no { background: #8c2d35; }

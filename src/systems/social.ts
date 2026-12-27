@@ -270,7 +270,20 @@ export function initSocial() {
       b.appendChild(mk('div', 'fr-time', timeOf(m.created_at)));
       const rowEl = mk('div', 'fr-mrow' + (mine ? ' mine' : ''));
       const av = avatarEl(m.sender_id, mine ? who.name : m.sender_name);
-      if (!mine) { const go = () => void startVisit(m.sender_id); for (const el of [av, fromEl]) { el.classList.add('vs-tap'); el.addEventListener('click', go); } }
+      if (!mine) { const go = () => {
+          document.querySelector('.pl-menu')?.remove();
+          const veil = mk('div', 'pl-menu'), card = mk('div', 'pl-card'); card.dir = 'rtl';
+          const close = () => veil.remove();
+          card.append(mk('b', '', m.sender_name),
+            btn('➕ طلب صداقة', 'pl-btn', () => { close(); void (async () => {
+              try { await api('friendships', { method: 'POST', body: { from_id: who.id, to_id: m.sender_id }, prefer: 'return=minimal' }); say('انرسل طلب الصداقة ✅'); }
+              catch (e) { const t = String((e as Error)?.message ?? e); say(t.includes('23505') || t.includes('duplicate') ? 'أنتم أصدقاء أو الطلب مرسول من قبل' : errText(e)); }
+            })(); }),
+            btn('🌾 زيارة المزرعة', 'pl-btn', () => { close(); void startVisit(m.sender_id); }),
+            btn('إغلاق', 'pl-btn no', close));
+          veil.addEventListener('click', e => { if (e.target === veil) close(); });
+          veil.appendChild(card); document.body.appendChild(veil);
+        }; for (const el of [av, fromEl]) { el.classList.add('vs-tap'); el.addEventListener('click', go); } }
       if (mine) rowEl.append(av, b); else rowEl.append(b, av);
       list.appendChild(rowEl);
       if (nearEnd || mine) list.scrollTop = list.scrollHeight;
