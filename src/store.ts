@@ -278,7 +278,15 @@ export function initStore(onPick: (name: string) => void = () => {}, shop?: Wate
       btn.className = 'store-buy';
       if (r.status === 'available' || r.btn) {
         btn.textContent = r.btn ?? 'شراء';
-        btn.addEventListener('click', () => { src.buy(r.id); renderWater(src); });
+        let asked = 0;
+        btn.addEventListener('click', () => {
+          if (r.gem && r.status === 'available' && Date.now() - asked > 3000) {   // شراء بالجواهر: ضغطة ثانية للتأكيد
+            asked = Date.now(); btn.textContent = 'تأكيد الشراء؟';
+            setTimeout(() => { if (Date.now() - asked >= 3000) btn.textContent = r.btn ?? 'شراء'; }, 3100);
+            return;
+          }
+          src.buy(r.id); renderWater(src);
+        });
       } else {
         btn.textContent = r.label ?? (r.status === 'current' ? '✅ الحالي' : r.status === 'locked' ? '🔒' : 'مملوك');
         btn.disabled = true;
