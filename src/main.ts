@@ -387,7 +387,7 @@ function updateHud() {
   } else penBox.classList.add('hidden');
   const n = farm.nearest(player.position, plantReach());
   $('#hint').textContent = n
-    ? CROPS[n.type].decor ? `${CROPS[n.type].icon} ${CROPS[n.type].name} · للزينة 🌸` : `${CROPS[n.type].icon} ${n.fruit >= 1 ? 'ناضج — اضغط حصاد' : n.growth < 1 ? `نمو ${Math.round(n.growth * 100)}%` : `الثمر ${Math.round(n.fruit * 100)}%`} · ماء ${Math.round(n.water * 100)}%${n.water < 0.12 ? ' ⚠ عطشان' : ''}`
+    ? CROPS[n.type].decor ? `${CROPS[n.type].icon} ${plantName(n.type)} · للزينة 🌸` : `${CROPS[n.type].icon} ${plantName(n.type)} · ${n.fruit >= 1 ? 'ناضج — اضغط حصاد' : n.growth < 1 ? `نمو ${Math.round(n.growth * 100)}%` : `الثمر ${Math.round(n.fruit * 100)}%`} · ماء ${Math.round(n.water * 100)}%${n.water < 0.12 ? ' ⚠ عطشان' : ''}`
     : '';
 }
 
@@ -1269,10 +1269,12 @@ let editing: Crop | null = null;
 const pmDelete = $('#pmDelete');
 const refundOf = (type: CropType) => Math.round(CROPS[type].seedCost * tool.refundRate());
 const refundText = (c: Crop) => fmt(refundOf(c.type));   // الحذف يرجّع عملات حسب سعر الشتلة، حتى لو انشترت بالجواهر
+/** اسم الصنف كما يظهر على الزرعة: «نخيل البرحي» بالمتجر ← «نخلة البرحي» */
+function plantName(type: CropType) { return CROPS[type].name.replace(/^نخيل /, 'نخلة '); }
 function openPlantMenu(c: Crop) {
   editing = c;
   const def = CROPS[c.type];
-  $('#pmTitle').textContent = `${def.icon} ${def.name}`;
+  $('#pmTitle').textContent = `${def.icon} ${plantName(c.type)}`;
   const st = c.growth < 1 ? `نمو ${Math.round(c.growth * 100)}%` : c.fruit >= 1 ? 'ناضج ✅' : `الثمر ${Math.round(c.fruit * 100)}%`;
   $('#pmInfo').textContent = def.decor ? 'للزينة فقط 🌸' : `${st} · ماء ${Math.round(c.water * 100)}%`;
   pmDelete.classList.remove('armed'); pmDelete.textContent = '🗑️ حذف';
