@@ -12,6 +12,7 @@ h2{margin:0 0 10px;font-size:18px}.o{border-top:1px solid #ffffff22;padding:10px
 <main id="app" hidden>
 <section><h2>شحن على ID لاعب</h2><input id="code" placeholder="ID اللاعب"><input id="amt" type="number" min="1" placeholder="عدد الجواهر"><button id="grant">اشحن</button></section>
 <section><h2>رقم واتساب الأدمن</h2><input id="wa" inputmode="tel" placeholder="9647XXXXXXXXX"><button id="savewa">حفظ الرقم</button></section>
+<section><h2>الإعلانات</h2><input id="adurl" placeholder="رابط فيديو أو صورة (YouTube أو mp4)"><input id="adcl" placeholder="معرّف Google: ca-pub-… (اختياري)"><button id="savead">حفظ الإعلان</button></section>
 <section><h2>طلبات الشراء</h2><button id="ref">تحديث</button><div class="row"><button id="tn"></button><button id="th"></button></div><div id="list"></div></section>
 </main>
 <script>
@@ -48,11 +49,12 @@ $('tn').onclick=()=>{tab='new';shown=10;draw()};$('th').onclick=()=>{tab='done';
 $('go').onclick=run(async()=>{
   token='';token=(await call('/auth/v1/token?grant_type=password',{email:$('em').value.trim(),password:$('pw').value})).access_token;
   if(!await rpc('gem_is_admin'))return say('هذا الحساب مو أدمن');
-  $('login').hidden=true;$('app').hidden=false;say('');$('wa').value=await rpc('gem_whatsapp')||'';await load()});
+  $('login').hidden=true;$('app').hidden=false;say('');$('wa').value=await rpc('gem_whatsapp')||'';await load();const c=(await rpc('gem_ads'))[0];if(c){$('adurl').value=c.url;$('adcl').value=c.client}});
 $('grant').onclick=run(async()=>{const c=$('code').value.trim(),n=+$('amt').value;
   if(!c||!Number.isInteger(n)||n<1)return say('اكتب الـ ID وعدد صحيح');
   if(!confirm(`تشحن ${n} جوهرة للـ ID ${c}؟`))return;
   const name=await rpc('gem_admin_grant',{p_code:c,p_gems:n});say(`تم شحن ${n} جوهرة إلى ${name} ✅`);$('amt').value='';await load()});
 $('savewa').onclick=run(async()=>{await rpc('gem_admin_whatsapp',{p_num:$('wa').value});say('انحفظ الرقم ✅')});
+$('savead').onclick=run(async()=>{await rpc('gem_admin_ads',{p_url:$('adurl').value,p_client:$('adcl').value});say('انحفظ الإعلان ✅')});
 $('ref').onclick=run(load);
 </script></body></html>

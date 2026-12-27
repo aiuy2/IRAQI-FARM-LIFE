@@ -14,6 +14,7 @@ import { FlagPole, openFlagPanel, FLAG_PRICE_GEMS, DEFAULT_FLAG } from './system
 import { initStore, type ShopRow, type PaverShop } from './store';
 import { initSocial } from './systems/social';
 import { buyOnWhatsApp, watchGems } from './systems/gemshop';
+import { initAds } from './systems/ads';
 import { initProfile, titleText } from './systems/profile';
 import { initAudio } from './systems/audio';
 import { Pavers, PAVERS, PAVER_BY_ID, PAVER_REFUND, paverThumb, PAVER_LIMIT, type PaverItem, type PaverResult } from './systems/pavers';
@@ -923,6 +924,7 @@ if (marketRefund && !visiting) { save(false); setTimeout(() => message(`انحذ
 $('#menuToggle').addEventListener('click', () => $('#side').classList.toggle('hidden'));
 // ---------- الأصدقاء والمراسلة ----------
 const social = initSocial();
+if (!visiting) initAds(n => { addGems(n); save(false); }, t => message(t, 3500));
 if (!visiting) watchGems((n, pack) => {
   if (pack && !state.usedTopupGifts.includes(pack)) state.usedTopupGifts.push(pack);
   addGems(n); save(false); message(`✅ انشحن حسابك: ${n} جوهرة 💎`, 5000);

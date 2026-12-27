@@ -1,0 +1,65 @@
+// إعلانات اختيارية: كل إعلان مكتمل = 3 جواهر (Google ← إعلان الأدمن ← تجريبي)
+import { api, socialConfigured } from './social';
+const REWARD = 3, DAILY = 20, SECONDS = 15, KEY = 'iraqi-farm-life-ads';
+
+export function initAds(give: (n: number) => void, say: (t: string) => void) {
+  let url = '', client = '', busy = false;
+  const w = window as unknown as { adsbygoogle: any[] };
+  if (socialConfigured) void api<{ url: string; client: string }[]>('rpc/gem_ads', { method: 'POST', body: {} }).then(r => {
+    url = r[0]?.url ?? ''; client = r[0]?.client ?? '';
+    if (!client) return;
+    w.adsbygoogle = w.adsbygoogle || [];
+    const s = document.createElement('script'); s.async = true; s.dataset.adClient = client;
+    s.src = `https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${encodeURIComponent(client)}`;
+    document.head.appendChild(s);
+  }).catch(() => { /* ماكو نت: يشتغل التجريبي */ });
+
+  const today = () => new Date().toLocaleDateString('en-CA');
+  const count = () => { try { const v = JSON.parse(localStorage.getItem(KEY) ?? '{}'); return v.d === today() ? Number(v.n) || 0 : 0; } catch { return 0; } };
+  const reward = () => {
+    try { localStorage.setItem(KEY, JSON.stringify({ d: today(), n: count() + 1 })); } catch { /* ignore */ }
+    give(REWARD);
+  };
+
+  function own() {
+    const box = document.createElement('div'); box.id = 'adBox';
+    const yt = url.match(/(?:youtu\.be\/|v=|shorts\/)([\w-]{11})/);
+    const media = document.createElement(yt ? 'iframe' : /\.(png|jpe?g|webp|gif)(\?|$)/i.test(url) ? 'img' : url ? 'video' : 'div') as any;
+    if (yt) { media.src = `https://www.youtube.com/embed/${yt[1]}?autoplay=1&playsinline=1`; media.allow = 'autoplay'; }
+    else if (url) { media.src = url; media.autoplay = media.playsInline = media.loop = true; }
+    else media.textContent = '📺 إعلان تجريبي';
+    const bar = document.createElement('b'), x = document.createElement('button');
+    x.textContent = '✕ إغلاق';
+    let left = SECONDS;
+    const done = () => { clearInterval(t); box.remove(); busy = false; };
+    const tick = () => { bar.textContent = `الجائزة بعد ${left} ثانية`; };
+    const t = setInterval(() => {
+      if (document.hidden) return;
+      if (--left > 0) return tick();
+      done(); reward();
+    }, 1000);
+    x.onclick = () => { done(); say('سديت الإعلان قبل ما يخلص، ماكو جواهر'); };
+    tick(); box.append(bar, media, x); document.body.appendChild(box);
+  }
+
+  function watch() {
+    if (busy) return;
+    if (count() >= DAILY) return say(`خلصت إعلانات اليوم (${DAILY})، ارجع باچر`);
+    busy = true;
+    if (!client) return own();
+    let settled = false, shown = false;
+    const fallback = () => { if (!settled && !shown) { settled = true; own(); } };
+    setTimeout(fallback, 4000);
+    w.adsbygoogle.push({
+      type: 'reward', name: 'gems',
+      beforeReward: (show: () => void) => { if (!settled) { shown = true; show(); } },
+      adViewed: () => { if (shown) reward(); },
+      adDismissed: () => { /* بدون جائزة */ },
+      adBreakDone: () => { if (shown) { settled = true; busy = false; } else fallback(); }
+    });
+  }
+
+  const b = document.createElement('button'); b.id = 'adBtn'; b.type = 'button';
+  b.innerHTML = `<b>🎬</b><span>إعلان +${REWARD}💎</span>`;
+  b.onclick = watch; document.body.appendChild(b);
+}

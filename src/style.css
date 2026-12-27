@@ -941,3 +941,12 @@ body #autoBtn { bottom: calc(max(28px, env(safe-area-inset-bottom)) + 172px); }
 .lb-offline .retry { margin-top: 8px; background: linear-gradient(180deg, #f0a62c, #a9600f); }
 /* زر الإغلاق ما يختفي ورا شريط التلفون */
 body .lb-top .lb-x { top: calc(max(env(safe-area-inset-top, 0px), 30px) + 6px); z-index: 2; }
+
+/* ترتيب الأزرار: عمود أصغر على اليسار، وزر الإعلانات على اليمين */
+:root { --ui-size: 48px; --ui-step: 55px; }
+body #storeBtn b, body #rankBtn b, body #friendsBtn b, body .wd-open b, body #menuToggle b { font-size: 19px; line-height: 23px; }
+#adBtn { position: fixed; right: max(8px, env(safe-area-inset-right)); top: calc(var(--ui-top) + 116px); width: 62px; height: 52px; padding: 0; border: 2px solid #e6b94a; border-radius: 16px; color: #fff; font: 800 10px inherit; background: linear-gradient(180deg, #7c3fd1, #47208a); }
+#adBtn b { display: block; font-size: 20px; }
+#adBox { position: fixed; inset: 0; z-index: 9999; background: #000; color: #fff; display: flex; flex-direction: column; gap: 14px; align-items: center; justify-content: center; }
+#adBox > video, #adBox > iframe, #adBox > img, #adBox > div { width: 100%; height: 60%; border: 0; object-fit: contain; display: flex; align-items: center; justify-content: center; font-size: 26px; }
+#adBox button { padding: 12px 24px; border: 0; border-radius: 12px; background: #8c2d35; color: #fff; font: inherit; }
