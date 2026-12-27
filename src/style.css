@@ -959,3 +959,10 @@ body #storeBtn b, body #rankBtn b, body #friendsBtn b, body .wd-open b, body #me
 .pl-card { width: min(280px, 82vw); display: flex; flex-direction: column; gap: 10px; padding: 16px; border-radius: 20px; background: #fff; color: #173a8a; text-align: center; }
 .pl-btn { padding: 12px; border: 0; border-radius: 14px; font: inherit; font-weight: 800; color: #fff; background: linear-gradient(180deg, #38b6ff, #0a6cf0); }
 .pl-btn.no { background: #8c2d35; }
+
+/* وضع الزيارة: المشهد والعصا وأزرار التقريب فقط */
+body.visiting * { visibility: hidden !important; }
+body.visiting .vs-keep, body.visiting #joyZone, body.visiting #joyZone *, body.visiting .vs-ctl, body.visiting .vs-ctl * { visibility: visible !important; }
+.vs-ctl { position: fixed; z-index: 50; right: max(12px, env(safe-area-inset-right)); bottom: max(40px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 12px; }
+.vs-ctl button { width: 54px; height: 54px; border: 2px solid #e6b94a; border-radius: 50%; background: rgba(16,45,34,.8); color: #fff; font-size: 24px; pointer-events: auto; }
+.vs-ctl button:first-child { position: fixed; top: max(10px, env(safe-area-inset-top)); right: max(10px, env(safe-area-inset-right)); width: 38px; height: 38px; font-size: 16px; }

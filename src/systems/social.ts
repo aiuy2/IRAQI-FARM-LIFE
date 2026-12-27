@@ -130,7 +130,7 @@ let farmSource: (() => unknown) | null = null, lastPub = '', pubBusy = false;
 async function publishFarm() {
   if (!farmSource || visiting || pubBusy || !socialConfigured || !(session || readSession())) return;
   const json = JSON.stringify(farmSource());
-  if (json === lastPub || json.length > 300000) return;
+  if (json === lastPub || json.length > 390000) return;
   pubBusy = true;
   try {
     const s = await ensureSession();

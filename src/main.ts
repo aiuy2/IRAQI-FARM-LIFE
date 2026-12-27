@@ -6,7 +6,7 @@ import { houseToWorld, houseToLocal } from './systems/houseRot';
 import { createPlayer } from './player';
 import { initWardrobe } from './systems/wardrobe';
 import { initLevels, track } from './systems/levels';
-import { loadGame, saveGame, visiting, type SaveData } from './systems/save';
+import { loadGame, saveGame, visiting, endVisit, type SaveData } from './systems/save';
 import { FarmSystems, type Crop } from './systems/farm';
 import { setFoliageLight } from './systems/trees';
 import { HouseUpgrade } from './systems/houseUpgrade';
@@ -51,7 +51,8 @@ const makeRenderer = () => {
   throw err;
 };
 const renderer = makeRenderer();
-renderer.setPixelRatio(Math.min(devicePixelRatio, quality === 'high' ? 2 : quality === 'medium' ? 1.5 : 1));   // دقة أقل = أسرع بكثير عند الاقتراب من الأشجار
+renderer.setPixelRatio(Math.min(devicePixelRatio, quality === 'high' ? 2 : quality === 'medium' ? 1.5 : 1));
+if (visiting) renderer.setPixelRatio(Math.min(devicePixelRatio, 2.5));   // الزيارة: دقة عالية حتى يشوف براحته   // دقة أقل = أسرع بكثير عند الاقتراب من الأشجار
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = quality !== 'low';
 renderer.shadowMap.type = quality === 'high' ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
@@ -968,12 +969,8 @@ function save(manual: boolean) {
 }
 // لقطة مزرعتك للزوار: بس الشكل (مزروعات/بيت/أرصفة/بوابة…) بدون فلوس ولا جواهر ولا مخزون
 social.setFarmSource(() => {
-  const c = collect();
-  return {
-    houseBuilt: c.houseBuilt, houseLevel: c.houseLevel, places: c.places, penRot: c.penRot, houseRot: c.houseRot, marketV: c.marketV, marketName: c.marketName,
-    crops: c.crops, pavers: c.pavers, tankLevel: c.tankLevel, tankColor: c.tankColor, pumpLevel: c.pumpLevel, dripOwned: c.dripOwned,
-    towerOwned: c.towerOwned, estate: c.estate, estateMax: c.estateMax, flag: c.flag === 'u:custom' ? DEFAULT_FLAG : c.flag, flagOwned: c.flagOwned, day: c.day, time: 0.4
-  };
+  const { money, gems, usedTopupGifts, boostEnds, lastDaily, inventory, player: _p, buildEndsAt: _b, weather, ...farmData } = collect() as ReturnType<typeof collect> & Record<string, unknown>;
+  return { ...farmData, flag: farmData.flag === 'u:custom' ? DEFAULT_FLAG : farmData.flag, time: 0.4 };
 });
 // ---------- وضع الزيارة: كاميرا فقط تجول فوق مزرعة لاعب ثاني ----------
 let visitR = 18;
@@ -1052,6 +1049,15 @@ canvas.addEventListener('pointerup', e => {
   if (tap) onCanvasTap(e.clientX, e.clientY);
 });
 canvas.addEventListener('pointercancel', endDrag);
+if (visiting) {   // بالزيارة: بس العصا والتقريب والتبعيد وزر خروج صغير
+  document.body.appendChild($('#joyZone'));
+  canvas.classList.add('vs-keep');
+  const ctl = document.createElement('div'); ctl.className = 'vs-ctl';
+  for (const [text, fn] of [['✕', () => endVisit()], ['＋', () => { visitR = Math.max(4, visitR * 0.75); }], ['－', () => { visitR = Math.min(46, visitR * 1.33); }]] as [string, () => void][]) {
+    const b = document.createElement('button'); b.type = 'button'; b.textContent = text; b.addEventListener('click', fn); ctl.appendChild(b);
+  }
+  document.body.appendChild(ctl);
+}
 if (visiting) {   // التكبير والتصغير بالإصبعين (أو عجلة الماوس)
   canvas.addEventListener('pointerdown', e => { touches.set(e.pointerId, { x: e.clientX, y: e.clientY }); pinchD = 0; });
   canvas.addEventListener('pointermove', e => {
@@ -1059,12 +1065,12 @@ if (visiting) {   // التكبير والتصغير بالإصبعين (أو ع
     touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (touches.size !== 2) return;
     const [a, b] = [...touches.values()], d = Math.hypot(a.x - b.x, a.y - b.y);
-    if (pinchD > 0 && d > 0) visitR = THREE.MathUtils.clamp(visitR * pinchD / d, 7, 46);
+    if (pinchD > 0 && d > 0) visitR = THREE.MathUtils.clamp(visitR * pinchD / d, 4, 46);
     pinchD = d;
   });
   const lift = (e: PointerEvent) => { touches.delete(e.pointerId); pinchD = 0; };
   canvas.addEventListener('pointerup', lift); canvas.addEventListener('pointercancel', lift);
-  canvas.addEventListener('wheel', e => { visitR = THREE.MathUtils.clamp(visitR + Math.sign(e.deltaY) * 2, 7, 46); }, { passive: true });
+  canvas.addEventListener('wheel', e => { visitR = THREE.MathUtils.clamp(visitR + Math.sign(e.deltaY) * 2, 4, 46); }, { passive: true });
 }
 
 const dist = (v: THREE.Vector3) => Math.hypot(v.x - player.position.x, v.z - player.position.z);
