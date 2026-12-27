@@ -1,0 +1,42 @@
+<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>لوحة تحكم الجواهر</title>
+<style>
+body{margin:0 auto;max-width:520px;padding:14px;background:#1d1438;color:#fff;font-family:system-ui}
+section{background:#2d2154;border-radius:14px;padding:14px;margin-bottom:12px}
+input,button{box-sizing:border-box;font:inherit;border:0;border-radius:10px;padding:11px}
+input{width:100%;margin-bottom:8px}button{background:#7c3fd1;color:#fff;margin-left:6px}.no{background:#8c2d35}
+h2{margin:0 0 10px;font-size:18px}.o{border-top:1px solid #ffffff22;padding:10px 0}#msg{color:#ffd54a;min-height:1.5em}[hidden]{display:none}
+</style></head><body>
+<h1>💎 لوحة التحكم</h1><div id="msg" role="status"></div>
+<section id="login"><input id="em" type="email" placeholder="إيميل الأدمن"><input id="pw" type="password" placeholder="كلمة السر"><button id="go">دخول</button></section>
+<main id="app" hidden>
+<section><h2>شحن على ID لاعب</h2><input id="code" placeholder="ID اللاعب"><input id="amt" type="number" min="1" placeholder="عدد الجواهر"><button id="grant">اشحن</button></section>
+<section><h2>رقم واتساب الأدمن</h2><input id="wa" inputmode="tel" placeholder="9647XXXXXXXXX"><button id="savewa">حفظ الرقم</button></section>
+<section><h2>طلبات الشراء</h2><button id="ref">تحديث</button><div id="list"></div></section>
+</main>
+<script>
+const U='https://eohnxnpdbaxmfkxzmwfh.supabase.co',K='sb_publishable_0Ouz1h0G47NbX2-Ip4040A_ZzCw0vS4';
+let token='';const $=i=>document.getElementById(i),say=t=>$('msg').textContent=t;
+async function call(path,body){
+  const r=await fetch(U+path,{method:'POST',headers:{apikey:K,'Content-Type':'application/json',...(token&&{Authorization:'Bearer '+token})},body:JSON.stringify(body||{})});
+  const t=await r.text();if(!r.ok)throw Error(t);return t?JSON.parse(t):null}
+const rpc=(f,b)=>call('/rest/v1/rpc/'+f,b);
+const run=fn=>async()=>{try{await fn()}catch(e){const m=e.message;say(m.includes('no player')?'ماكو لاعب بهذا الـ ID':m.includes('invalid')?'الإيميل أو كلمة السر غلط':m.includes('JWT')?'انتهت الجلسة، حدّث الصفحة وادخل من جديد':'صار خطأ: '+m.slice(0,120))}};
+async function load(){
+  const rows=await rpc('gem_admin_list');$('list').textContent=rows.length?'':'ماكو طلبات بعد';
+  const st={pending:'بالانتظار',approved:'موافق، ما استلمها بعد',claimed:'استلمها',rejected:'مرفوض'};
+  for(const o of rows){const d=document.createElement('div');d.className='o';
+    const p=document.createElement('p');p.textContent=`${o.name||'لاعب'} (ID: ${o.code}) يريد ${o.gems} 💎 — ${st[o.status]} — ${new Date(o.created_at).toLocaleString('ar-IQ')}`;d.append(p);
+    if(o.status==='pending')for(const [label,ok] of [['اشحن',true],['ارفض',false]]){const b=document.createElement('button');b.textContent=label;if(!ok)b.className='no';
+      b.onclick=run(async()=>{if(ok&&!confirm(`تأكد استلمت الفلوس. تشحن ${o.gems} جوهرة؟`))return;b.disabled=true;await rpc('gem_admin_decide',{p_id:o.id,p_ok:ok});say(ok?'تم الشحن ✅':'تم الرفض');await load()});d.append(b)}
+    $('list').append(d)}}
+$('go').onclick=run(async()=>{
+  token='';token=(await call('/auth/v1/token?grant_type=password',{email:$('em').value.trim(),password:$('pw').value})).access_token;
+  if(!await rpc('gem_is_admin'))return say('هذا الحساب مو أدمن');
+  $('login').hidden=true;$('app').hidden=false;say('');$('wa').value=await rpc('gem_whatsapp')||'';await load()});
+$('grant').onclick=run(async()=>{const c=$('code').value.trim(),n=+$('amt').value;
+  if(!c||!Number.isInteger(n)||n<1)return say('اكتب الـ ID وعدد صحيح');
+  if(!confirm(`تشحن ${n} جوهرة للـ ID ${c}؟`))return;
+  const name=await rpc('gem_admin_grant',{p_code:c,p_gems:n});say(`تم شحن ${n} جوهرة إلى ${name} ✅`);$('amt').value='';await load()});
+$('savewa').onclick=run(async()=>{await rpc('gem_admin_whatsapp',{p_num:$('wa').value});say('انحفظ الرقم ✅')});
+$('ref').onclick=run(load);
+</script></body></html>

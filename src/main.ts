@@ -13,6 +13,7 @@ import { HouseUpgrade } from './systems/houseUpgrade';
 import { FlagPole, openFlagPanel, FLAG_PRICE_GEMS, DEFAULT_FLAG } from './systems/flag';
 import { initStore, type ShopRow, type PaverShop } from './store';
 import { initSocial } from './systems/social';
+import { buyOnWhatsApp, watchGems } from './systems/gemshop';
 import { initProfile, titleText } from './systems/profile';
 import { initAudio } from './systems/audio';
 import { Pavers, PAVERS, PAVER_BY_ID, PAVER_REFUND, paverThumb, PAVER_LIMIT, type PaverItem, type PaverResult } from './systems/pavers';
@@ -836,14 +837,10 @@ function spendGems(cost: number): boolean {
 const gemShop = {
   money: () => state.gems,
   topups: () => GEM_TOPUPS.map(g => state.usedTopupGifts.includes(g.id) ? { ...g, bonus: 0 } : g),
-  /** شحن تجريبي: يضيف الجواهر مباشرة (لاحقاً يُربط بالدفع الحقيقي) ويرجّع المجموع اللي انضاف */
   topup(id: string): number {
     const pk = GEM_TOPUPS.find(g => g.id === id); if (!pk) return 0;
-    const first = !state.usedTopupGifts.includes(pk.id);
-    const n = pk.gems + (first ? pk.bonus : 0);
-    if (first) state.usedTopupGifts.push(pk.id);
-    state.gems += n; save(false); updateHud();
-    return n;
+    buyOnWhatsApp(id, pk.gems + (state.usedTopupGifts.includes(id) ? 0 : pk.bonus), t => message(t, 4000));
+    return 0;   // الجواهر توصل بعد موافقة الأدمن
   },
   rows(): ShopRow[] {
     const boostOn = Date.now() < state.boostEnds;
@@ -908,6 +905,10 @@ if (marketRefund && !visiting) { save(false); setTimeout(() => message(`انحذ
 $('#menuToggle').addEventListener('click', () => $('#side').classList.toggle('hidden'));
 // ---------- الأصدقاء والمراسلة ----------
 const social = initSocial();
+if (!visiting) watchGems((n, pack) => {
+  if (pack && !state.usedTopupGifts.includes(pack)) state.usedTopupGifts.push(pack);
+  addGems(n); save(false); message(`✅ انشحن حسابك: ${n} جوهرة 💎`, 5000);
+});
 $('#friendsBtn').addEventListener('click', () => social.open());
 $('#friendsSide').addEventListener('click', () => { $('#side').classList.add('hidden'); social.open(); });
 // ---------- الإعدادات والبروفايل (زر الترس) ----------
