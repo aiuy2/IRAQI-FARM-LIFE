@@ -406,12 +406,12 @@ const waterShop = {
     TANK_TIERS.forEach((t, i) => rows.push({
       id: `tank:${i}`, name: t.name, emoji: TANK_ICONS[i], bg: ['#5c8fb8', '#3b7bb8', '#2f64a8', '#244f8f'][i],
       desc: i === 0 ? 'الخزان الأساسي' : `خزان أطول وأكبر — يشيل الخزان الحالي ويحط هذا مكانه`,
-      price: t.cost, status: i === state.tankLevel ? 'current' : i < state.tankLevel ? 'owned' : 'available'
+      price: t.gems ?? t.cost, gem: !!t.gems, status: i === state.tankLevel ? 'current' : i < state.tankLevel ? 'owned' : 'available'
     }));
     PUMP_TIERS.forEach((p, i) => rows.push({
       id: `pump:${i}`, name: p.name, emoji: '🔌', bg: ['#5d6d7e', '#7a6a3a', '#a0522d'][i],
       desc: `${fmt(p.lps)} لتر بالثانية`,
-      price: p.cost, status: i === state.pumpLevel ? 'current' : i < state.pumpLevel ? 'owned' : 'available'
+      price: p.gems ?? p.cost, gem: !!p.gems, status: i === state.pumpLevel ? 'current' : i < state.pumpLevel ? 'owned' : 'available'
     }));
     rows.push(state.dripOwned
       ? { id: 'drip', name: 'منظومة التنقيط', emoji: '💦', bg: '#2f7fa8', price: 0, status: 'owned',
@@ -425,14 +425,16 @@ const waterShop = {
     const [kind, idx] = id.split(':'); const lv = Number(idx);
     if (kind === 'tank') {
       const t = TANK_TIERS[lv]; if (!t || lv <= state.tankLevel) return message('عندك خزان بهذا الحجم أو أكبر.');
-      if (state.money < t.cost) return message(`${t.name} سعره ${fmt(t.cost)} د.ع، رصيدك ما يكفي.`);
-      state.money -= t.cost; state.tankLevel = lv;
+      if (t.gems ? state.gems < t.gems : state.money < t.cost) return message(t.gems ? `${t.name} سعره ${fmt(t.gems)} جوهرة 💎، وعندك ${fmt(state.gems)}.` : `${t.name} سعره ${fmt(t.cost)} د.ع، رصيدك ما يكفي.`);
+      if (t.gems) state.gems -= t.gems; else state.money -= t.cost;
+      updateHud(); state.tankLevel = lv;
       world.setTankLevel(lv); world.setTankFraction(state.tank / tankCap());
       save(false); return message(`تم شراء ${t.name} ✅ وانتصب مكان الخزان القديم.`);
     }
     const p = PUMP_TIERS[lv]; if (!p || lv <= state.pumpLevel) return message('عندك مضخة بهذه القوة أو أقوى.');
-    if (state.money < p.cost) return message(`${p.name} سعرها ${fmt(p.cost)} د.ع، رصيدك ما يكفي.`);
-    state.money -= p.cost; state.pumpLevel = lv; save(false);
+    if (p.gems ? state.gems < p.gems : state.money < p.cost) return message(p.gems ? `${p.name} سعرها ${fmt(p.gems)} جوهرة 💎، وعندك ${fmt(state.gems)}.` : `${p.name} سعرها ${fmt(p.cost)} د.ع، رصيدك ما يكفي.`);
+    if (p.gems) state.gems -= p.gems; else state.money -= p.cost;
+      updateHud(); state.pumpLevel = lv; save(false);
     message(`تم شراء ${p.name} ✅ (${fmt(p.lps)} لتر بالثانية).`);
   }
 };

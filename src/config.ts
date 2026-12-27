@@ -240,17 +240,17 @@ export const CROP_ORDER: CropType[] = Object.keys(CROPS);
 export const REFUND_RATE = 0.5;       // نسبة المبلغ اللي يرجع لك لمن تحذف نبتة أو تبدّلها (50%)
 export const START_MONEY = 250000;
 // خزانات الماء: كل مستوى أعلى وأعرض من اللي قبله (الارتفاع والشكل بملف world.ts)
-export const TANK_TIERS = [
+export const TANK_TIERS: { name: string; cap: number; cost: number; gems?: number }[] = [
   { name: 'خزان 10,000 لتر', cap: 10000,  cost: 0 },
-  { name: 'خزان 50,000 لتر', cap: 50000,  cost: 150000 },
-  { name: 'خزان 100,000 لتر', cap: 100000, cost: 300000 },
-  { name: 'خزان 250,000 لتر', cap: 250000, cost: 700000 }
+  { name: 'خزان 50,000 لتر', cap: 50000,  cost: 500000 },
+  { name: 'خزان 100,000 لتر', cap: 100000, cost: 1000000 },
+  { name: 'خزان 250,000 لتر', cap: 250000, cost: 0, gems: 5000 }
 ];
 // المضخات: لتر بالثانية (كلما قويت المضخة ملّت الخزانات الكبيرة أسرع)
-export const PUMP_TIERS = [
+export const PUMP_TIERS: { name: string; lps: number; cost: number; gems?: number }[] = [
   { name: 'مضخة عادية', lps: 150,  cost: 0 },
   { name: 'مضخة قوية', lps: 500,  cost: 120000 },
-  { name: 'مضخة صناعية', lps: 1500, cost: 350000 }
+  { name: 'مضخة صناعية', lps: 1500, cost: 0, gems: 1800 }
 ];
 export const TANK_CAPACITY = TANK_TIERS[0].cap;   // السعة الأساسية (للتوافق)
 export const PUMP_COST_PER_LITRE = 1;    // كهرباء: 1000 د.ع لكل 1000 لتر
