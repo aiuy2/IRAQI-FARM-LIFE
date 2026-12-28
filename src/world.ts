@@ -1520,7 +1520,7 @@ export function createWorld(scene: THREE.Scene) {
     if (lv < 1) return;
     const rot = preview ? 0 : penRot[k], inner = new THREE.Group(); inner.rotation.y = rot * Math.PI / 2; g.add(inner);
     const on = () => penLv[k] >= 1;
-    const { w, d } = preview ? { w: PEN_ACROSS, d: PEN_DIM[k].d * (1 + PEN_SCALE_PER_LV * (lv - 1)) } : penLocal(k, lv, rot), hx = w / 2, hz = d / 2, gap = 2.4 + 0.3 * (lv - 1);
+    const { w, d } = preview ? { w: PEN_ACROSS, d: 6 + 0.35 * (lv - 1) } : penLocal(k, lv, rot), hx = w / 2, hz = d / 2, gap = 2.4 + 0.3 * (lv - 1);
     const fh = 1.1 + 0.04 * (lv - 1);
     const odd = rot % 2 === 1;
     const ext = odd ? { minX: -hz, maxX: hz, minZ: -hx, maxZ: hx } : { minX: -hx, maxX: hx, minZ: -hz, maxZ: hz };
@@ -1663,7 +1663,7 @@ export function createWorld(scene: THREE.Scene) {
     const g = new THREE.Group();
     buildPen(k, lv, g);
     const a: AnimalKind = k === 'coop' ? 'chicken' : k === 'goatpen' ? 'goat' : 'cow';
-    const d = PEN_DIM[k].d * (1 + PEN_SCALE_PER_LV * (Math.min(lv, PEN_SIZE_MAX) - 1));
+    const d = 6 + 0.35 * (Math.min(lv, PEN_SIZE_MAX) - 1);
     const n = a === 'chicken' ? 3 + lv : a === 'goat' ? 2 + Math.ceil(lv / 2) : 1 + Math.ceil(lv / 2);
     for (let i = 0; i < n; i++) {   // صفّين قدّام، حتى يبينون بالصورة
       const m = makeAnimal(a), col = Math.floor(i / 2), cols = Math.ceil(n / 2);

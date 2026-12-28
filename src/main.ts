@@ -636,10 +636,7 @@ function penThumb(kind: 'coop' | 'goatpen' | 'cowpen', lv: number) {
   const key = `${kind}:${lv}`;
   const hit = penThumbs.get(key);
   if (hit) return hit;
-  const model = world.penPreview(kind, lv);
-  // الإطار ثابت تقريباً حتى يبين فرق الحجم بين المستويات
-  const depth = { coop: 6, goatpen: 8, cowpen: 9 }[kind] * (1 + 0.14 * (Math.min(lv, 7) - 1));
-  const url = snapshotModel(model, 12, depth * 0.55 + { coop: 6, goatpen: 8, cowpen: 9 }[kind] * 0.55);
+  const url = snapshotModel(world.penPreview(kind, lv), lv);
   const ready = kind === 'cowpen' ? cowReady() : animalReady(kind === 'coop' ? 'chicken' : 'goat');
   if (url && ready) penThumbs.set(key, url);   // إذا الموديل بعده ما محمّل نرجع نصورها المرة الجاية
   return url;
@@ -650,13 +647,10 @@ const estateShop = (kind: EstateKind) => ({
   rows: (): ShopRow[] => ESTATE[kind].tiers.map((t, lv) => {
     const cur = state.estate[kind], max = state.estateMax[kind];
     const base = { id: `${kind}:${lv}`, name: `${PEN_KINDS.includes(kind) ? lv : lv + 1}. ${t.name}`, emoji: ESTATE[kind].icon, bg: ESTATE[kind].bg, price: t.gems ? t.gems : t.cost, gem: !!t.gems, desc: t.desc, thumb: kind === 'tower' ? towerThumb(lv) : kind === 'gate' ? gateThumb(lv) : undefined };
-    if ((kind === 'coop' || kind === 'goatpen' || kind === 'cowpen') && lv > 0) {
-      const a = ANIMAL_TYPES.find(x => x.pen === kind)!;
-      Object.assign(base, { thumb: penThumb(kind, lv), banner: true, badge: `لفل ${lv} · تتسع ${a.caps[lv - 1]} ${a.emoji}` });
-    }
+    if ((kind === 'coop' || kind === 'goatpen' || kind === 'cowpen') && lv > 0) base.thumb = penThumb(kind, lv);
     if (kind === 'tower' && !state.towerOwned) return { ...base, price: lv === 0 ? TOWER_PRICE : base.price, status: lv === 0 ? 'available' : 'locked' } as ShopRow;
     if (lv === cur) return { ...base, status: 'current' } as ShopRow;
-    if (PEN_KINDS.includes(kind) && lv < cur) return { ...base, status: 'owned', dim: true } as ShopRow;   // الحظائر: المستوى الأقل يطلع رمادي بدون زر (ما اكو رجوع)
+    if (PEN_KINDS.includes(kind) && lv < cur) return { ...base, status: 'owned' } as ShopRow;   // الحظائر: المستوى الأقل يطلع رمادي بدون زر (ما اكو رجوع)
     if (lv <= max) return { ...base, status: 'owned', btn: 'تفعيل' } as ShopRow;   // مملوك: تقدر ترجع له أو تبدّل بأي وقت
     return { ...base, status: lv === max + 1 ? 'available' : 'locked' } as ShopRow;
   }).filter((_r, lv) => !(PEN_KINDS.includes(kind) && lv === 0)),   // الحظيرة: ما نعرض «غير مبنية»
