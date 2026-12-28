@@ -206,3 +206,6 @@ export function makeRealisticAnimal(kind: RealAnimal, fallback: () => THREE.Grou
 
 startLoad('chicken');
 startLoad('goat');
+
+/** الموديل جاهز (أو فشل وتستعمل البديلة) */
+export const animalReady = (kind: RealAnimal) => !!protos[kind] || !!failed[kind];

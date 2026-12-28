@@ -1508,22 +1508,26 @@ export function createWorld(scene: THREE.Scene) {
     penSign[k] = { cv, tex, mat: new THREE.MeshBasicMaterial({ map: tex, transparent: true, side: THREE.DoubleSide, alphaTest: 0.05 }), n: 0, cap: 0, inside: 0, hasBarn: false };
     drawSign(k);
   }
-  const buildPen = (k: PenKind, top: number) => {
+  // preview = مجموعة مؤقتة لصورة المتجر (بدون عوائق ولا أي تأثير على الحظيرة الحقيقية)
+  const buildPen = (k: PenKind, top: number, preview?: THREE.Group) => {
     const lv = Math.min(top, PEN_SIZE_MAX);
-    const g = penGroups[k];
-    for (const c of [...g.children]) { g.remove(c); c.traverse(o => (o as THREE.Mesh).geometry?.dispose()); }
-    for (let i = obstacles.length - 1; i >= 0; i--) if (obstacles[i].kind === k) obstacles.splice(i, 1);
-    barnSpot[k] = undefined;
+    const g = preview ?? penGroups[k];
+    if (!preview) {
+      for (const c of [...g.children]) { g.remove(c); c.traverse(o => (o as THREE.Mesh).geometry?.dispose()); }
+      for (let i = obstacles.length - 1; i >= 0; i--) if (obstacles[i].kind === k) obstacles.splice(i, 1);
+      barnSpot[k] = undefined;
+    }
     if (lv < 1) return;
-    const rot = penRot[k], inner = new THREE.Group(); inner.rotation.y = rot * Math.PI / 2; g.add(inner);
+    const rot = preview ? 0 : penRot[k], inner = new THREE.Group(); inner.rotation.y = rot * Math.PI / 2; g.add(inner);
     const on = () => penLv[k] >= 1;
-    const { w, d } = penLocal(k, lv, rot), hx = w / 2, hz = d / 2, gap = 2.4 + 0.3 * (lv - 1);
+    const { w, d } = preview ? { w: PEN_ACROSS, d: PEN_DIM[k].d * (1 + PEN_SCALE_PER_LV * (lv - 1)) } : penLocal(k, lv, rot), hx = w / 2, hz = d / 2, gap = 2.4 + 0.3 * (lv - 1);
     const fh = 1.1 + 0.04 * (lv - 1);
     const odd = rot % 2 === 1;
     const ext = odd ? { minX: -hz, maxX: hz, minZ: -hx, maxZ: hx } : { minX: -hx, maxX: hx, minZ: -hz, maxZ: hz };
-    Object.assign(EXT[k], ext); PEN_ACT[k] = ext;
+    if (!preview) { Object.assign(EXT[k], ext); PEN_ACT[k] = ext; }
     // العوائق تدور مع المجموعة (أرباع دورة): x' = x·cos + z·sin ، z' = -x·sin + z·cos
     const blk = (dx: number, dz: number, bw: number, bd: number, h: number) => {
+      if (preview) return;
       const [rx, rz] = rot === 0 ? [dx, dz] : rot === 1 ? [dz, -dx] : rot === 2 ? [-dx, -dz] : [-dz, dx];
       block(k, rx, rz, odd ? bd : bw, odd ? bw : bd, on, h);
     };
@@ -1540,7 +1544,7 @@ export function createWorld(scene: THREE.Scene) {
     }
     inner.add(box(gap + 0.2, 0.12, 0.12, lv >= 6 ? 0xd8d0bb : 0x4a3020, 0, 1.6, hz));
     if (lv >= 7) inner.add(box(gap * 0.7, 0.4, 0.08, 0x6a4a28, 0, 1.95, hz));   // لوحة فوق الباب
-    {   // لوحة العدد: كم حيوان عندك من كم تتسع الحظيرة
+    if (!preview) {   // لوحة العدد: كم حيوان عندك من كم تتسع الحظيرة
       for (const sx of [-1, 1]) inner.add(box(0.07, 0.5, 0.07, 0x4a3020, sx * 0.8, 1.9, hz));
       const sign = new THREE.Mesh(new THREE.PlaneGeometry(2.1, 0.78), penSign[k].mat);
       sign.position.set(0, (lv >= 7 ? 2.55 : 2.4), hz + 0.02); inner.add(sign);
@@ -1561,7 +1565,7 @@ export function createWorld(scene: THREE.Scene) {
       const [cx, cz] = rp(bx, bz), [dx, dz] = rp(bx, bz + shd / 2 + 0.35);
       // بيت الدجاج له بابين: [0] للدخول و[1] للخروج. f = نقطة قدّام الباب برّه · i = نقطة داخل الباب
       const doors = k === 'coop' ? [-1, 1].map(sx => { const lx = bx + sx * shw * 0.22; const [fx, fz] = rp(lx, bz + shd / 2 + 1.3), [ix, iz] = rp(lx, bz + shd / 2 - 0.3); return { fx, fz, ix, iz }; }) : undefined;
-      shedSpot[k] = { cx, cz, hw: (odd ? shd : shw) / 2, hd: (odd ? shw : shd) / 2, dx, dz, doors };
+      if (!preview) shedSpot[k] = { cx, cz, hw: (odd ? shd : shw) / 2, hd: (odd ? shw : shd) / 2, dx, dz, doors };
     }
     const roofC = top >= 10 ? 0xd4a52a : top === 9 ? 0x2e7d52 : top === 8 ? 0x2f5f9f : lv >= 7 ? 0xa0452f : lv >= 5 ? 0x9aa3a8 : k === 'coop' ? 0x8a3b2a : 0x8a6d4a;
     const shed = (cx: number, cz: number, ww: number, dd: number, hh: number, closed: boolean) => {
@@ -1612,7 +1616,7 @@ export function createWorld(scene: THREE.Scene) {
         blk(cx, cz, bw / 2 + 0.1, bd / 2 + 0.1, wh + rh);
         const rp2 = (x: number, z: number): [number, number] => rot === 0 ? [x, z] : rot === 1 ? [z, -x] : rot === 2 ? [-x, -z] : [-z, x];
         const [wcx, wcz] = rp2(cx, cz), [wdx, wdz] = rp2(cx, cz + bd / 2 + 0.55), [wix, wiz] = rp2(cx, cz + bd / 2 - (cow ? 1.7 : 1.2));
-        barnSpot[k] = { cx: wcx, cz: wcz, hw: (odd ? bd : bw) / 2, hd: (odd ? bw : bd) / 2, dx: wdx, dz: wdz, ix: wix, iz: wiz, dw };
+        if (!preview) barnSpot[k] = { cx: wcx, cz: wcz, hw: (odd ? bd : bw) / 2, hd: (odd ? bw : bd) / 2, dx: wdx, dz: wdz, ix: wix, iz: wiz, dw };
         barnL = cx - bw / 2;
       }
     }
@@ -1653,6 +1657,21 @@ export function createWorld(scene: THREE.Scene) {
       inner.add(box(0.34, 0.34, 0.34, 0xf2c23a, sx * hx, 2.55, sz * hz));
       if (top >= 9) inner.add(box(0.7, 0.42, 0.05, top >= 10 ? 0x7b3fe4 : 0xb3261e, sx * hx - sx * 0.42, 2.1, sz * hz));
     }
+  };
+  /** مجسم الحظيرة بأي مستوى مع شوية حيوانات — لصورة المتجر */
+  const penPreview = (k: PenKind, lv: number) => {
+    const g = new THREE.Group();
+    buildPen(k, lv, g);
+    const a: AnimalKind = k === 'coop' ? 'chicken' : k === 'goatpen' ? 'goat' : 'cow';
+    const d = PEN_DIM[k].d * (1 + PEN_SCALE_PER_LV * (Math.min(lv, PEN_SIZE_MAX) - 1));
+    const n = a === 'chicken' ? 3 + lv : a === 'goat' ? 2 + Math.ceil(lv / 2) : 1 + Math.ceil(lv / 2);
+    for (let i = 0; i < n; i++) {   // صفّين قدّام، حتى يبينون بالصورة
+      const m = makeAnimal(a), col = Math.floor(i / 2), cols = Math.ceil(n / 2);
+      m.position.set(-4.6 + (col + 0.5 + (i % 2) * 0.3) * (9.2 / cols), 0, d / 2 - 1.2 - (i % 2) * 1.5);
+      m.rotation.y = [0.7, -0.9, 1.5, -0.4][i % 4];
+      g.add(m);
+    }
+    return g;
   };
   /** اتجاه باب الحظيرة (0..3): يتغير أثناء النقل حتى يواجه اللاعب */
   const setPenRot = (k: PenKind, q: number) => {
@@ -2439,6 +2458,7 @@ export function createWorld(scene: THREE.Scene) {
     },
     addAnimal, setAnimals, feedPen, nearPen, penCenter,
     /** مكان وقوف العامل قدّام الحظيرة (بره السياج من جهة المزرعة) */
+    penPreview,
     penSpot(k: PenKind) { const a = anchors[k], e = EXT[k]; return { x: a.x + (e.minX + e.maxX) / 2, z: a.z + e.maxZ + 1.3 }; },
     /** المنتج الجاهز للاستلام بكل حظيرة (0 = ما اكو): بيض بعدد الدجاج، وسطل حليب للماعز والبقر */
     /** مستوى العلف 0..1 لكل حظيرة (-1 = ما يظهر العداد) */

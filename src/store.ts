@@ -157,7 +157,7 @@ function card(it: Item, onPick: (name: string) => void, picked = false): HTMLEle
 }
 
 /** صف منتج بقسم المضخة والماي */
-export interface ShopRow { oldPrice?: number;
+export interface ShopRow { oldPrice?: number; banner?: boolean; badge?: string;
   id: string; name: string; emoji: string; bg: string; desc: string; price: number;
   status: 'current' | 'owned' | 'available' | 'locked';
   label?: string;
@@ -261,11 +261,22 @@ export function initStore(onPick: (name: string) => void = () => {}, shop?: Wate
     list.replaceChildren();
     src.rows().forEach(r => {
       const row = document.createElement('div');
-      row.className = 'store-tool' + (r.status === 'current' ? ' current' : '') + (r.dim ? ' dim' : '');
+      row.className = 'store-tool' + (r.status === 'current' ? ' current' : '') + (r.dim ? ' dim' : '') + (r.banner && r.thumb ? ' banner' : '');
       const th = document.createElement('span');
       th.className = 'store-thumb';
       th.style.background = `radial-gradient(circle at 35% 30%, #ffffff55, ${r.bg})`;
-      if (r.thumb) { const im = document.createElement('img'); im.src = r.thumb; im.alt = r.name; th.classList.add('tower-thumb'); th.appendChild(im); }
+      if (r.thumb) { const im = document.createElement('img'); im.src = r.thumb; im.alt = r.name; th.classList.add('tower-thumb'); th.appendChild(im);
+        if (r.banner) {   // ضغطة على الصورة = تكبير
+          if (r.badge) { const bd = document.createElement('em'); bd.textContent = r.badge; th.appendChild(bd); }
+          th.addEventListener('click', () => {
+            const z = document.createElement('div'); z.className = 'pen-zoom';
+            const big = document.createElement('img'); big.src = im.src; big.alt = r.name;
+            const cap = document.createElement('b'); cap.textContent = `${r.name} — ${r.badge ?? ''}`;
+            z.append(big, cap); z.addEventListener('click', () => z.remove());
+            document.body.appendChild(z);
+          });
+        }
+      }
       else { const em = document.createElement('i'); em.textContent = r.emoji; th.appendChild(em); }
       const tx = document.createElement('span');
       tx.className = 'store-tooltext';

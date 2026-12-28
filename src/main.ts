@@ -21,7 +21,9 @@ import { Pavers, PAVERS, PAVER_BY_ID, PAVER_REFUND, paverThumb, PAVER_LIMIT, typ
 import { Hunting, TOWER } from './systems/hunting';
 import { createWorker, WORKER_PRICE_GEMS, HELPER_PRICE_GEMS, type WorkerOps } from './systems/worker';
 import { towerThumb } from './systems/towerLevels';
-import { snapshot } from './systems/thumbs';
+import { snapshot, snapshotModel } from './systems/thumbs';
+import { animalReady } from './systems/animals';
+import { cowReady } from './systems/cow';
 import { createHut, HUT_PRICES, hutInGems, hutArea } from './systems/hut';
 import { Atmosphere, QUALITY_NAMES, QUALITY_ORDER, getQuality, setQuality } from './systems/weather';
 import {
@@ -628,11 +630,30 @@ const wallShop = {
 };
 
 // ---------- تطوير المزرعة: السوق · باب المزرعة · الحائط · إضاءة الكهرباء ----------
+// صورة كل لفل من الحظاير (نفس المجسم اللي يطلع باللعبة)
+const penThumbs = new Map<string, string>();
+function penThumb(kind: 'coop' | 'goatpen' | 'cowpen', lv: number) {
+  const key = `${kind}:${lv}`;
+  const hit = penThumbs.get(key);
+  if (hit) return hit;
+  const model = world.penPreview(kind, lv);
+  // الإطار ثابت تقريباً حتى يبين فرق الحجم بين المستويات
+  const depth = { coop: 6, goatpen: 8, cowpen: 9 }[kind] * (1 + 0.14 * (Math.min(lv, 7) - 1));
+  const url = snapshotModel(model, 12, depth * 0.55 + { coop: 6, goatpen: 8, cowpen: 9 }[kind] * 0.55);
+  const ready = kind === 'cowpen' ? cowReady() : animalReady(kind === 'coop' ? 'chicken' : 'goat');
+  if (url && ready) penThumbs.set(key, url);   // إذا الموديل بعده ما محمّل نرجع نصورها المرة الجاية
+  return url;
+}
+
 const estateShop = (kind: EstateKind) => ({
   money: () => state.money,
   rows: (): ShopRow[] => ESTATE[kind].tiers.map((t, lv) => {
     const cur = state.estate[kind], max = state.estateMax[kind];
     const base = { id: `${kind}:${lv}`, name: `${PEN_KINDS.includes(kind) ? lv : lv + 1}. ${t.name}`, emoji: ESTATE[kind].icon, bg: ESTATE[kind].bg, price: t.gems ? t.gems : t.cost, gem: !!t.gems, desc: t.desc, thumb: kind === 'tower' ? towerThumb(lv) : kind === 'gate' ? gateThumb(lv) : undefined };
+    if ((kind === 'coop' || kind === 'goatpen' || kind === 'cowpen') && lv > 0) {
+      const a = ANIMAL_TYPES.find(x => x.pen === kind)!;
+      Object.assign(base, { thumb: penThumb(kind, lv), banner: true, badge: `لفل ${lv} · تتسع ${a.caps[lv - 1]} ${a.emoji}` });
+    }
     if (kind === 'tower' && !state.towerOwned) return { ...base, price: lv === 0 ? TOWER_PRICE : base.price, status: lv === 0 ? 'available' : 'locked' } as ShopRow;
     if (lv === cur) return { ...base, status: 'current' } as ShopRow;
     if (PEN_KINDS.includes(kind) && lv < cur) return { ...base, status: 'owned', dim: true } as ShopRow;   // الحظائر: المستوى الأقل يطلع رمادي بدون زر (ما اكو رجوع)

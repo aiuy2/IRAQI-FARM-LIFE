@@ -316,3 +316,5 @@ export function makeRealisticCow(): THREE.Group {
 }
 
 startLoad();
+
+export const cowReady = () => !!proto || loadFailed;

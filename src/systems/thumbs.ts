@@ -26,3 +26,25 @@ export function snapshot(scene: THREE.Scene, from: THREE.Vector3, to: THREE.Vect
   for (const o of hidden) o.visible = true;
   return url;
 }
+
+/** صورة كبيرة لمجسم لوحده بمشهد وإضاءة خاصة (ما تتأثر بالليل أو الضباب). size = أبعاد المساحة المصورة */
+export function snapshotModel(model: THREE.Object3D, w: number, d: number): string | undefined {
+  try {
+    renderer ??= new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+  } catch { return undefined; }
+  renderer.setSize(640, 400);
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x9fd4f2);
+  const sun = new THREE.DirectionalLight(0xfff0d0, 2.2); sun.position.set(8, 14, 10);
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.MeshStandardMaterial({ color: 0x6f9e48, roughness: 1 }));
+  ground.rotation.x = -Math.PI / 2; ground.position.y = -0.02;
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x8a7a55, 1.6), sun, ground, model);
+  const camera = new THREE.PerspectiveCamera(32, 1.6, 0.5, 300);
+  const dist = Math.max(w * 1.3, d * 1.7) + 4;
+  camera.position.set(dist * 0.42, dist * 0.62, dist * 0.8);
+  camera.lookAt(0, 0.4, 0.3);
+  renderer.render(scene, camera);
+  const url = renderer.domElement.toDataURL('image/jpeg', 0.88);
+  ground.geometry.dispose(); ground.material.dispose();
+  return url;
+}
