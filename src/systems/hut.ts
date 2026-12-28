@@ -5,8 +5,9 @@ import { TV_ALBUMS } from '../config';
 
 /** 🛖 الكوخ والبلازما: 10 مستويات · مسطبة يگعد عليها اللاعب والشاشة گبالة */
 export type HutSave = { level: number; max: number; x: number; z: number; rot?: number };
-export const HUT_PRICES = [50000, 120000, 250000, 1700, 1800, 100, 350, 500, 750, 3000];
-export const hutInGems = (lv: number) => lv >= 4;
+// أسعار مستويات الكوخ بالترتيب: من 1 إلى 5 بالعملات، ومن 6 إلى 10 بالجواهر
+export const HUT_PRICES = [50000, 120000, 250000, 500000, 1000000, 100, 350, 500, 750, 3000];
+export const hutInGems = (lv: number) => lv >= 6; // الشراء بالجواهر يبدأ من لفل 6
 
 /** المساحة المحجوزة لكل مستوى: [نص العرض، العمق لورا، العمق لگدّام] (على گد الكوخ) */
 export const hutArea = (lv: number): [number, number, number] => {
