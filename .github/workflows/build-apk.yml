@@ -29,8 +29,8 @@ jobs:
 
       - name: Add Android platform
         env:
-          # رقم تجريبي من Google. قبل النشر بدّله برقم تطبيقك (ca-app-pub-…~…)
-          ADMOB_APP_ID: ca-app-pub-3940256099942544~3347511713
+          # رقم تطبيق مزرعة بغداد في AdMob
+          ADMOB_APP_ID: ca-app-pub-2158950851286312~1339411361
         run: |
           npx cap add android
           npx cap sync android

@@ -4,8 +4,8 @@ import { Capacitor } from '@capacitor/core';
 import { AdMob, AdmobConsentStatus, RewardAdPluginEvents } from '@capacitor-community/admob';
 
 // ====== AdMob (للتطبيق فقط) ======
-// هذا رقم Google التجريبي. قبل النشر بدّله برقم وحدة «إعلان بمكافأة» مالتك (ca-app-pub-…/…)
-const ADMOB_REWARDED = 'ca-app-pub-3940256099942544/5224354917';
+// وحدة «إعلان بمكافأة» مالت مزرعة بغداد (AdMob)
+const ADMOB_REWARDED = 'ca-app-pub-2158950851286312/2952564290';
 const NATIVE = Capacitor.isNativePlatform();
 let ready: Promise<void> | undefined;
 const setupAdMob = () => ready ??= (async () => {
