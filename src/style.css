@@ -972,5 +972,10 @@ body.visiting .vs-keep, body.visiting #joyZone, body.visiting #joyZone *, body.v
 .cl-box button { border:0; border-radius:14px; padding:12px; font:inherit; font-weight:700; cursor:pointer; }
 .cl-btn { background:#3c9a2f; color:#fff; }
 .cl-google { background:#fff; color:#222; box-shadow:0 0 0 2px #d9bd7f inset; }
-.cl-facebook { background:#1877f2; }
+.cl-ok { font-weight:700; }
+.cl-mail { direction:ltr; word-break:break-all; }
+.cl-welcome { position:fixed; inset:0; z-index:9999; display:flex; align-items:center; justify-content:center; padding:20px; background:rgba(20,35,15,.75); }
+.cl-welcome .cl-box { width:100%; max-width:340px; margin:0; padding:24px 18px; gap:14px; background:#f7e7c1; border:5px solid #7a4a1f; border-radius:22px; }
+.cl-welcome b { font-size:20px; }
+.cl-later { background:transparent; color:#6b4a24; text-decoration:underline; }
 .cl-del { background:transparent; color:#b3261e; margin-top:12px; text-decoration:underline; }

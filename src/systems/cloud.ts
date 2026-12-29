@@ -1,18 +1,18 @@
-// ربط الحساب بـ Google / Facebook + حفظ سحابي + حذف الحساب (Supabase)
+// ربط الحساب بـ Google + حفظ سحابي + حذف الحساب (Supabase)
 import { registerPlugin } from '@capacitor/core';
 import { SUPABASE_URL, SUPABASE_KEY } from './social-config';
 import { api, ensureSession, adoptSession, type Session } from './social';
 import { freezeSave, visiting } from './save';
 
-type Provider = 'google' | 'facebook';
-type Link = { uid: string; provider: Provider; stamp: string };
+type Provider = 'google';
+type Link = { uid: string; provider: Provider; stamp: string; email?: string };
 type Pending = { provider: Provider; mode: 'link' | 'signin'; verifier: string };
 
 const PREFIX = 'iraqi-farm-life';
 const LINK = 'iraqi-farm-life-cloud-v1';
 const PENDING = 'iraqi-farm-life-cloud-pending-v1';
-const SKIP = [LINK, PENDING, 'iraqi-farm-life-social-v1', 'iraqi-farm-life-visit-v1'];
-const NAMES = { google: 'Google', facebook: 'Facebook' };
+const WELCOME = 'iraqi-farm-life-welcome-v1';
+const SKIP = [LINK, PENDING, WELCOME, 'iraqi-farm-life-social-v1', 'iraqi-farm-life-visit-v1'];
 
 const cap = (window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor;
 const native = !!cap?.isNativePlatform?.();
@@ -36,6 +36,15 @@ const say = (t: string) => { status = t; paint(); };
 async function fetchCloud(uid: string) {
   const r = await api<{ data: Record<string, string>; updated_at: string }[]>(`cloud_backup?user_id=eq.${uid}&select=data,updated_at`);
   return r[0] ?? null;
+}
+
+// إيميل Google المربوط (للعرض بصفحة الحساب)
+async function fetchEmail(): Promise<string> {
+  const s = await ensureSession();
+  const res = await fetch(`${SUPABASE_URL}/auth/v1/user`, { headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${s.access_token}` } });
+  if (!res.ok) return '';
+  const u = await res.json() as { email?: string; identities?: { provider: string; identity_data?: { email?: string } }[] };
+  return u.identities?.find(i => i.provider === 'google')?.identity_data?.email ?? u.email ?? '';
 }
 
 async function push() {
@@ -100,7 +109,7 @@ async function finish(href: string) {
   if (!res.ok) throw new Error(await res.text());
   const next: Session = adoptSession(await res.json());
   const cloud = await fetchCloud(next.uid);
-  const link: Link = { uid: next.uid, provider: p.provider, stamp: cloud?.updated_at ?? '' };
+  const link: Link = { uid: next.uid, provider: p.provider, stamp: cloud?.updated_at ?? '', email: await fetchEmail().catch(() => '') };
   if (cloud && next.uid !== previous.uid) {
     if (confirm(`لقينا تقدم محفوظ بهذا الحساب (${new Date(cloud.updated_at).toLocaleString('ar-IQ')}).\nتسترجعه؟ راح يتبدل التقدم الموجود على هذا الجهاز.`)) return restore(cloud.data, link);
     adoptSession(previous);
@@ -108,6 +117,7 @@ async function finish(href: string) {
     return;
   }
   write(LINK, link);
+  closeWelcome();
   ready = true;
   await push();
 }
@@ -142,12 +152,12 @@ export function accountCloudBox(): HTMLElement {
     const link = read<Link>(LINK);
     add('b', '', 'حفظ التقدم');
     if (link) {
-      add('p', '', `مربوط بـ ${NAMES[link.provider]} ✅`);
+      add('p', 'cl-ok', 'تم الربط بـ Google ✅');
+      if (link.email) add('p', 'cl-mail', link.email);
       add('button', 'cl-btn', '☁️ احفظ هسه', run(push));
     } else {
       add('p', '', 'اربط حسابك حتى ما يضيع تقدمك إذا بدلت الموبايل.');
       add('button', 'cl-btn cl-google', 'الربط مع Google', run(() => start('google', 'link')));
-      add('button', 'cl-btn cl-facebook', 'الربط مع Facebook', run(() => start('facebook', 'link')));
     }
     if (status) add('p', '', status);
     add('button', 'cl-del', '🗑️ حذف الحساب', run(deleteAccount));
@@ -156,9 +166,36 @@ export function accountCloudBox(): HTMLElement {
   return box;
 }
 
+let closeWelcome: () => void = () => {};
+
+/** شاشة أول فتحة: التسجيل بـ Google */
+function showWelcome() {
+  const wrap = document.createElement('div');
+  wrap.className = 'cl-welcome';
+  const card = document.createElement('div');
+  card.className = 'cl-box';
+  wrap.appendChild(card);
+  const add = (tag: string, cls: string, text: string, click?: () => void) => {
+    const el = document.createElement(tag);
+    el.className = cls; el.textContent = text;
+    if (click) el.addEventListener('click', click);
+    card.appendChild(el);
+    return el;
+  };
+  add('b', '', 'أهلاً بيك بمزرعة بغداد');
+  add('p', '', 'سجّل بحساب Google حتى ينحفظ تقدمك وما يضيع.');
+  add('button', 'cl-btn cl-google', 'التسجيل بواسطة Google', run(() => start('google', 'link')));
+  const note = add('p', '', '');
+  add('button', 'cl-later', 'لاحقاً', () => { write(WELCOME, 1); closeWelcome(); });
+  paint = () => { note.textContent = status; };
+  closeWelcome = () => { wrap.remove(); closeWelcome = () => {}; };
+  document.body.appendChild(wrap);
+}
+
 async function checkNewer() {
   const link = read<Link>(LINK);
   if (link && (await ensureSession()).uid === link.uid) {
+    if (!link.email) { link.email = await fetchEmail(); write(LINK, link); }
     const cloud = await fetchCloud(link.uid);
     if (cloud && Date.parse(cloud.updated_at) !== Date.parse(link.stamp)) {
       if (confirm('اكو تقدم محفوظ من جهاز ثاني. تسترجعه؟')) return restore(cloud.data, { ...link, stamp: cloud.updated_at });
@@ -171,6 +208,9 @@ export function initCloud(save: () => void) {
   if (visiting) return;
   saveNow = save;
   const back = (url: string) => run(() => finish(url))();
+  const returning = !native && !!read(PENDING) && /[?&#](code|error)=/.test(location.href);
+  if (!read(LINK) && !read(WELCOME)) showWelcome();
+  if (returning) say('جاري إكمال التسجيل…');
   if (native) {
     void App.addListener('appUrlOpen', d => back(d.url));
     void App.getLaunchUrl().then(d => { if (d?.url) back(d.url); });
