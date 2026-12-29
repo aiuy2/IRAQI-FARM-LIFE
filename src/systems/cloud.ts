@@ -196,12 +196,15 @@ function showWelcome() {
     card.appendChild(el);
     return el;
   };
-  add('b', '', 'تسجيل الدخول');
-  add('p', '', 'للمتابعة إلى مزرعة بغداد');
-  const list = add('ul', '', '');
-  for (const t of ['☁️ حفظ تقدمك تلقائياً', '📱 استرجاعه على أي موبايل', '🏆 يبقى ترتيبك وأصدقاؤك']) {
-    const li = document.createElement('li'); li.textContent = t; list.appendChild(li);
-  }
+  // صورة خلفية اختيارية: public/welcome.jpg (بدونها تبين المزرعة نفسها)
+  const bg = document.createElement('img');
+  bg.className = 'cl-bg'; bg.src = './welcome.jpg'; bg.alt = '';
+  bg.onerror = () => bg.remove();
+  wrap.prepend(bg);
+  const title = document.createElement('h1');
+  title.textContent = 'مزرعة بغداد';
+  wrap.insertBefore(title, card);
+  add('p', '', 'سجّل دخولك حتى تبقى مزرعتك محفوظة');
   card.appendChild(googleButton(run(() => start('google', 'link'))));
   const note = add('p', '', '');
   add('button', 'cl-later', 'اللعب كضيف', () => { write(WELCOME, 1); closeWelcome(); });
