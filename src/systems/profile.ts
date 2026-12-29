@@ -206,7 +206,7 @@ export function initProfile(h: ProfileHooks) {
   document.body.appendChild(panel);
   const close = () => panel.classList.add('hidden');
   panel.addEventListener('click', e => { if (e.target === panel) close(); });
-  let tab: 'sound' | 'gfx' | 'account' = 'sound';
+  let tab: 'sound' | 'gfx' | 'account' | 'link' = 'sound';
   let renaming = false;
   playDays();
   document.addEventListener('visibilitychange', () => { if (!document.hidden) playDays(); });
@@ -255,7 +255,7 @@ export function initProfile(h: ProfileHooks) {
     const acc = tab === 'account';
     head.append(mk('b', '', acc ? 'حساب اللاعب' : 'الإعدادات'), btn('✕', 'st-x', () => { if (acc) { tab = 'sound'; renaming = false; render(); } else close(); }));
     const tabs = mk('div', 'st-tabs');
-    for (const [id, icon, label] of [['sound', '🔊', 'الصوت'], ['gfx', '🎨', 'الرسوميات'], ['account', '👤', 'حساب اللاعب']] as const) {
+    for (const [id, icon, label] of [['sound', '🔊', 'الصوت'], ['gfx', '🎨', 'الرسوميات'], ['account', '👤', 'حساب اللاعب'], ['link', '🔗', 'الربط']] as const) {
       const t = btn('', id === tab ? 'on' : '', () => { tab = id; render(); });
       t.append(mk('span', '', icon), mk('small', '', label));
       tabs.appendChild(t);
@@ -297,7 +297,7 @@ export function initProfile(h: ProfileHooks) {
         body.appendChild(b);
       }
       body.appendChild(mk('small', 'pf-hint', 'تغيير الرسوميات يعيد تحميل اللعبة.'));
-    } else {
+    } else if (tab === 'account') {
     // --- البروفايل ---
     const stats = h.badges();
     const lvl = stats?.level ?? 1;
@@ -407,7 +407,7 @@ export function initProfile(h: ProfileHooks) {
     tit.appendChild(tGrid);
 
     }
-    if (acc) body.appendChild(accountCloudBox());
+    if (tab === 'link') body.appendChild(accountCloudBox());
     body.scrollTop = oldScroll;
   }
 

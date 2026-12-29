@@ -76,7 +76,7 @@ async function start(provider: Provider, mode: Pending['mode']) {
   const verifier = b64(crypto.getRandomValues(new Uint8Array(48)));
   const challenge = b64(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))));
   write(PENDING, { provider, mode, verifier });
-  const q = new URLSearchParams({ provider, redirect_to: redirect(), code_challenge: challenge, code_challenge_method: 's256' });
+  const q = new URLSearchParams({ provider, redirect_to: redirect(), code_challenge: challenge, code_challenge_method: 's256', prompt: 'select_account' });
   let url = `${SUPABASE_URL}/auth/v1/authorize?${q}`;
   if (mode === 'link') {
     // نربط الحساب المجهول الحالي حتى يبقى نفس الـ ID والأصدقاء والترتيب
@@ -137,7 +137,21 @@ const run = (f: () => Promise<unknown>) => () => {
   f().catch(e => { console.error('[cloud]', e); say('ما تمت العملية، تأكد من النت وجرّب مرة ثانية.'); });
 };
 
-/** القسم اللي يظهر بآخر صفحة «حساب اللاعب» */
+/** زر Google: الأيقونة الرسمية من public/google-g.png (إذا ماكو الملف يبقى النص بس) */
+function googleButton(click: () => void): HTMLButtonElement {
+  const b = document.createElement('button');
+  b.className = 'cl-gbtn';
+  const icon = document.createElement('img');
+  icon.src = './google-g.png'; icon.alt = '';
+  icon.onerror = () => icon.remove();
+  const text = document.createElement('span');
+  text.textContent = 'المتابعة باستخدام Google';
+  b.append(icon, text);
+  b.addEventListener('click', click);
+  return b;
+}
+
+/** تبويب «الربط» بالإعدادات */
 export function accountCloudBox(): HTMLElement {
   const box = document.createElement('div');
   box.className = 'cl-box';
@@ -157,7 +171,7 @@ export function accountCloudBox(): HTMLElement {
       add('button', 'cl-btn', '☁️ احفظ هسه', run(push));
     } else {
       add('p', '', 'اربط حسابك حتى ما يضيع تقدمك إذا بدلت الموبايل.');
-      add('button', 'cl-btn cl-google', 'الربط مع Google', run(() => start('google', 'link')));
+      box.appendChild(googleButton(run(() => start('google', 'link'))));
     }
     if (status) add('p', '', status);
     add('button', 'cl-del', '🗑️ حذف الحساب', run(deleteAccount));
@@ -173,7 +187,7 @@ function showWelcome() {
   const wrap = document.createElement('div');
   wrap.className = 'cl-welcome';
   const card = document.createElement('div');
-  card.className = 'cl-box';
+  card.className = 'cl-sheet';
   wrap.appendChild(card);
   const add = (tag: string, cls: string, text: string, click?: () => void) => {
     const el = document.createElement(tag);
@@ -182,11 +196,17 @@ function showWelcome() {
     card.appendChild(el);
     return el;
   };
-  add('b', '', 'أهلاً بيك بمزرعة بغداد');
-  add('p', '', 'سجّل بحساب Google حتى ينحفظ تقدمك وما يضيع.');
-  add('button', 'cl-btn cl-google', 'التسجيل بواسطة Google', run(() => start('google', 'link')));
+  add('b', '', 'تسجيل الدخول');
+  add('p', '', 'للمتابعة إلى مزرعة بغداد');
+  const list = add('ul', '', '');
+  for (const t of ['☁️ حفظ تقدمك تلقائياً', '📱 استرجاعه على أي موبايل', '🏆 يبقى ترتيبك وأصدقاؤك']) {
+    const li = document.createElement('li'); li.textContent = t; list.appendChild(li);
+  }
+  card.appendChild(googleButton(run(() => start('google', 'link'))));
   const note = add('p', '', '');
-  add('button', 'cl-later', 'لاحقاً', () => { write(WELCOME, 1); closeWelcome(); });
+  add('button', 'cl-later', 'اللعب كضيف', () => { write(WELCOME, 1); closeWelcome(); });
+  const privacy = add('a', '', 'سياسة الخصوصية') as HTMLAnchorElement;
+  privacy.href = 'https://aiuy2.github.io/IRAQI-FARM-LIFE/delete-account.html'; privacy.target = '_blank';
   paint = () => { note.textContent = status; };
   closeWelcome = () => { wrap.remove(); closeWelcome = () => {}; };
   document.body.appendChild(wrap);
