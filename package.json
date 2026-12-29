@@ -11,6 +11,7 @@
     "android:sync": "npx cap sync android"
   },
   "dependencies": {
+    "@capacitor-community/admob": "^7.0.0",
     "@capacitor/android": "^7.4.3",
     "@capacitor/core": "^7.4.3",
     "three": "^0.180.0"

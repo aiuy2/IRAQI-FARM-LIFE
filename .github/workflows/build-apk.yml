@@ -28,12 +28,18 @@ jobs:
         run: npm run build
 
       - name: Add Android platform
+        env:
+          # رقم تجريبي من Google. قبل النشر بدّله برقم تطبيقك (ca-app-pub-…~…)
+          ADMOB_APP_ID: ca-app-pub-3940256099942544~3347511713
         run: |
           npx cap add android
           npx cap sync android
           # قفل الشاشة على الطول
           sed -i 's/<activity\([[:space:]]\|$\)/<activity android:screenOrientation="portrait"\1/' android/app/src/main/AndroidManifest.xml
           grep -n screenOrientation android/app/src/main/AndroidManifest.xml
+          # رقم تطبيق AdMob (بدونه التطبيق يطيح أول ما يفتح)
+          sed -i "s|</application>|<meta-data android:name=\"com.google.android.gms.ads.APPLICATION_ID\" android:value=\"$ADMOB_APP_ID\"/></application>|" android/app/src/main/AndroidManifest.xml
+          grep -n APPLICATION_ID android/app/src/main/AndroidManifest.xml
 
       - name: Build debug APK
         working-directory: android

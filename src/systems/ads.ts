@@ -1,11 +1,45 @@
 // إعلانات اختيارية: كل إعلان مكتمل = 3 جواهر (Google ← إعلان الأدمن ← تجريبي)
 import { api, socialConfigured } from './social';
+import { Capacitor } from '@capacitor/core';
+import { AdMob, AdmobConsentStatus, RewardAdPluginEvents } from '@capacitor-community/admob';
+
+// ====== AdMob (للتطبيق فقط) ======
+// هذا رقم Google التجريبي. قبل النشر بدّله برقم وحدة «إعلان بمكافأة» مالتك (ca-app-pub-…/…)
+const ADMOB_REWARDED = 'ca-app-pub-3940256099942544/5224354917';
+const NATIVE = Capacitor.isNativePlatform();
+let ready: Promise<void> | undefined;
+const setupAdMob = () => ready ??= (async () => {
+  await AdMob.initialize();
+  try {   // نافذة الموافقة (تطلع بأوروبا بس)
+    const c = await AdMob.requestConsentInfo();
+    if (c.isConsentFormAvailable && c.status === AdmobConsentStatus.REQUIRED) await AdMob.showConsentForm();
+  } catch { /* نكمل بدونها */ }
+})().catch(e => { ready = undefined; throw e; });
+
+/** يعرض إعلان بمكافأة، ويرجع true إذا اللاعب كمّله واستحق الجائزة */
+async function admobReward(): Promise<boolean> {
+  await setupAdMob();
+  await AdMob.prepareRewardVideoAd({ adId: ADMOB_REWARDED });
+  let earned = false, finish!: () => void;
+  const closed = new Promise<void>(res => { finish = res; });
+  const subs = [
+    await AdMob.addListener(RewardAdPluginEvents.Rewarded, () => { earned = true; }),
+    await AdMob.addListener(RewardAdPluginEvents.Dismissed, () => finish()),
+    await AdMob.addListener(RewardAdPluginEvents.FailedToShow, () => finish()),
+  ];
+  try {
+    void AdMob.showRewardVideoAd().then(() => { earned = true; }).catch(() => finish());
+    await closed;
+  } finally { for (const s of subs) void s.remove(); }
+  return earned;
+}
 const REWARD = 3, DAILY = 20, SECONDS = 15, KEY = 'iraqi-farm-life-ads';
 
 export function initAds(give: (n: number) => void, say: (t: string) => void) {
   let url = '', client = '', busy = false;
   const w = window as unknown as { adsbygoogle: any[] };
-  if (socialConfigured) void api<{ url: string; client: string }[]>('rpc/gem_ads', { method: 'POST', body: {} }).then(r => {
+  if (NATIVE) void setupAdMob().catch(() => { /* نحاول مرة ثانية عند الضغط */ });
+  else if (socialConfigured) void api<{ url: string; client: string }[]>('rpc/gem_ads', { method: 'POST', body: {} }).then(r => {
     url = r[0]?.url ?? ''; client = r[0]?.client ?? '';
     if (!client) return;
     w.adsbygoogle = w.adsbygoogle || [];
@@ -47,6 +81,13 @@ export function initAds(give: (n: number) => void, say: (t: string) => void) {
     if (busy) return;
     if (count() >= DAILY) return say(`خلصت إعلانات اليوم (${DAILY})، ارجع باچر`);
     busy = true;
+    if (NATIVE) {
+      void admobReward()
+        .then(ok => { if (ok) reward(); else say('سديت الإعلان قبل ما يخلص، ماكو جواهر'); })
+        .catch(() => say('ماكو إعلان هسه، جرّب بعد شوية'))
+        .finally(() => { busy = false; });
+      return;
+    }
     if (!client) return own();
     let settled = false, shown = false;
     // إذا Google مربوط وماكو إعلان: إعلان الأدمن إن وجد، وإلا بدون جواهر (ماكو جائزة على إعلان تجريبي)
