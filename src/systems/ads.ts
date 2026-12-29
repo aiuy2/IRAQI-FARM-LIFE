@@ -9,6 +9,7 @@ export function initAds(give: (n: number) => void, say: (t: string) => void) {
     url = r[0]?.url ?? ''; client = r[0]?.client ?? '';
     if (!client) return;
     w.adsbygoogle = w.adsbygoogle || [];
+    w.adsbygoogle.push({ preloadAdBreaks: 'on', sound: 'on' });   // يجهّز الإعلان من قبل
     const s = document.createElement('script'); s.async = true; s.dataset.adClient = client;
     s.src = `https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${encodeURIComponent(client)}`;
     document.head.appendChild(s);
@@ -48,7 +49,13 @@ export function initAds(give: (n: number) => void, say: (t: string) => void) {
     busy = true;
     if (!client) return own();
     let settled = false, shown = false;
-    const fallback = () => { if (!settled && !shown) { settled = true; own(); } };
+    // إذا Google مربوط وماكو إعلان: إعلان الأدمن إن وجد، وإلا بدون جواهر (ماكو جائزة على إعلان تجريبي)
+    const fallback = () => {
+      if (settled || shown) return;
+      settled = true;
+      if (url) return own();
+      busy = false; say('ماكو إعلان هسه، جرّب بعد شوية');
+    };
     setTimeout(fallback, 4000);
     w.adsbygoogle.push({
       type: 'reward', name: 'gems',

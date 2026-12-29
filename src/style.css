@@ -945,7 +945,7 @@ body .lb-top .lb-x { top: calc(max(env(safe-area-inset-top, 0px), 30px) + 6px); 
 /* ترتيب الأزرار: عمود أصغر على اليسار، وزر الإعلانات على اليمين */
 :root { --ui-size: 48px; --ui-step: 55px; }
 body #storeBtn b, body #rankBtn b, body #friendsBtn b, body .wd-open b, body #menuToggle b { font-size: 19px; line-height: 23px; }
-#adBtn { position: fixed; right: max(8px, env(safe-area-inset-right)); top: calc(var(--ui-top) + 116px); width: 62px; height: 52px; padding: 0; border: 2px solid #e6b94a; border-radius: 16px; color: #fff; font: 800 10px inherit; background: linear-gradient(180deg, #7c3fd1, #47208a); }
+#adBtn { position: fixed; right: max(8px, env(safe-area-inset-right)); top: calc(var(--ui-top) + 54px); width: 62px; height: 52px; padding: 0; border: 2px solid #e6b94a; border-radius: 16px; color: #fff; font: 800 10px inherit; background: linear-gradient(180deg, #7c3fd1, #47208a); }
 #adBtn b { display: block; font-size: 20px; }
 #adBox { position: fixed; inset: 0; z-index: 9999; background: #000; color: #fff; display: flex; flex-direction: column; gap: 14px; align-items: center; justify-content: center; }
 #adBox > video, #adBox > iframe, #adBox > img, #adBox > div { width: 100%; height: 60%; border: 0; object-fit: contain; display: flex; align-items: center; justify-content: center; font-size: 26px; }
