@@ -966,3 +966,11 @@ body.visiting .vs-keep, body.visiting #joyZone, body.visiting #joyZone *, body.v
 .vs-ctl { position: fixed; z-index: 50; right: max(12px, env(safe-area-inset-right)); bottom: max(40px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 12px; }
 .vs-ctl button { width: 54px; height: 54px; border: 2px solid #e6b94a; border-radius: 50%; background: rgba(16,45,34,.8); color: #fff; font-size: 24px; pointer-events: auto; }
 .vs-ctl button:first-child { position: fixed; top: max(10px, env(safe-area-inset-top)); right: max(10px, env(safe-area-inset-right)); width: 38px; height: 38px; font-size: 16px; }
+
+.cl-box { display:flex; flex-direction:column; gap:8px; margin-top:14px; text-align:center; color:#4a2c12; }
+.cl-box p { margin:0; font-size:13px; }
+.cl-box button { border:0; border-radius:14px; padding:12px; font:inherit; font-weight:700; cursor:pointer; }
+.cl-btn { background:#3c9a2f; color:#fff; }
+.cl-google { background:#fff; color:#222; box-shadow:0 0 0 2px #d9bd7f inset; }
+.cl-facebook { background:#1877f2; }
+.cl-del { background:transparent; color:#b3261e; margin-top:12px; text-decoration:underline; }

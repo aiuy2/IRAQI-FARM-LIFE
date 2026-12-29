@@ -1,0 +1,181 @@
+// ربط الحساب بـ Google / Facebook + حفظ سحابي + حذف الحساب (Supabase)
+import { registerPlugin } from '@capacitor/core';
+import { SUPABASE_URL, SUPABASE_KEY } from './social-config';
+import { api, ensureSession, adoptSession, type Session } from './social';
+import { freezeSave, visiting } from './save';
+
+type Provider = 'google' | 'facebook';
+type Link = { uid: string; provider: Provider; stamp: string };
+type Pending = { provider: Provider; mode: 'link' | 'signin'; verifier: string };
+
+const PREFIX = 'iraqi-farm-life';
+const LINK = 'iraqi-farm-life-cloud-v1';
+const PENDING = 'iraqi-farm-life-cloud-pending-v1';
+const SKIP = [LINK, PENDING, 'iraqi-farm-life-social-v1', 'iraqi-farm-life-visit-v1'];
+const NAMES = { google: 'Google', facebook: 'Facebook' };
+
+const cap = (window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor;
+const native = !!cap?.isNativePlatform?.();
+const Browser = registerPlugin<{ open(o: { url: string }): Promise<void>; close(): Promise<void> }>('Browser');
+const App = registerPlugin<{
+  addListener(e: 'appUrlOpen', f: (d: { url: string }) => void): Promise<unknown>;
+  getLaunchUrl(): Promise<{ url?: string } | undefined>;
+}>('App');
+const redirect = () => native ? 'com.alikhattar.farm://auth' : location.origin + location.pathname;
+
+const read = <T>(k: string): T | null => { try { return JSON.parse(localStorage.getItem(k) ?? 'null') as T | null; } catch { return null; } };
+const write = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* ignore */ } };
+const gameKeys = () => Object.keys(localStorage).filter(k => k.startsWith(PREFIX) && !SKIP.includes(k));
+
+let saveNow: () => void = () => {};
+let ready = false;   // ما نرفع قبل ما نفحص نسخة السيرفر
+let status = '';
+let paint: () => void = () => {};
+const say = (t: string) => { status = t; paint(); };
+
+async function fetchCloud(uid: string) {
+  const r = await api<{ data: Record<string, string>; updated_at: string }[]>(`cloud_backup?user_id=eq.${uid}&select=data,updated_at`);
+  return r[0] ?? null;
+}
+
+async function push() {
+  if (!ready) await checkNewer();
+  const link = read<Link>(LINK);
+  if (!link) return;
+  if ((await ensureSession()).uid !== link.uid) { say('انتهت الجلسة، اربط حسابك مرة ثانية.'); return; }
+  saveNow();
+  const data = Object.fromEntries(gameKeys().map(k => [k, localStorage.getItem(k) ?? '']));
+  const stamp = new Date().toISOString();
+  await api('cloud_backup?on_conflict=user_id', { method: 'POST', prefer: 'resolution=merge-duplicates', body: { user_id: link.uid, data, updated_at: stamp } });
+  write(LINK, { ...link, stamp });
+  say('تقدمك محفوظ ✅');
+}
+
+function restore(data: Record<string, string>, link: Link) {
+  freezeSave();   // حتى pagehide ما يكتب اللعبة الحالية فوق المسترجعة
+  gameKeys().forEach(k => localStorage.removeItem(k));
+  for (const [k, v] of Object.entries(data)) if (k.startsWith(PREFIX) && !SKIP.includes(k)) localStorage.setItem(k, v);
+  write(LINK, link);
+  location.reload();
+}
+
+const b64 = (a: Uint8Array) => btoa(String.fromCharCode(...a)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+
+async function start(provider: Provider, mode: Pending['mode']) {
+  const s = await ensureSession();
+  saveNow();
+  const verifier = b64(crypto.getRandomValues(new Uint8Array(48)));
+  const challenge = b64(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))));
+  write(PENDING, { provider, mode, verifier });
+  const q = new URLSearchParams({ provider, redirect_to: redirect(), code_challenge: challenge, code_challenge_method: 's256' });
+  let url = `${SUPABASE_URL}/auth/v1/authorize?${q}`;
+  if (mode === 'link') {
+    // نربط الحساب المجهول الحالي حتى يبقى نفس الـ ID والأصدقاء والترتيب
+    const res = await fetch(`${SUPABASE_URL}/auth/v1/user/identities/authorize?${q}&skip_http_redirect=true`, { headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${s.access_token}` } });
+    if (!res.ok) throw new Error(await res.text());
+    url = (await res.json()).url;
+  }
+  if (native) await Browser.open({ url }); else location.href = url;
+}
+
+async function finish(href: string) {
+  const p = read<Pending>(PENDING);
+  if (!p) return;
+  const u = new URL(href);
+  const q = new URLSearchParams(u.search);
+  new URLSearchParams(u.hash.slice(1)).forEach((v, k) => q.set(k, v));
+  const code = q.get('code');
+  if (!code && !q.get('error')) return;
+  localStorage.removeItem(PENDING);
+  if (!native) history.replaceState(null, '', location.pathname);
+  else void Browser.close().catch(() => {});
+  if (!code) {
+    // هذا الإيميل مربوط من قبل (جهاز ثاني أو بعد مسح اللعبة): ندخل على حسابه القديم
+    if (q.get('error_code') === 'identity_already_exists') return start(p.provider, 'signin');
+    say('ما تم الربط: ' + (q.get('error_description') ?? q.get('error')));
+    return;
+  }
+  const previous = await ensureSession();
+  const res = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=pkce`, { method: 'POST', headers: { apikey: SUPABASE_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ auth_code: code, code_verifier: p.verifier }) });
+  if (!res.ok) throw new Error(await res.text());
+  const next: Session = adoptSession(await res.json());
+  const cloud = await fetchCloud(next.uid);
+  const link: Link = { uid: next.uid, provider: p.provider, stamp: cloud?.updated_at ?? '' };
+  if (cloud && next.uid !== previous.uid) {
+    if (confirm(`لقينا تقدم محفوظ بهذا الحساب (${new Date(cloud.updated_at).toLocaleString('ar-IQ')}).\nتسترجعه؟ راح يتبدل التقدم الموجود على هذا الجهاز.`)) return restore(cloud.data, link);
+    adoptSession(previous);
+    say('بقيت على تقدمك الحالي، وما انلمس الحساب القديم.');
+    return;
+  }
+  write(LINK, link);
+  ready = true;
+  await push();
+}
+
+async function deleteAccount() {
+  if (!confirm('حذف الحساب يمسح تقدمك وجواهرك وأصدقاءك ورسائلك وترتيبك. تريد تكمل؟')) return;
+  if (!confirm('متأكد؟ ما تگدر ترجعه أبداً.')) return;
+  const link = read<Link>(LINK);
+  if (link && (await ensureSession()).uid !== link.uid) { say('اربط حسابك مرة ثانية حتى تگدر تحذفه.'); return; }
+  await api('rpc/delete_my_account', { method: 'POST', body: {} });
+  freezeSave();
+  Object.keys(localStorage).filter(k => k.startsWith(PREFIX)).forEach(k => localStorage.removeItem(k));
+  location.reload();
+}
+
+const run = (f: () => Promise<unknown>) => () => {
+  f().catch(e => { console.error('[cloud]', e); say('ما تمت العملية، تأكد من النت وجرّب مرة ثانية.'); });
+};
+
+/** القسم اللي يظهر بآخر صفحة «حساب اللاعب» */
+export function accountCloudBox(): HTMLElement {
+  const box = document.createElement('div');
+  box.className = 'cl-box';
+  paint = () => {
+    box.textContent = '';
+    const add = (tag: string, cls: string, text: string, click?: () => void) => {
+      const el = document.createElement(tag);
+      el.className = cls; el.textContent = text;
+      if (click) el.addEventListener('click', click);
+      box.appendChild(el);
+    };
+    const link = read<Link>(LINK);
+    add('b', '', 'حفظ التقدم');
+    if (link) {
+      add('p', '', `مربوط بـ ${NAMES[link.provider]} ✅`);
+      add('button', 'cl-btn', '☁️ احفظ هسه', run(push));
+    } else {
+      add('p', '', 'اربط حسابك حتى ما يضيع تقدمك إذا بدلت الموبايل.');
+      add('button', 'cl-btn cl-google', 'الربط مع Google', run(() => start('google', 'link')));
+      add('button', 'cl-btn cl-facebook', 'الربط مع Facebook', run(() => start('facebook', 'link')));
+    }
+    if (status) add('p', '', status);
+    add('button', 'cl-del', '🗑️ حذف الحساب', run(deleteAccount));
+  };
+  paint();
+  return box;
+}
+
+async function checkNewer() {
+  const link = read<Link>(LINK);
+  if (link && (await ensureSession()).uid === link.uid) {
+    const cloud = await fetchCloud(link.uid);
+    if (cloud && Date.parse(cloud.updated_at) !== Date.parse(link.stamp)) {
+      if (confirm('اكو تقدم محفوظ من جهاز ثاني. تسترجعه؟')) return restore(cloud.data, { ...link, stamp: cloud.updated_at });
+    }
+  }
+  ready = true;
+}
+
+export function initCloud(save: () => void) {
+  if (visiting) return;
+  saveNow = save;
+  const back = (url: string) => run(() => finish(url))();
+  if (native) {
+    void App.addListener('appUrlOpen', d => back(d.url));
+    void App.getLaunchUrl().then(d => { if (d?.url) back(d.url); });
+  } else back(location.href);
+  run(checkNewer)();
+  setInterval(run(push), 30000);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) run(push)(); });
+}

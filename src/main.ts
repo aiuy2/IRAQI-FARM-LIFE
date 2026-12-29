@@ -12,6 +12,7 @@ import { setFoliageLight } from './systems/trees';
 import { HouseUpgrade } from './systems/houseUpgrade';
 import { FlagPole, openFlagPanel, FLAG_PRICE_GEMS, DEFAULT_FLAG } from './systems/flag';
 import { initStore, type ShopRow, type PaverShop } from './store';
+import { initCloud } from './systems/cloud';
 import { initSocial } from './systems/social';
 import { buyOnWhatsApp, watchGems } from './systems/gemshop';
 import { initAds } from './systems/ads';
@@ -997,6 +998,7 @@ if (visiting) {
 }
 levels = initLevels(saved.progress, collect, message, () => titleText(playerBadges()));
 setInterval(() => save(false), 15000);
+initCloud(() => save(false));
 document.addEventListener('visibilitychange', () => { if (document.hidden) save(false); });
 addEventListener('pagehide', () => save(false));
 

@@ -39,6 +39,8 @@ jobs:
           grep -n screenOrientation android/app/src/main/AndroidManifest.xml
           # رقم تطبيق AdMob (بدونه التطبيق يطيح أول ما يفتح)
           sed -i "s|</application>|<meta-data android:name=\"com.google.android.gms.ads.APPLICATION_ID\" android:value=\"$ADMOB_APP_ID\"/></application>|" android/app/src/main/AndroidManifest.xml
+          # رابط الرجوع للعبة بعد تسجيل الدخول
+          sed -i 's|</activity>|<intent-filter><action android:name="android.intent.action.VIEW"/><category android:name="android.intent.category.DEFAULT"/><category android:name="android.intent.category.BROWSABLE"/><data android:scheme="com.alikhattar.farm"/></intent-filter></activity>|' android/app/src/main/AndroidManifest.xml
           grep -n APPLICATION_ID android/app/src/main/AndroidManifest.xml
 
       - name: Build debug APK

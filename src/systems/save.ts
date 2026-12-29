@@ -70,7 +70,11 @@ export function endVisit() {
   location.reload();
 }
 
+let frozen = false;
+/** يوقف الحفظ قبل الاسترجاع أو الحذف */
+export function freezeSave() { frozen = true; }
 export function saveGame(data: SaveData): boolean {
+  if (frozen) return true;
   if (visiting) return true;   // أثناء الزيارة ممنوع الكتابة فوق مزرعتك
   try { localStorage.setItem(KEY, JSON.stringify({ ...data, version: 2 })); return true; }
   catch { return false; /* device storage unavailable */ }

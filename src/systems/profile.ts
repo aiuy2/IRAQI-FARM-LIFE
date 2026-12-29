@@ -1,3 +1,4 @@
+import { accountCloudBox } from './cloud';
 // الإعدادات (زر الترس ⚙️) + البروفايل: اسم اللاعب · ID من 8 أرقام · صورة من الاستوديو مع قص وتكبير
 import { NAME_CHANGE_GEMS, NAME_FREE_DAYS } from '../config';
 import { getPref, setPref, playClick, type Channel } from './audio';
@@ -406,6 +407,7 @@ export function initProfile(h: ProfileHooks) {
     tit.appendChild(tGrid);
 
     }
+    if (acc) body.appendChild(accountCloudBox());
     body.scrollTop = oldScroll;
   }
 

@@ -5,7 +5,7 @@ import { visiting, beginVisit, endVisit } from './save';
 export type Profile = { id: string; friend_code: string; name: string };
 type Friendship = { id: number; from_id: string; to_id: string; status: 'pending' | 'accepted' };
 type Msg = { id: number; sender_id: string; receiver_id: string | null; sender_name: string; body: string; created_at: string };
-type Session = { access_token: string; refresh_token: string; exp: number; uid: string };
+export type Session = { access_token: string; refresh_token: string; exp: number; uid: string };
 
 const SESSION_KEY = 'iraqi-farm-life-social-v1';
 const SEEN_KEY = 'iraqi-farm-life-chat-seen-v1';
@@ -21,6 +21,11 @@ function readSession(): Session | null {
 function keepSession(r: { access_token: string; refresh_token: string; expires_in: number; user: { id: string } }) {
   session = { access_token: r.access_token, refresh_token: r.refresh_token, exp: Date.now() / 1000 + (r.expires_in || 3600), uid: r.user.id };
   try { localStorage.setItem(SESSION_KEY, JSON.stringify(session)); } catch { /* ignore */ }
+}
+export function adoptSession(r: Session | Parameters<typeof keepSession>[0]): Session {
+  if ('uid' in r) { session = r; try { localStorage.setItem(SESSION_KEY, JSON.stringify(r)); } catch { /* ignore */ } }
+  else keepSession(r);
+  return session!;
 }
 async function authCall(path: string, body: unknown) {
   const res = await fetch(`${SUPABASE_URL}/auth/v1/${path}`, { method: 'POST', headers: { apikey: SUPABASE_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
