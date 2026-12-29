@@ -45,7 +45,7 @@ const camera = new THREE.PerspectiveCamera(65, innerWidth / innerHeight, 0.1, 34
 // إذا فشل إنشاء WebGL (ذاكرة الكرت ممتلئة أو تبويب عالق) نعيد المحاولة بإعدادات أخف بدل ما تنهار اللعبة
 const makeRenderer = () => {
   const tries: THREE.WebGLRendererParameters[] = [
-    { antialias: quality !== 'low', powerPreference: 'high-performance' },
+    { antialias: true, powerPreference: 'high-performance' },
     { antialias: false, powerPreference: 'default' },
     { antialias: false, powerPreference: 'low-power', precision: 'mediump' }
   ];
@@ -54,7 +54,7 @@ const makeRenderer = () => {
   throw err;
 };
 const renderer = makeRenderer();
-renderer.setPixelRatio(Math.min(devicePixelRatio, quality === 'high' ? 2 : quality === 'medium' ? 1.5 : 1));
+renderer.setPixelRatio(Math.min(devicePixelRatio, quality === 'high' ? 2 : quality === 'medium' ? 1.5 : 1.25));
 if (visiting) renderer.setPixelRatio(Math.min(devicePixelRatio, 2.5));   // الزيارة: دقة عالية حتى يشوف براحته   // دقة أقل = أسرع بكثير عند الاقتراب من الأشجار
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = quality !== 'low';

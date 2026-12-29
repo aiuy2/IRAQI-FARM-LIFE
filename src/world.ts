@@ -290,7 +290,15 @@ export function createWorld(scene: THREE.Scene) {
   // خصلات عشب (Instanced حتى ما تثقل الموبايل)
   const bladeGeo = new THREE.ConeGeometry(0.035, 0.5, 3); bladeGeo.translate(0, 0.22, 0);
   const TUFTS = 1100, BLADES = 5;
-  const grass = new THREE.InstancedMesh(bladeGeo, material(0xffffff), TUFTS * BLADES);
+  // العشب البعيد يصغر بالتدريج ويختفي حتى ما يرعش (الشفرة البعيدة أصغر من البكسل)
+  const grassMat = material(0xffffff).clone();
+  grassMat.onBeforeCompile = sh => {
+    sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      float gd = distance((modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz, cameraPosition);
+      transformed *= 1.0 - smoothstep(16.0, 28.0, gd);`);
+  };
+  grassMat.customProgramCacheKey = () => 'grass-fade';
+  const grass = new THREE.InstancedMesh(bladeGeo, grassMat, TUFTS * BLADES);
   const g = new THREE.Object3D(), tint = new THREE.Color();
   const tufts: [number, number][] = [];
   for (let i = 0; i < TUFTS; i++) {
