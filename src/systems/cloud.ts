@@ -182,35 +182,32 @@ export function accountCloudBox(): HTMLElement {
 
 let closeWelcome: () => void = () => {};
 
-/** شاشة أول فتحة: التسجيل بـ Google */
+const PERSON = '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="7" r="4.5"/><path d="M3 22c0-5 4-8 9-8s9 3 9 8z"/></svg>';
+
+/** شاشة أول فتحة: ربط الحساب */
 function showWelcome() {
   const wrap = document.createElement('div');
   wrap.className = 'cl-welcome';
-  const card = document.createElement('div');
-  card.className = 'cl-sheet';
-  wrap.appendChild(card);
-  const add = (tag: string, cls: string, text: string, click?: () => void) => {
-    const el = document.createElement(tag);
-    el.className = cls; el.textContent = text;
-    if (click) el.addEventListener('click', click);
-    card.appendChild(el);
-    return el;
-  };
-  // صورة خلفية اختيارية: public/welcome.jpg (بدونها تبين المزرعة نفسها)
-  const bg = document.createElement('img');
-  bg.className = 'cl-bg'; bg.src = './welcome.jpg'; bg.alt = '';
-  bg.onerror = () => bg.remove();
-  wrap.prepend(bg);
-  const title = document.createElement('h1');
-  title.textContent = 'مزرعة بغداد';
-  wrap.insertBefore(title, card);
-  add('p', '', 'سجّل دخولك حتى تبقى مزرعتك محفوظة');
-  card.appendChild(googleButton(run(() => start('google', 'link'))));
-  const note = add('p', '', '');
-  add('button', 'cl-later', 'اللعب كضيف', () => { write(WELCOME, 1); closeWelcome(); });
-  const privacy = add('a', '', 'سياسة الخصوصية') as HTMLAnchorElement;
-  privacy.href = 'https://aiuy2.github.io/IRAQI-FARM-LIFE/delete-account.html'; privacy.target = '_blank';
-  paint = () => { note.textContent = status; };
+  wrap.innerHTML = `<div class="cl-card">
+    <div class="cl-badge"><svg viewBox="0 0 160 120">
+      <path d="M80 6 126 22v38c0 27-21 44-46 54-25-10-46-27-46-54V22z" fill="#2f9e44" stroke="#ffd65a" stroke-width="5"/>
+      <g fill="#fff"><circle cx="80" cy="44" r="14"/><path d="M55 84c0-16 11-23 25-23s25 7 25 23z"/></g>
+      <ellipse cx="80" cy="64" rx="74" ry="17" fill="none" stroke="#ffd65a" stroke-width="4" stroke-dasharray="170 62" stroke-dashoffset="-20" transform="rotate(-10 80 64)"/>
+    </svg></div>
+    <button class="cl-x" aria-label="إغلاق">✕</button>
+    <h2>ربط الحساب</h2>
+    <p>للحفاظ على تقدمك وبياناتك بشكل آمن،<br>قم بربط حسابك بـ Google</p>
+    <div class="cl-or">أو</div>
+    <button class="cl-guest"><span>المتابعة كضيف</span>${PERSON}</button>
+    <p class="cl-note"></p>
+    <a href="https://aiuy2.github.io/IRAQI-FARM-LIFE/delete-account.html" target="_blank">🛡️ سياسة الخصوصية</a>
+  </div>`;
+  const q = (sel: string) => wrap.querySelector(sel) as HTMLElement;
+  q('.cl-or').before(googleButton(run(() => start('google', 'link'))));
+  const skip = () => { write(WELCOME, 1); closeWelcome(); };
+  q('.cl-x').addEventListener('click', skip);
+  q('.cl-guest').addEventListener('click', skip);
+  paint = () => { q('.cl-note').textContent = status; };
   closeWelcome = () => { wrap.remove(); closeWelcome = () => {}; };
   document.body.appendChild(wrap);
 }
